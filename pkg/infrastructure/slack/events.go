@@ -329,6 +329,13 @@ func (a *adapter) isSelf(user, bot string) bool {
 	return (a.selfUser != "" && user == a.selfUser) || (a.selfBot != "" && bot == a.selfBot)
 }
 
+// A reaction on a thread's parent lets the agent follow the thread without a post, like Slack's
+// "Get notified about new replies". Slack can truncate a reaction's users but always keeps the
+// token's own user, so a bot-token read sees the agent's reaction.
+func (a *adapter) reactedBySelf(reactions []sdk.ItemReaction) bool {
+	return a.selfUser != "" && slices.ContainsFunc(reactions, func(r sdk.ItemReaction) bool { return slices.Contains(r.Users, a.selfUser) })
+}
+
 // The lookup runs on the event stream, so it must not hold later events.
 const threadLookupTimeout = 2 * time.Second
 
@@ -351,7 +358,7 @@ func (a *adapter) joinedThread(ctx context.Context, channel, thread string) (boo
 			return false, err
 		}
 		for _, m := range messages {
-			if a.isSelf(m.User, m.BotID) {
+			if a.isSelf(m.User, m.BotID) || (m.Timestamp == thread && a.reactedBySelf(m.Reactions)) {
 				a.joinedThreads.Store(ref, struct{}{})
 				return true, nil
 			}
