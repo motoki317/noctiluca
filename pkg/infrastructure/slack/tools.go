@@ -47,7 +47,9 @@ Write %[1]s_send text and %[1]s_upload_file captions in Markdown, not in the Sla
 - Mentions such as <@U…> and <#C…> work as in mrkdwn.
 - A pipe table shows as a table.
 If an answer needs any tool besides %[1]s_send, first show that you started, in the place where you will answer.
-For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.`, a.name)
+For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.
+In a channel, you take part in a thread once you post in it or add a reaction to its parent message. You then receive the replies posted after that. To follow a thread without posting in it, react to its parent.
+Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name)
 	if a.owner == "" {
 		return notes
 	}
@@ -105,7 +107,7 @@ func (a *adapter) Tools() []domain.Tool {
 		tool("search", "Search Slack messages.", map[string]any{"query": str, "limit": limit, "page": map[string]any{"type": "integer", "minimum": 1}}, []string{"query"}, a.search),
 		tool("download_file", "Download a file to a new local path as raw bytes.", map[string]any{"file_id": str, "path": str}, []string{"file_id", "path"}, a.download),
 		tool("upload_file", "Upload a local file. Omit thread_ts for a top-level post. Set broadcast with thread_ts to show a PNG, JPEG, or GIF image in the channel too. Read tools show no files on a broadcast image.", map[string]any{"channel": str, "thread_ts": str, "path": str, "title": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "path"}, a.upload),
-		tool("react", "Add an emoji reaction to a message.", reactionProperties, reactionRequired, a.react),
+		tool("react", "Add an emoji reaction to a message. A reaction on a channel's top-level message makes you receive the replies in its thread.", reactionProperties, reactionRequired, a.react),
 		tool("unreact", "Remove your own emoji reaction from a message.", reactionProperties, reactionRequired, a.unreact),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast on a thread reply to also show it in the channel.", map[string]any{"channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "text"}, a.sendTool),
@@ -339,7 +341,11 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) unreact(ctx context.Context, in toolInput) (any, error) {
-	if err := a.bot.RemoveReactionContext(ctx, strings.Trim(in.Emoji, ":"), sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp}); err != nil {
+	err := a.bot.RemoveReactionContext(ctx, strings.Trim(in.Emoji, ":"), sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp})
+	// The next reply looks the thread up again, so removing the last reaction on a parent stops following it.
+	// An error can follow a removal that Slack applied, and a needless lookup costs only one call.
+	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
+	if err != nil {
 		return nil, slackError("remove Slack reaction failed", err)
 	}
 	return map[string]bool{"ok": true}, nil

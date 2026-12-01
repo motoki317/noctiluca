@@ -179,6 +179,8 @@ func TestInboundNotifications(t *testing.T) {
 		{name: "broadcast deletion", event: `{"type":"message","subtype":"message_deleted","channel":"CTEST","previous_message":{"subtype":"thread_broadcast","user":"UMEMBER","ts":"2","thread_ts":"1","text":"hi <@USELF>"}}`, accepted: true, alsoInChannel: true},
 		{name: "deleted mention", event: `{"type":"message","subtype":"message_deleted","channel":"CTEST","previous_message":{"user":"UMEMBER","ts":"2","thread_ts":"1","text":"hi <@USELF>"}}`, accepted: true},
 		{name: "unjoined thread", event: `{"type":"message","channel":"CTEST","user":"UMEMBER","ts":"2","thread_ts":"1"}`, replies: `{"ok":true,"messages":[{"user":"UOTHER","ts":"1"}]}`, replyCalls: 1},
+		{name: "own reaction on parent", event: `{"type":"message","channel":"CTEST","user":"UMEMBER","ts":"2","thread_ts":"1"}`, replies: `{"ok":true,"messages":[{"user":"UOTHER","ts":"1","reactions":[{"name":"eyes","count":2,"users":["UOTHER","USELF"]}]}]}`, accepted: true, replyCalls: 1},
+		{name: "own reaction on reply", event: `{"type":"message","channel":"CTEST","user":"UMEMBER","ts":"3","thread_ts":"1"}`, replies: `{"ok":true,"messages":[{"user":"UOTHER","ts":"1","reactions":[{"name":"eyes","count":1,"users":["UOTHER"]}]},{"user":"UMEMBER","ts":"2","thread_ts":"1","reactions":[{"name":"eyes","count":1,"users":["USELF"]}]}]}`, replyCalls: 1},
 		{name: "unjoined edit", event: `{"type":"message","subtype":"message_changed","channel":"CTEST","message":{"user":"UMEMBER","ts":"2","thread_ts":"1","text":"edited"}}`, replies: `{"ok":true,"messages":[]}`, replyCalls: 1},
 		{name: "unruled channel", event: `{"type":"message","channel":"CDENIED","user":"UMEMBER","ts":"2","thread_ts":"1"}`, accepted: true},
 		{name: "reaction on agent", event: `{"type":"reaction_added","user":"UMEMBER","item_user":"USELF","item":{"type":"message","channel":"CTEST","ts":"2"}}`, accepted: true, userCalls: 1},
@@ -331,6 +333,42 @@ func TestOwnMessagesMarkThreads(t *testing.T) {
 			require.False(t, accepted)
 			_, accepted = a.inbound(t.Context(), &slackevents.MessageEvent{Channel: "CTEST", User: "UMEMBER", TimeStamp: "3", ThreadTimeStamp: "1"})
 			require.True(t, accepted)
+		})
+	}
+}
+
+func TestUnreactParentUnfollowsThread(t *testing.T) {
+	// An error response can follow a removal that Slack applied.
+	for name, removal := range map[string]string{"removed": `{"ok":true}`, "error": `{"ok":false,"error":"request_timeout"}`} {
+		t.Run(name, func(t *testing.T) {
+			reacted := true
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/conversations.replies":
+					parent := `{"user":"UOTHER","ts":"1"}`
+					if reacted {
+						parent = `{"user":"UOTHER","ts":"1","reactions":[{"name":"eyes","count":1,"users":["USELF"]}]}`
+					}
+					_, _ = w.Write([]byte(`{"ok":true,"messages":[` + parent + `]}`))
+				case "/reactions.remove":
+					reacted = false
+					_, _ = w.Write([]byte(removal))
+				default:
+					t.Errorf("unexpected API %s", r.URL.Path)
+				}
+			}, false)
+			a.selfUser = "USELF"
+			reply := func(ts string) bool {
+				_, accepted := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: "CTEST", User: "UMEMBER", TimeStamp: ts, ThreadTimeStamp: "1"})
+				return accepted
+			}
+			require.True(t, reply("2"))
+			for _, tool := range a.Tools() {
+				if tool.Name == "slack_unreact" {
+					_, _ = tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","timestamp":"1","emoji":"eyes"}`))
+				}
+			}
+			require.False(t, reply("3"))
 		})
 	}
 }
