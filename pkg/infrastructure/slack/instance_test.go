@@ -59,18 +59,33 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
 	tools := a.Tools()
-	for i, suffix := range []string{"read_thread", "read_history", "search", "download_file", "upload_file", "react", "unreact", "set_status", "send"} {
+	suffixes := []string{"read_thread", "read_history", "search", "download_file", "upload_file", "react", "unreact", "set_status", "send", "edit"}
+	require.Len(t, tools, len(suffixes))
+	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)
 		require.Equal(t, i < 3, tools[i].ReadOnly)
+		if suffix == "send" {
+			require.Contains(t, tools[i].Description, domain.PostingGuidance)
+		}
 	}
+	edit := tools[len(tools)-1]
+	require.Equal(t, `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed.`, edit.Description)
+	require.JSONEq(t, `{
+		"type":"object",
+		"properties":{
+			"channel":{"type":"string","minLength":1},
+			"timestamp":{"type":"string","minLength":1},
+			"text":{"type":"string","minLength":1}
+		},
+		"required":["channel","timestamp","text"],
+		"additionalProperties":false
+	}`, string(edit.InputSchema))
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "For work, set thread_ts to timestamp")
-	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send text and support_2_upload_file captions in Markdown")
+	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text and support_2_upload_file captions in Markdown")
 	require.Contains(t, notes, "For a thread, including one that you start, call support_2_set_status.")
-	require.Contains(t, tools[len(tools)-1].Description, domain.PostingGuidance)
-
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {
