@@ -21,7 +21,7 @@ oauth_config:
       - channels:read
       - groups:read
       - im:read
-      # Post messages, and show a loading status in a thread.
+      # Post messages, edit the bot's own messages, and show a loading status in a thread.
       - chat:write
       # Open the DM with the owner.
       - im:write

@@ -99,6 +99,8 @@ func newRunSlack(t *testing.T, beforePost func(context.Context, url.Values)) *ru
 			}
 			s.posts <- r.Form
 			_, _ = fmt.Fprintf(w, `{"ok":true,"channel":%q,"ts":"2.3"}`, r.Form.Get("channel"))
+		case "/chat.update":
+			_, _ = io.WriteString(w, `{"ok":true}`)
 		default:
 			t.Errorf("unexpected Slack API request: %s", r.URL.Path)
 			http.NotFound(w, r)

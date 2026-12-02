@@ -365,6 +365,54 @@ func TestUnreact(t *testing.T) {
 	}
 }
 
+func TestEdit(t *testing.T) {
+	for _, tc := range []struct{ name, code string }{
+		{name: "own message"},
+		{name: "other message", code: "cant_update_message"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const markdown = "**Corrected**\n- [Details](https://example.test) & notes"
+			var calls atomic.Int32
+			a := apiInstance(t, "support_2", func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				require.Equal(t, http.MethodPost, r.Method)
+				require.Equal(t, "/chat.update", r.URL.Path)
+				require.Empty(t, r.URL.RawQuery)
+				require.NoError(t, r.ParseForm())
+				require.Equal(t, url.Values{
+					"token":         {"xoxb-test"},
+					"channel":       {"CTEST"},
+					"ts":            {"124.000001"},
+					"markdown_text": {markdown},
+				}, r.PostForm)
+				if tc.code == "" {
+					_, _ = io.WriteString(w, `{"ok":true}`)
+				} else {
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": tc.code})
+				}
+			}, true)
+			var tool domain.Tool
+			for _, candidate := range a.Tools() {
+				if candidate.Name == "support_2_edit" {
+					tool = candidate
+				}
+			}
+			require.NotNil(t, tool.Handler)
+			args, err := json.Marshal(map[string]string{"channel": "CTEST", "timestamp": "124.000001", "text": markdown})
+			require.NoError(t, err)
+			result, err := tool.Handler(t.Context(), args)
+			if tc.code == "" {
+				require.NoError(t, err)
+				require.JSONEq(t, `{"ok":true}`, string(result))
+			} else {
+				require.EqualError(t, err, "edit Slack message failed: cant_update_message")
+				require.Nil(t, result)
+			}
+			require.EqualValues(t, 1, calls.Load())
+		})
+	}
+}
+
 func TestSetStatus(t *testing.T) {
 	for _, code := range []string{"", "not_in_channel"} {
 		t.Run(code, func(t *testing.T) {
@@ -456,5 +504,6 @@ func TestMainSessionOnlyTools(t *testing.T) {
 		"entry_unreact":       true,
 		"entry_set_status":    true,
 		"entry_send":          true,
+		"entry_edit":          true,
 	}, mainSessionOnly)
 }

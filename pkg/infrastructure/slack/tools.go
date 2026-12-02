@@ -40,13 +40,13 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 	notes := fmt.Sprintf(`Use bare Slack channel IDs. The input's channel, thread_ts, and timestamp identify the channel, thread, and message.
 For a top-level input, omit thread_ts for chat and quick answers. For work, set thread_ts to timestamp to start a thread.
 For an existing thread, copy thread_ts. In a DM, reply in the conversation where the input arrived.
-Write %[1]s_send text and %[1]s_upload_file captions in Markdown, not in the Slack mrkdwn that inputs and read tools show:
+Write %[1]s_send and %[1]s_edit text and %[1]s_upload_file captions in Markdown, not in the Slack mrkdwn that inputs and read tools show:
 - Bold takes two asterisks, because one makes italics.
 - Start each list item with "- " or "1. ", because "•" stays plain text.
 - Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
 - Mentions such as <@U…> and <#C…> work as in mrkdwn.
 - A pipe table shows as a table.
-If an answer needs any tool besides %[1]s_send, first show that you started, in the place where you will answer.
+If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
 For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.
 In a channel, you take part in a thread once you post in it or add a reaction to its parent message. You then receive the replies posted after that. To follow a thread without posting in it, react to its parent.
 Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name)
@@ -76,7 +76,7 @@ func (a *adapter) Tools() []domain.Tool {
 	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
 		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
-		return domain.Tool{MainSessionOnly: name == "send" || name == "upload_file" || name == "react" || name == "unreact" || name == "set_status", Name: a.name + "_" + name, ReadOnly: name == "read_thread" || name == "read_history" || name == "search", Description: description, InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		return domain.Tool{MainSessionOnly: name == "send" || name == "edit" || name == "upload_file" || name == "react" || name == "unreact" || name == "set_status", Name: a.name + "_" + name, ReadOnly: name == "read_thread" || name == "read_history" || name == "search", Description: description, InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var input toolInput
 			if err := json.Unmarshal(raw, &input); err != nil {
 				return nil, err
@@ -111,6 +111,7 @@ func (a *adapter) Tools() []domain.Tool {
 		tool("unreact", "Remove your own emoji reaction from a message.", reactionProperties, reactionRequired, a.unreact),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast on a thread reply to also show it in the channel.", map[string]any{"channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "text"}, a.sendTool),
+		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed.`, map[string]any{"channel": str, "timestamp": str, "text": str}, []string{"channel", "timestamp", "text"}, a.edit),
 	}
 }
 
@@ -376,6 +377,13 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	return map[string]string{"id": id}, nil
+}
+
+func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
+	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, sdk.MsgOptionMarkdownText(in.Text)); err != nil {
+		return nil, slackError("edit Slack message failed", err)
+	}
+	return map[string]bool{"ok": true}, nil
 }
 
 func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {
