@@ -25,6 +25,10 @@ import (
 
 const testCompactionTurnID = "compact-1"
 
+func TestCanCompact(t *testing.T) {
+	require.True(t, New("", "", "").CanCompact())
+}
+
 func fakeServer(t *testing.T, mode string) (string, string) {
 	t.Helper()
 	binary, err := os.Executable()

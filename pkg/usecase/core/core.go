@@ -41,6 +41,7 @@ type core struct {
 	watcher          domain.Background
 	webhook          domain.Background
 	external         domain.ExternalTools
+	canCompact       bool
 	mu               sync.Mutex
 	cancel           context.CancelFunc
 	started, stopped bool
@@ -55,7 +56,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	if err != nil {
 		return nil, err
 	}
-	c := &core{config: config, messaging: router, events: events, inbox: inbox, hub: hub, external: external, done: make(chan struct{})}
+	c := &core{config: config, messaging: router, events: events, inbox: inbox, hub: hub, external: external, canCompact: model.CanCompact(), done: make(chan struct{})}
 	for _, instance := range router.instances {
 		if err := hub.AddSource("messaging:"+instance.config.Name, instance.config.Adapter.Tools()); err != nil {
 			return nil, err

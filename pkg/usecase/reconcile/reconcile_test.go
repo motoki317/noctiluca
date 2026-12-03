@@ -21,13 +21,16 @@ import (
 func testProcedure(_ context.Context, name string) (string, error) { return "procedure: " + name, nil }
 
 type modelFake struct {
-	manualAck bool
-	idle      bool
-	openErr   error
-	send      func(context.Context, domain.UserInput) error
-	opened    chan *sessionFake
-	closeWait <-chan struct{}
+	manualAck    bool
+	idle         bool
+	openErr      error
+	send         func(context.Context, domain.UserInput) error
+	opened       chan *sessionFake
+	closeWait    <-chan struct{}
+	noCompaction bool
 }
+
+func (m *modelFake) CanCompact() bool { return !m.noCompaction }
 
 func (m *modelFake) Open(ctx context.Context, c domain.ModelSessionConfig) (domain.ModelSession, error) {
 	if m.openErr != nil {
@@ -303,7 +306,7 @@ func TestNoticeRetrySurvivesRestart(t *testing.T) {
 	require.NoError(t, take(t, done))
 }
 func TestMainSessionOnlyTools(t *testing.T) {
-	r := &Reconciler{}
+	r := &Reconciler{model: &modelFake{}}
 	mainSessionOnly := map[string]bool{}
 	for _, tool := range r.Tools() {
 		mainSessionOnly[tool.Name] = tool.MainSessionOnly
@@ -321,7 +324,7 @@ func TestToolScheduleUsesDefaultWorkdir(t *testing.T) {
 	require.NoError(t, err)
 	defer db.Close()
 	schedules := repository.NewScheduleRepository(db)
-	r := New(Config{Workdir: "/work"}, nil, schedules, nil, nil, nil, nil)
+	r := New(Config{Workdir: "/work"}, nil, schedules, nil, nil, &modelFake{}, nil)
 	_, err = r.Tools()[0].Handler(t.Context(), []byte(`{"name":"daily","cron":"0 4 * * *","tz":"UTC","prompt":"work"}`))
 	require.NoError(t, err)
 	jobs, err := schedules.List(t.Context())
@@ -431,6 +434,27 @@ func TestMainContextNudge(t *testing.T) {
 	f.status(t, id, domain.InboxDone)
 }
 
+func TestModelWithoutCompaction(t *testing.T) {
+	f := newDeliveryRig(t, Config{})
+	f.model.noCompaction = true
+	f.start(t)
+	var names []string
+	for _, tool := range f.runner.Tools() {
+		names = append(names, tool.Name)
+	}
+	require.ElementsMatch(t, []string{"schedule_add", "schedule_remove", "rest"}, names)
+
+	id := f.enqueue(t, "room", "first")
+	s := take(t, f.model.opened)
+	require.Equal(t, "first", take(t, s.inputs).Text)
+	f.status(t, id, domain.InboxDone)
+
+	s.tokens.Store(200000)
+	id = f.enqueue(t, "room", "second")
+	require.Equal(t, "second", take(t, s.inputs).Text)
+	f.status(t, id, domain.InboxDone)
+}
+
 func TestCompactRequestsLiveSession(t *testing.T) {
 	f := newDeliveryRig(t, Config{})
 	f.start(t)
@@ -457,7 +481,7 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 }
 
 func TestCompactRequiresAnActiveSession(t *testing.T) {
-	r := New(Config{}, nil, nil, nil, nil, nil, nil)
+	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
 	tool := r.Tools()[3]
 	_, err := tool.Handler(t.Context(), nil)
 	require.ErrorContains(t, err, "session context")

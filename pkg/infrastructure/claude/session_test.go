@@ -30,6 +30,10 @@ import (
 
 const savedSessionID = "11111111-1111-4111-8111-111111111111"
 
+func TestCanCompact(t *testing.T) {
+	require.True(t, New("", "").CanCompact())
+}
+
 type invocation struct {
 	Args                               []string
 	MCP                                json.RawMessage

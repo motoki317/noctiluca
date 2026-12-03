@@ -39,8 +39,6 @@ func TestMainSessionNotes(t *testing.T) {
 			"Leave the rest to a follow-up or a link. Use the reader's words.",
 		"You own what you start. Carry it to its end. Then remove what you made only to do it",
 		"Only then is the task over.",
-		"Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. " +
-			"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\nDelegation:",
 		"- Keep open-ended work here, because this session must know the whole state to answer every message. Split it into closed tasks: each a question to answer or a change to make, with a defined result. " +
 			"Give a subagent only a closed task.",
 		"- Never wait on a subagent.",
@@ -53,6 +51,17 @@ func TestMainSessionNotes(t *testing.T) {
 	for _, name := range []string{"Claude", "Codex", "Slack", "Discord", "traQ", "spawn_agent", "SendMessage"} {
 		require.NotContains(t, notes, name)
 	}
+}
+
+func TestPromptWithoutCompaction(t *testing.T) {
+	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{
+		"test:room": {Users: []string{"owner"}},
+	}}}, fixtureOptions{noCompaction: true})
+	require.NotContains(t, f.hub.tools, "compact")
+	f.messaging.in <- message("test:room", "owner", "hello")
+	prompt := take(t, f.model.opened).config.SystemPrompt
+	require.NotContains(t, prompt, "Long context")
+	require.NotContains(t, prompt, "compact")
 }
 
 func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {

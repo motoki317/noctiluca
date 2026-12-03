@@ -45,9 +45,12 @@ func (*fakeMessaging) DirectMessage(_ context.Context, user string) (domain.Conv
 }
 
 type fakeModel struct {
-	opened chan *fakeSession
-	send   func(context.Context, domain.UserInput) error
+	opened       chan *fakeSession
+	send         func(context.Context, domain.UserInput) error
+	noCompaction bool
 }
+
+func (f *fakeModel) CanCompact() bool { return !f.noCompaction }
 
 func (f *fakeModel) Open(_ context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {
 	s := &fakeSession{config: config, inputs: make(chan domain.UserInput, 10), events: make(chan domain.ModelEvent, 10), closed: make(chan struct{}), send: f.send}
@@ -154,10 +157,11 @@ type fixture struct {
 }
 
 type fixtureOptions struct {
-	prompt   domain.PromptAssembler
-	groups   func(context.Context, []string) (map[string][]string, error)
-	external domain.ExternalTools
-	memory   domain.MemoryStore
+	prompt       domain.PromptAssembler
+	groups       func(context.Context, []string) (map[string][]string, error)
+	external     domain.ExternalTools
+	memory       domain.MemoryStore
+	noCompaction bool
 }
 
 func setup(t *testing.T, config Config, messaging []Messaging, options fixtureOptions) *fixture {
@@ -165,7 +169,7 @@ func setup(t *testing.T, config Config, messaging []Messaging, options fixtureOp
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	f := &fixture{db: db, model: &fakeModel{opened: make(chan *fakeSession, 10)},
+	f := &fixture{db: db, model: &fakeModel{opened: make(chan *fakeSession, 10), noCompaction: options.noCompaction},
 		hub: &fakeHub{tools: make(map[string]domain.Tool), sessions: make(map[domain.SessionKey]bool), closed: make(chan domain.SessionKey, 10)}, events: repository.NewEventRepository(db), sessions: repository.NewSessionRepository(db), done: make(chan error, 1)}
 	for i := range messaging {
 		if messaging[i].Adapter == nil {
@@ -217,7 +221,9 @@ func TestConversationFlow(t *testing.T) {
 	s := take(t, f.model.opened)
 	require.NotContains(t, take(t, s.inputs).Text, "fresh context")
 	require.Contains(t, s.config.SystemPrompt, "fresh context")
-	require.Contains(t, s.config.SystemPrompt, "For compact, a break is a point where nothing you started in this context is half-done")
+	require.Contains(t, s.config.SystemPrompt,
+		"Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. "+
+			"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\nDelegation:")
 	require.True(t, f.hub.active(domain.MainSessionKey))
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}

@@ -46,6 +46,8 @@ func New(executable, model, effort string) domain.ModelAdapter {
 	return &adapter{executable: executable, model: model, effort: effort}
 }
 
+func (*adapter) CanCompact() bool { return true }
+
 func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {
 	workdir, err := filepath.Abs(config.Workdir)
 	if err != nil {

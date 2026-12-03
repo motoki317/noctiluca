@@ -32,10 +32,12 @@ func (c *core) toolNotes(ctx context.Context) string {
 		"Only then is the task over. The rest procedure, when it runs, generalizes the task's lessons.\n" +
 		"Remove only what you know you made. Keep anything that another open task still uses. " +
 		"Before you remove a clone or worktree, check that it holds no unpushed work. If you keep something past its task, such as a backup, set a date to remove it.\n" +
-		"Change authentication, subscription plans, billing, or model providers only when the owner asks. Do not work around a usage limit, for example by switching to paid usage.\n\n" +
-		"Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. " +
-		"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\n" +
-		"Delegation:\n" +
+		"Change authentication, subscription plans, billing, or model providers only when the owner asks. Do not work around a usage limit, for example by switching to paid usage.\n\n")
+	if c.canCompact {
+		notes.WriteString("Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. " +
+			"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\n")
+	}
+	notes.WriteString("Delegation:\n" +
 		"- Decide where a task runs when it starts: here or in one subagent. Keep its dependent steps in that one context.\n" +
 		"- Work here on what you already hold, on a lookup whose target you know (a few tool calls with small outputs), and on text you must reason over yourself.\n" +
 		"- Keep open-ended work here, because this session must know the whole state to answer every message. Split it into closed tasks: each a question to answer or a change to make, with a defined result. " +

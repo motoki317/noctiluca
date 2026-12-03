@@ -69,7 +69,7 @@ func (r *Reconciler) Install(ctx context.Context, schedules []domain.Schedule) e
 	return nil
 }
 func (r *Reconciler) Tools() []domain.Tool {
-	return []domain.Tool{
+	tools := []domain.Tool{
 		{Name: "schedule_add", Description: "Add or update a cron task. Use five cron fields and an IANA timezone.", InputSchema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"cron":{"type":"string"},"tz":{"type":"string"},"prompt":{"type":"string"},"workdir":{"type":"string"}},"required":["name","cron","tz","prompt"],"additionalProperties":false}`), Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var s domain.Schedule
 			if err := json.Unmarshal(raw, &s); err != nil {
@@ -105,7 +105,10 @@ func (r *Reconciler) Tools() []domain.Tool {
 			return json.Marshal(map[string]string{"name": in.Name})
 		}},
 		{Name: "rest", MainSessionOnly: true, Description: "Close this session once it becomes idle. The next process starts fresh. Call rest only as the last step of the rest procedure.", InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.rest},
-		{Name: "compact", MainSessionOnly: true, Description: "Compact the main session's context after this turn ends. The session continues from a summary. Background tasks keep running. Call it at a break when an input includes a Context line.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.compact},
 	}
+	if r.model.CanCompact() {
+		tools = append(tools, domain.Tool{Name: "compact", MainSessionOnly: true, Description: "Compact the main session's context after this turn ends. The session continues from a summary. Background tasks keep running. Call it at a break when an input includes a Context line.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.compact})
+	}
+	return tools
 }

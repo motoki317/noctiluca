@@ -65,6 +65,9 @@ type ModelEvent struct {
 }
 
 type ModelAdapter interface {
+	// CanCompact reports whether the adapter's sessions can compact on request.
+	// If false, noctiluca offers no compact tool and omits compaction instructions from its prompt.
+	CanCompact() bool
 	Open(ctx context.Context, config ModelSessionConfig) (ModelSession, error)
 }
 
@@ -84,6 +87,7 @@ type ModelSession interface {
 	// Subagent contexts do not count.
 	ContextTokens() int
 	// Compact requests compaction between turns and returns immediately.
+	// The caller calls Compact only when the adapter's CanCompact returns true.
 	Compact()
 	// Idle excludes queued inputs, running turns, and pending background tasks.
 	Idle() bool
