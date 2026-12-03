@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -28,6 +30,8 @@ type toolInput struct {
 	Broadcast bool   `json:"broadcast"`
 	Query     string `json:"query"`
 	Cursor    string `json:"cursor"`
+	Oldest    string `json:"oldest"`
+	Latest    string `json:"latest"`
 	Limit     int    `json:"limit"`
 	Page      int    `json:"page"`
 	FileID    string `json:"file_id"`
@@ -73,6 +77,10 @@ Any reaction on the parent counts, including one that marks the message as start
 
 func (a *adapter) Tools() []domain.Tool {
 	str := map[string]any{"type": "string", "minLength": 1}
+	oldest := maps.Clone(str)
+	oldest["description"] = "Read only messages after this message ts."
+	latest := maps.Clone(str)
+	latest["description"] = "Read only messages before this message ts."
 	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
 		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
@@ -102,8 +110,12 @@ func (a *adapter) Tools() []domain.Tool {
 	// setStatus also sends the text as a loading message, and Slack rejects one over 50 characters.
 	status := map[string]any{"type": "string", "minLength": 1, "maxLength": 50}
 	return []domain.Tool{
-		tool("read_thread", "Read a thread. Returns messages and the next cursor.", map[string]any{"channel": str, "thread_ts": str, "limit": limit, "cursor": str}, []string{"channel", "thread_ts"}, a.readThread),
-		tool("read_history", "Read recent channel messages. Returns messages and the next cursor.", map[string]any{"channel": str, "limit": limit, "cursor": str}, []string{"channel"}, a.readHistory),
+		tool("read_thread", "Read a thread. Returns messages and the next cursor.", map[string]any{
+			"channel": str, "thread_ts": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
+		}, []string{"channel", "thread_ts"}, a.readThread),
+		tool("read_history", "Read recent channel messages. Returns messages and the next cursor.", map[string]any{
+			"channel": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
+		}, []string{"channel"}, a.readHistory),
 		tool("search", "Search Slack messages.", map[string]any{"query": str, "limit": limit, "page": map[string]any{"type": "integer", "minimum": 1}}, []string{"query"}, a.search),
 		tool("download_file", "Download a file to a new local path as raw bytes.", map[string]any{"file_id": str, "path": str}, []string{"file_id", "path"}, a.download),
 		tool("upload_file", "Upload a local file. Omit thread_ts for a top-level post. Set broadcast with thread_ts to show a PNG, JPEG, or GIF image in the channel too. Read tools show no files on a broadcast image.", map[string]any{"channel": str, "thread_ts": str, "path": str, "title": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "path"}, a.upload),
@@ -178,7 +190,14 @@ func (a *adapter) needsUserToken(err error) bool {
 }
 
 func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
-	params := &sdk.GetConversationRepliesParameters{ChannelID: in.Channel, Timestamp: in.Thread, Limit: in.Limit, Cursor: in.Cursor}
+	params := &sdk.GetConversationRepliesParameters{
+		ChannelID: in.Channel,
+		Timestamp: in.Thread,
+		Limit:     in.Limit,
+		Cursor:    in.Cursor,
+		Oldest:    in.Oldest,
+		Latest:    in.Latest,
+	}
 	messages, more, cursor, err := a.bot.GetConversationRepliesContext(ctx, params)
 	if a.needsUserToken(err) {
 		messages, more, cursor, err = a.reader.GetConversationRepliesContext(ctx, params)
@@ -186,11 +205,25 @@ func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, slackError("read Slack thread failed", err)
 	}
+	// Slack can return the thread parent outside the requested time range.
+	if in.Oldest != "" || in.Latest != "" {
+		oldest, latest := timestamp(in.Oldest), timestamp(in.Latest)
+		messages = slices.DeleteFunc(messages, func(message sdk.Message) bool {
+			at := timestamp(message.Timestamp)
+			return (in.Oldest != "" && !at.After(oldest)) || (in.Latest != "" && !at.Before(latest))
+		})
+	}
 	return map[string]any{"messages": messagesView(messages), "has_more": more, "next_cursor": cursor}, nil
 }
 
 func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
-	params := &sdk.GetConversationHistoryParameters{ChannelID: in.Channel, Limit: in.Limit, Cursor: in.Cursor}
+	params := &sdk.GetConversationHistoryParameters{
+		ChannelID: in.Channel,
+		Limit:     in.Limit,
+		Cursor:    in.Cursor,
+		Oldest:    in.Oldest,
+		Latest:    in.Latest,
+	}
 	result, err := a.bot.GetConversationHistoryContext(ctx, params)
 	if a.needsUserToken(err) {
 		result, err = a.reader.GetConversationHistoryContext(ctx, params)

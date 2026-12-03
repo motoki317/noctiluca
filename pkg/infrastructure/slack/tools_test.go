@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
@@ -38,6 +39,8 @@ func TestReadTools(t *testing.T) {
 			require.Equal(t, "xoxp-test", r.Form.Get("token"))
 		} else {
 			require.Equal(t, "xoxb-test", r.Form.Get("token"))
+			assert.NotContains(t, r.PostForm, "oldest")
+			assert.NotContains(t, r.PostForm, "latest")
 		}
 		switch r.URL.Path {
 		case "/conversations.replies":
@@ -69,6 +72,75 @@ func TestReadTools(t *testing.T) {
 	result = invoke(t, a, "slack_search", map[string]any{"query": "query", "page": 2})
 	require.Contains(t, string(result), `"text":"match"`)
 	require.Contains(t, string(result), `"text":"Block-only match"`)
+}
+
+func TestReadThreadFiltersTimeBounds(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/conversations.replies", r.URL.Path)
+		_, _ = io.WriteString(w, `{"ok":true,"messages":[
+			{"text":"parent","ts":"9.000001"},
+			{"text":"first reply","ts":"10.000001"},
+			{"text":"second reply","ts":"10.000002"},
+			{"text":"third reply","ts":"10.000003"}
+		],"has_more":true,"response_metadata":{"next_cursor":"later"}}`)
+	}, false)
+	for _, tc := range []struct {
+		name, oldest, latest string
+		want                 []string
+	}{
+		{name: "unbounded", want: []string{"9.000001", "10.000001", "10.000002", "10.000003"}},
+		{name: "oldest only", oldest: "10.000001", want: []string{"10.000002", "10.000003"}},
+		{name: "latest only", latest: "10.000002", want: []string{"9.000001", "10.000001"}},
+		{name: "both bounds", oldest: "10.000001", latest: "10.000003", want: []string{"10.000002"}},
+		{name: "empty page", oldest: "10.000003", want: []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := map[string]string{"channel": "CTEST", "thread_ts": "9.000001"}
+			if tc.oldest != "" {
+				args["oldest"] = tc.oldest
+			}
+			if tc.latest != "" {
+				args["latest"] = tc.latest
+			}
+			result := invoke(t, a, "slack_read_thread", args)
+			var response struct {
+				Messages   []struct{ TS string }
+				HasMore    bool   `json:"has_more"`
+				NextCursor string `json:"next_cursor"`
+			}
+			require.NoError(t, json.Unmarshal(result, &response))
+			require.NotNil(t, response.Messages)
+			timestamps := make([]string, 0, len(response.Messages))
+			for _, message := range response.Messages {
+				timestamps = append(timestamps, message.TS)
+			}
+			require.Equal(t, tc.want, timestamps)
+			require.True(t, response.HasMore)
+			require.Equal(t, "later", response.NextCursor)
+		})
+	}
+}
+
+func TestReadToolsTimeBoundsSchema(t *testing.T) {
+	a := &adapter{name: "slack"}
+	schemas := map[string]json.RawMessage{}
+	for _, tool := range a.Tools() {
+		schemas[tool.Name] = tool.InputSchema
+	}
+	for _, name := range []string{"slack_read_thread", "slack_read_history"} {
+		t.Run(name, func(t *testing.T) {
+			var schema struct {
+				Properties map[string]json.RawMessage `json:"properties"`
+				Required   []string                   `json:"required"`
+			}
+			require.NoError(t, json.Unmarshal(schemas[name], &schema))
+			require.JSONEq(t, `{"type":"string","minLength":1,"description":"Read only messages after this message ts."}`, string(schema.Properties["oldest"]))
+			require.JSONEq(t, `{"type":"string","minLength":1,"description":"Read only messages before this message ts."}`, string(schema.Properties["latest"]))
+			require.NotContains(t, schema.Required, "oldest")
+			require.NotContains(t, schema.Required, "latest")
+			require.NotContains(t, schema.Properties, "inclusive")
+		})
+	}
 }
 
 func TestReadToolsTables(t *testing.T) {
@@ -460,6 +532,9 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 				var tokens []string
 				a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 					require.NoError(t, r.ParseForm())
+					assert.Equal(t, "123.000002", r.PostForm.Get("oldest"))
+					assert.Equal(t, "124.000001", r.PostForm.Get("latest"))
+					assert.Equal(t, "next", r.PostForm.Get("cursor"))
 					token := r.Form.Get("token")
 					tokens = append(tokens, token)
 					if token == "xoxb-test" {
@@ -470,7 +545,9 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 				}, true)
 				for _, tool := range a.Tools() {
 					if tool.Name == method {
-						_, err := tool.Handler(t.Context(), json.RawMessage(`{"channel":"DTEST","thread_ts":"123.000001"}`))
+						_, err := tool.Handler(t.Context(), json.RawMessage(`{
+							"channel":"DTEST","thread_ts":"123.000001","oldest":"123.000002","latest":"124.000001","cursor":"next"
+						}`))
 						if code == "missing_scope" {
 							require.ErrorContains(t, err, code)
 						} else {
