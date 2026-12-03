@@ -37,7 +37,7 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.Contains(t, prompt, "The next check is a time, or a message that will reach you.")
 	require.Contains(t, prompt, "Where a conversation, a file, or a ticket holds the details, link to it instead of copying them.")
 	require.Contains(t, prompt, "The heartbeat and rest schedules send procedures built into noctiluca. procedures/heartbeat.md and procedures/rest.md hold this instance's own steps for them.")
-	require.Contains(t, prompt, "Follow the rest procedure only when the nightly schedule sends it. Call the rest tool only as its last step.")
+	require.Contains(t, prompt, "Follow the rest procedure only when the nightly schedule sends it.\n")
 	require.NotContains(t, prompt, "when you judge that your context needs a fresh start")
 	prompt, err = memoryusecase.Prompt(nil, "", nil)(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
