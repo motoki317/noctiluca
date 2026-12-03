@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -218,6 +219,11 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 		_ = stdout.Close()
 	}
 	<-exited
+	if stream.path != "" {
+		if err := updateTurnBudget(stream.path); err != nil {
+			slog.WarnContext(s.ctx, "Update FreeHand turn budget failed", "session", stream.id, "error", s.redact(err.Error()))
+		}
+	}
 	out := runOutcome{started: stream.started}
 	var exit *exec.ExitError
 	if id != "" && !stream.sawSession && streamErr == nil && errors.As(exitErr, &exit) && exit.ExitCode() == 2 &&
@@ -239,11 +245,62 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 	return out
 }
 
+// FreeHand counts turns across resumes. Give the next run 1,000 calls. https://github.com/microsoft/FreeHand/issues/37
+func updateTurnBudget(dir string) error {
+	const budget = 1000
+	data, err := os.ReadFile(filepath.Join(dir, ".state", "meta.json"))
+	if err != nil {
+		return err
+	}
+	var meta struct {
+		Turn *int64 `json:"turn"`
+	}
+	if err := json.Unmarshal(data, &meta); err != nil {
+		return fmt.Errorf("decode meta.json: %w", err)
+	}
+	if meta.Turn == nil {
+		return errors.New("invalid turn in meta.json")
+	}
+
+	path := filepath.Join(dir, "config.json")
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var config map[string]json.RawMessage
+	if err := json.Unmarshal(data, &config); err != nil {
+		return fmt.Errorf("decode config.json: %w", err)
+	}
+	if config == nil {
+		return errors.New("config.json must be a JSON object")
+	}
+	config["max_turns"] = json.RawMessage(strconv.FormatInt(*meta.Turn+budget, 10))
+
+	tmp, err := os.CreateTemp(dir, ".config.json-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	err = json.NewEncoder(tmp).Encode(config)
+	if err == nil {
+		err = tmp.Chmod(info.Mode())
+	}
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return fmt.Errorf("write config.json: %w", err)
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
 type runStream struct {
 	session    *session
 	batch      []queuedInput
 	sawSession bool
 	id         string
+	path       string
 	started    bool
 	toolCount  int
 	activeTool string
@@ -266,6 +323,7 @@ func (r *runStream) handle(line string) error {
 	var event struct {
 		Schema  int             `json:"schema"`
 		ID      string          `json:"id"`
+		Path    string          `json:"path"`
 		Delta   string          `json:"delta"`
 		Args    json.RawMessage `json:"args"`
 		Result  string          `json:"result"`
@@ -286,6 +344,7 @@ func (r *runStream) handle(line string) error {
 			return errors.New("freehand session event has no id")
 		}
 		r.id = event.ID
+		r.path = event.Path
 	case "model_call":
 		if r.id == "" {
 			return errors.New("freehand model_call arrived before a session event")
