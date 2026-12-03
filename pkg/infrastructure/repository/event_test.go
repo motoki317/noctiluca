@@ -1,7 +1,6 @@
 package repository_test
 
 import (
-	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -155,41 +154,6 @@ func TestLatestMessageTime(t *testing.T) {
 	}
 }
 
-func TestEventSearch(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
-	texts := []string{"abcdef", "東京駅で写真を見る", `100% _ \\ "quoted" OR NOT`, "unrelated"}
-	for i, text := range texts {
-		require.NoError(t, r.SaveInbound(t.Context(), domain.InboundEvent{Kind: domain.InboundEventMessage,
-			Conversation: domain.ConversationRef(fmt.Sprint(i)), Sender: domain.Sender{Kind: domain.SenderHuman}, Text: text,
-			ReceivedAt: time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC)}))
-	}
-	for _, tt := range []struct {
-		query string
-		index int
-	}{
-		{"bcd", 0}, {"ABC", 0}, {"ab", 0}, {"東京駅", 1}, {"写真", 1},
-		{"%", 2}, {"_", 2}, {`\`, 2}, {`"quoted"`, 2}, {"OR NOT", 2},
-		{"", -1}, {"missing", -1}, {`x' OR 1=1 --`, -1},
-	} {
-		t.Run(tt.query, func(t *testing.T) {
-			got, err := r.Search(t.Context(), tt.query, 10)
-			require.NoError(t, err)
-			if tt.index < 0 {
-				assert.Empty(t, got)
-				return
-			}
-			require.Len(t, got, 1)
-			assert.Equal(t, texts[tt.index], got[0].Text)
-		})
-	}
-	for _, query := range []string{"\xff", "nul\x00"} {
-		_, err := r.Search(t.Context(), query, 10)
-		require.Error(t, err)
-	}
-	_, err := r.Search(t.Context(), "abc", -1)
-	require.Error(t, err)
-}
-
 func TestGetInboundByMessageRef(t *testing.T) {
 	r := repository.NewEventRepository(openDB(t))
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -231,7 +195,8 @@ func TestGetInboundByMessageRef(t *testing.T) {
 }
 
 func TestConcurrentWrites(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	var wg sync.WaitGroup
 	errors := make(chan error, 12)
 	for range 12 {
@@ -245,10 +210,7 @@ func TestConcurrentWrites(t *testing.T) {
 	for err := range errors {
 		require.NoError(t, err)
 	}
-	got, err := r.Search(t.Context(), "concurrent", 20)
-	require.NoError(t, err)
-	assert.Len(t, got, 12)
-	got, err = r.Search(t.Context(), "concurrent", 2)
-	require.NoError(t, err)
-	assert.Len(t, got, 2)
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM events WHERE text='concurrent'").Scan(&count))
+	assert.Equal(t, 12, count)
 }

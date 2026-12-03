@@ -34,7 +34,6 @@ type EventRepository interface {
 	ListThreads(ctx context.Context, name string, since time.Time) ([]ConversationRef, error)
 	LatestMessageTime(ctx context.Context, conversation ConversationRef) (time.Time, error)
 	ListOutbound(ctx context.Context, conversation ConversationRef, limit int) ([]SentMessage, error)
-	Search(ctx context.Context, query string, limit int) ([]InboundEvent, error)
 	SaveModel(ctx context.Context, record ModelRecord) error
 	ListModel(ctx context.Context, key SessionKey, limit int) ([]ModelRecord, error)
 }

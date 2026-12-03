@@ -17,19 +17,11 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_conversation_time ON events(conversation, received_at DESC, id DESC);
 
-CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
-    text, content='events', content_rowid='id', tokenize='trigram'
-);
-CREATE TRIGGER IF NOT EXISTS events_insert AFTER INSERT ON events BEGIN
-    INSERT INTO events_fts(rowid, text) VALUES (new.id, new.text);
-END;
-CREATE TRIGGER IF NOT EXISTS events_delete AFTER DELETE ON events BEGIN
-    INSERT INTO events_fts(events_fts, rowid, text) VALUES ('delete', old.id, old.text);
-END;
-CREATE TRIGGER IF NOT EXISTS events_update AFTER UPDATE OF text ON events BEGIN
-    INSERT INTO events_fts(events_fts, rowid, text) VALUES ('delete', old.id, old.text);
-    INSERT INTO events_fts(rowid, text) VALUES (new.id, new.text);
-END;
+-- Databases from earlier versions still hold the unused FTS5 table events_fts and its triggers.
+DROP TRIGGER IF EXISTS events_insert;
+DROP TRIGGER IF EXISTS events_delete;
+DROP TRIGGER IF EXISTS events_update;
+DROP TABLE IF EXISTS events_fts;
 
 CREATE TABLE IF NOT EXISTS sends (
     id INTEGER PRIMARY KEY,

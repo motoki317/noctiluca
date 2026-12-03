@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/ncruces/go-sqlite3/driver"
+	"github.com/ncruces/go-sqlite3/ext/fts5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -71,21 +73,62 @@ func TestDatabasePermissions(t *testing.T) {
 	}
 }
 
-func TestFTSIndex(t *testing.T) {
-	db := openDB(t)
-	for _, tt := range []struct {
-		statement string
-		count     int
-	}{
-		{`INSERT INTO events(id,kind,conversation,parent,sender_id,sender_display_name,sender_kind,text,attachments,mentions_me,received_at) VALUES (1, 'message', 'room', '', 'user', '', 'human', 'needle', '[]', 0, '2026-01-01T00:00:00.000000000Z')`, 1},
-		{`UPDATE events SET text='other' WHERE id=1`, 0},
-		{`UPDATE events SET text='needle' WHERE id=1`, 1},
-		{`DELETE FROM events WHERE id=1`, 0},
-	} {
-		_, err := db.ExecContext(t.Context(), tt.statement)
-		require.NoError(t, err)
-		var count int
-		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM events_fts WHERE events_fts MATCH '"needle"'`).Scan(&count))
-		assert.Equal(t, tt.count, count)
-	}
+func TestOpenRemovesLegacyFTSIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "legacy.db")
+	oldDB, err := driver.Open(path, fts5.Register)
+	require.NoError(t, err)
+	defer oldDB.Close()
+	_, err = oldDB.ExecContext(t.Context(), `CREATE TABLE events (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('message', 'message_edited', 'reaction')),
+    conversation TEXT NOT NULL,
+    parent TEXT NOT NULL,
+    message_ref TEXT NOT NULL DEFAULT '',
+    direct INTEGER NOT NULL DEFAULT 0 CHECK (direct IN (0, 1)),
+    sender_id TEXT NOT NULL,
+    sender_display_name TEXT NOT NULL,
+    sender_kind TEXT NOT NULL CHECK (sender_kind IN ('human', 'bot')),
+    text TEXT NOT NULL,
+    attachments TEXT NOT NULL CHECK (json_valid(attachments)),
+    mentions_me INTEGER NOT NULL CHECK (mentions_me IN (0, 1)),
+    received_at DATETIME NOT NULL,
+    deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
+    accepted INTEGER CHECK (accepted IN (0, 1))
+);
+CREATE VIRTUAL TABLE events_fts USING fts5(
+    text, content='events', content_rowid='id', tokenize='trigram'
+);
+CREATE TRIGGER events_insert AFTER INSERT ON events BEGIN
+    INSERT INTO events_fts(rowid, text) VALUES (new.id, new.text);
+END;
+CREATE TRIGGER events_delete AFTER DELETE ON events BEGIN
+    INSERT INTO events_fts(events_fts, rowid, text) VALUES ('delete', old.id, old.text);
+END;
+CREATE TRIGGER events_update AFTER UPDATE OF text ON events BEGIN
+    INSERT INTO events_fts(events_fts, rowid, text) VALUES ('delete', old.id, old.text);
+    INSERT INTO events_fts(rowid, text) VALUES (new.id, new.text);
+END;`)
+	require.NoError(t, err)
+
+	const insertEvent = `INSERT INTO events(kind, conversation, parent, sender_id, sender_display_name,
+		sender_kind, text, attachments, mentions_me, received_at)
+		VALUES ('message', 'room', '', 'user', '', 'human', ?, '[]', 0, '2026-01-01T00:00:00.000000000Z')`
+	_, err = oldDB.ExecContext(t.Context(), insertEvent, "original message")
+	require.NoError(t, err)
+	require.NoError(t, oldDB.Close())
+
+	db, err := repository.New(t.Context(), repository.Config{Path: path})
+	require.NoError(t, err)
+	defer db.Close()
+
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_schema
+		WHERE (type='table' AND name GLOB 'events_fts*')
+		OR (type='trigger' AND name IN ('events_insert', 'events_delete', 'events_update'))`).Scan(&count))
+	require.Zero(t, count)
+	var text string
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT text FROM events WHERE id=1").Scan(&text))
+	require.Equal(t, "original message", text)
+	_, err = db.ExecContext(t.Context(), insertEvent, "new message")
+	require.NoError(t, err)
 }
