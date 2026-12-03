@@ -47,6 +47,12 @@ Its references are `codex-rs/app-server/README.md` and the JSON schemas generate
 Subagent completion behavior follows `codex-rs/core/src/agent/control/completion.rs` and `codex-rs/core/src/agent/control.rs`.
 No Codex implementation code or generated schemas are copied into this repository.
 
+## Microsoft FreeHand
+
+Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), version 0.1.0. License: MIT.
+
+The adapter in `pkg/infrastructure/freehand/` follows FreeHand's headless JSON event format and MCP configuration commands. The reference files are `freehand/cli.py`, `freehand/ui.py`, `freehand/runtime/agent.py`, and `freehand/mcp.py`. The adapter uses the CLI protocol without incorporating FreeHand source code.
+
 ## traPtitech/NeoShowcase
 
 Source: [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase/tree/06fa2e6c52e74f760f09a84ac36cab12b3f4e947), commit `06fa2e6c52e74f760f09a84ac36cab12b3f4e947`. License: MIT.

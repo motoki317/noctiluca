@@ -16,12 +16,17 @@ go build -o bin/noctiluca ./cmd/noctiluca
 
 noctiluca needs Git and one model CLI:
 
-- Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription, or
+- Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
 - Codex CLI 0.163.0 or newer, logged in with a ChatGPT account (`codex login`).
+- FreeHand 0.1.0 or newer, logged in with `freehand login`.
 
-The agent uses the CLI's usual home, `~/.claude` or `~/.codex`, and shares its login, settings, and history with you.
-To give the agent its own home, set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in noctiluca's environment.
+Claude Code and Codex use `~/.claude` and `~/.codex` by default and share their login, settings, and history with you.
+To give either CLI its own home, set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in noctiluca's environment.
 The agent does not get the MCP servers of the CLI's settings. It gets only the servers under `mcp_servers` in noctiluca's config.
+
+Give each noctiluca instance using FreeHand its own `FREEHAND_HOME`. Set it to the same absolute path when you run `freehand login` and in noctiluca's environment. Each time noctiluca opens a session, it writes the `noctiluca` MCP entry to `$FREEHAND_HOME/config.json` with the current tool hub URL. Two instances sharing a home overwrite each other's entry. If you share that home with your own FreeHand sessions, they list a server that answers them with HTTP 401. FreeHand also exposes every other MCP server configured in that file. Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize FreeHand's `shell_environment_policy`.
+
+With a ChatGPT sign-in, FreeHand uses your plan through Sign in with ChatGPT. Section 3.1 of the [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/) says “Another user’s activity must not trigger requests to the authenticated user’s account.” It also forbids “Using one user’s subscription to fulfill another user’s requests.” noctiluca does not enforce these terms. The `trust` settings decide who can start turns.
 
 ## 3. Create a chat bot
 
