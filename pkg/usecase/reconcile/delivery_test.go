@@ -162,7 +162,7 @@ func TestTaskProcedureReplacesInput(t *testing.T) {
 }
 
 func TestScheduleToolRequiresFiveFields(t *testing.T) {
-	r := New(Config{}, nil, nil, nil, nil, nil, nil)
+	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
 	for _, expression := range []string{"CRON_TZ=UTC 0 4 * * *", "TZ=UTC\t*\t*\t*\t*"} {
 		raw, err := json.Marshal(map[string]string{"name": "test", "cron": expression, "tz": "UTC", "prompt": "work"})
 		require.NoError(t, err)

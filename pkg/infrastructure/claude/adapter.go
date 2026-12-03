@@ -52,6 +52,8 @@ func New(executable, model string) domain.ModelAdapter {
 	return &adapter{executable: executable, model: model}
 }
 
+func (*adapter) CanCompact() bool { return true }
+
 func childEnv() []string {
 	var env []string
 	for _, entry := range os.Environ() {

@@ -30,6 +30,10 @@ import (
 
 const savedSessionID = "11111111-1111-4111-8111-111111111111"
 
+func TestCanCompact(t *testing.T) {
+	require.True(t, New("", "").CanCompact())
+}
+
 type invocation struct {
 	Args                               []string
 	MCP                                json.RawMessage
@@ -819,7 +823,7 @@ func readInvocations(t *testing.T, dir string) []invocation {
 	return invocations
 }
 
-func TestCodexResumeStartsFresh(t *testing.T) {
+func TestFreehandResumeStartsFresh(t *testing.T) {
 	path, dir := fakeCLI(t, "echo")
 	var logs bytes.Buffer
 	previous := slog.Default()

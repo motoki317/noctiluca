@@ -12,13 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type modelFake struct{ domain.ModelAdapter }
+
+func (*modelFake) CanCompact() bool { return true }
+
 func TestSharedScheduleTools(t *testing.T) {
 	h := startHub(t, toolhub.Config{})
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "test.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	schedules := repository.NewScheduleRepository(db)
-	r := reconcile.New(reconcile.Config{}, nil, schedules, nil, nil, nil, nil)
+	r := reconcile.New(reconcile.Config{}, nil, schedules, nil, nil, &modelFake{}, nil)
 	require.NoError(t, h.AddSource("schedules", r.Tools()))
 	endpoint, err := h.OpenSession("room")
 	require.NoError(t, err)

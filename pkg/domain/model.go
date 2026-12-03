@@ -36,6 +36,18 @@ type UserInput struct {
 	SentDuringTurn bool `json:",omitempty"`
 }
 
+// AppendAttachmentReferences adds JSON references for files the model can download through messaging tools.
+func AppendAttachmentReferences(text string, attachments []Attachment) (string, error) {
+	if len(attachments) == 0 {
+		return text, nil
+	}
+	refs, err := json.Marshal(attachments)
+	if err != nil {
+		return "", err
+	}
+	return text + "\n\nAttachment references (use the messaging tools to download):\n" + string(refs), nil
+}
+
 type ModelEventKind string
 
 const (
@@ -65,6 +77,9 @@ type ModelEvent struct {
 }
 
 type ModelAdapter interface {
+	// CanCompact reports whether the adapter's sessions can compact on request.
+	// If false, noctiluca offers no compact tool and omits compaction instructions from its prompt.
+	CanCompact() bool
 	Open(ctx context.Context, config ModelSessionConfig) (ModelSession, error)
 }
 
@@ -84,6 +99,7 @@ type ModelSession interface {
 	// Subagent contexts do not count.
 	ContextTokens() int
 	// Compact requests compaction between turns and returns immediately.
+	// The caller calls Compact only when the adapter's CanCompact returns true.
 	Compact()
 	// Idle excludes queued inputs, running turns, and pending background tasks.
 	Idle() bool

@@ -369,14 +369,9 @@ func (s *session) writeLocked(ctx context.Context, value any) error {
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	// Send ignores input.SentDuringTurn. The CLI wraps a message that it delivers within a running turn in its own reminder.
-	// Attachment references remain opaque. The model downloads them through adapter tools.
-	text := input.Text
-	if len(input.Attachments) > 0 {
-		refs, err := json.Marshal(input.Attachments)
-		if err != nil {
-			return err
-		}
-		text += "\n\nAttachment references (use the messaging tools to download):\n" + string(refs)
+	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
+	if err != nil {
+		return err
 	}
 	id := uuid.NewString()
 	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": text}, "parent_tool_use_id": nil, "uuid": id}

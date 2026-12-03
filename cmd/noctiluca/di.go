@@ -14,8 +14,8 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/claude"
-	"github.com/motoki317/noctiluca/pkg/infrastructure/codex"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/discord"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/freehand"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/mcpclient"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
@@ -62,9 +62,10 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	}()
 	hubConfig := toolhub.Config{Port: port}
 	var model domain.ModelAdapter
-	if config.Model.Type == "codex" {
-		model = codex.New(config.Model.Executable, config.Model.Name, config.Model.ReasoningEffort)
-	} else {
+	switch config.Model.Type {
+	case "freehand":
+		model = freehand.New(config.Model.Executable, config.Model.Name, config.Model.ReasoningEffort)
+	default:
 		model = claude.New(config.Model.Executable, config.Model.Name)
 		hubConfig.AlwaysOfferedMeta = claude.AlwaysOfferedToolMeta
 	}
