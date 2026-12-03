@@ -36,6 +36,18 @@ type UserInput struct {
 	SentDuringTurn bool `json:",omitempty"`
 }
 
+// AppendAttachmentReferences adds JSON references for files the model can download through messaging tools.
+func AppendAttachmentReferences(text string, attachments []Attachment) (string, error) {
+	if len(attachments) == 0 {
+		return text, nil
+	}
+	refs, err := json.Marshal(attachments)
+	if err != nil {
+		return "", err
+	}
+	return text + "\n\nAttachment references (use the messaging tools to download):\n" + string(refs), nil
+}
+
 type ModelEventKind string
 
 const (
