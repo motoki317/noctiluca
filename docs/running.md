@@ -17,12 +17,11 @@ go build -o bin/noctiluca ./cmd/noctiluca
 noctiluca needs Git and one model CLI:
 
 - Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
-- Codex CLI 0.163.0 or newer, logged in with a ChatGPT account (`codex login`).
 - FreeHand 0.1.0 or newer, logged in with `freehand login`.
 
-Claude Code and Codex use `~/.claude` and `~/.codex` by default and share their login, settings, and history with you.
-To give either CLI its own home, set `CLAUDE_CONFIG_DIR` or `CODEX_HOME` in noctiluca's environment.
-The agent does not get the MCP servers of the CLI's settings. It gets only the servers under `mcp_servers` in noctiluca's config.
+Claude Code uses `~/.claude` by default and shares your login, settings, and history.
+To give Claude Code its own home, set `CLAUDE_CONFIG_DIR` in noctiluca's environment.
+With Claude Code, the agent gets its external MCP servers only from `mcp_servers` in noctiluca's config.
 
 Give each noctiluca instance using FreeHand its own `FREEHAND_HOME`. Set it to the same absolute path when you run `freehand login` and in noctiluca's environment. Each time noctiluca opens a session, it writes the `noctiluca` MCP entry to `$FREEHAND_HOME/config.json` with the current tool hub URL. Two instances sharing a home overwrite each other's entry. If you share that home with your own FreeHand sessions, they list a server that answers them with HTTP 401. FreeHand also exposes every other MCP server configured in that file. Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize FreeHand's `shell_environment_policy`.
 

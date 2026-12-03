@@ -62,18 +62,14 @@ messaging:
   #   trust: {groups: [TRAQ_GROUP_UUID]}
 
 model:
-  # claude, codex, or freehand. Changing the type normally starts a fresh session.
-  # Switching from freehand to codex fails while a FreeHand session ID is saved.
-  # The rest procedure clears the saved ID.
+  # claude or freehand. Changing the type normally starts a fresh session.
   type: claude
   # executable: claude  # defaults to the type
   name: haiku  # the CLI's name for the model. Omit it for the CLI's default.
-  # reasoning_effort: medium  # codex and freehand
+  # reasoning_effort: medium  # freehand only
   # The directory where the model runs. It defaults to work/ beside the
   # database, and noctiluca sets its mode to 0700. noctiluca refuses a workdir
   # that overlaps the config, the database, a token file, or memory.
-  # With codex, create no .codex/ directory in the workdir. If one exists, Codex
-  # marks the workdir as trusted in the config.toml of its own home.
   # workdir: work
 
 memory:

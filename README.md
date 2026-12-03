@@ -3,7 +3,7 @@
 # noctiluca
 
 noctiluca is a minimal, self-hosted agent harness.
-One process runs one agent as a chat bot on Slack, Discord, or [traQ](https://github.com/traPtitech/traQ). The agent is a model CLI, Claude Code, Codex, or [FreeHand](https://github.com/microsoft/FreeHand), on your own subscription.
+One process runs one agent as a chat bot on Slack, Discord, or [traQ](https://github.com/traPtitech/traQ). The agent uses Claude Code or [FreeHand](https://github.com/microsoft/FreeHand) on your own subscription.
 FreeHand has no subagents, and its model manages its own context.
 
 - **One session.** Every conversation, scheduled task, and background result reaches the same model session, so the agent answers with the whole state in view.
@@ -14,7 +14,7 @@ FreeHand has no subagents, and its model manages its own context.
 ```mermaid
 flowchart LR
   Chat[Slack, Discord, traQ] -->|messages| N[noctiluca]
-  N -->|inputs| CLI[Claude Code, Codex, or FreeHand]
+  N -->|inputs| CLI[Claude Code or FreeHand]
   CLI -->|tool calls| N
   N -->|posts| Chat
   N --- DB[(SQLite inbox)]

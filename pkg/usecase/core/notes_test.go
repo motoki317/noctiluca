@@ -48,7 +48,7 @@ func TestMainSessionNotes(t *testing.T) {
 		require.Contains(t, notes, rule)
 	}
 	require.Contains(t, notes, "\n\nentry:\nUse entry_send with native IDs.")
-	for _, name := range []string{"Claude", "Codex", "Slack", "Discord", "traQ", "spawn_agent", "SendMessage"} {
+	for _, name := range []string{"Claude", "Codex", "FreeHand", "Slack", "Discord", "traQ", "spawn_agent", "SendMessage"} {
 		require.NotContains(t, notes, name)
 	}
 }

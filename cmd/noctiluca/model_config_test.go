@@ -11,7 +11,7 @@ func TestModelConfigSelection(t *testing.T) {
 		body, kind string
 	}{
 		{body: "{}", kind: "claude"},
-		{body: "model: {type: codex}", kind: "codex"},
+		{body: "model: {type: claude}", kind: "claude"},
 		{body: "model: {type: freehand}", kind: "freehand"},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
@@ -23,21 +23,17 @@ func TestModelConfigSelection(t *testing.T) {
 		})
 	}
 	_, err := loadConfig(writeConfig(t, "model: {type: unknown}"))
-	require.ErrorContains(t, err, "model.type must be claude, codex, or freehand")
+	require.ErrorContains(t, err, "model.type must be claude or freehand")
 }
 
 func TestModelConfigEnvironment(t *testing.T) {
-	for _, kind := range []string{"codex", "freehand"} {
-		t.Run(kind, func(t *testing.T) {
-			t.Setenv("NOCTILUCA_MODEL_TYPE", kind)
-			t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "low")
-			config, err := loadConfig(writeConfig(t, "{}"))
-			require.NoError(t, err)
-			require.Equal(t, kind, config.Model.Type)
-			require.Equal(t, kind, config.Model.Executable)
-			require.Equal(t, "low", config.Model.ReasoningEffort)
-		})
-	}
+	t.Setenv("NOCTILUCA_MODEL_TYPE", "freehand")
+	t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "low")
+	config, err := loadConfig(writeConfig(t, "{}"))
+	require.NoError(t, err)
+	require.Equal(t, "freehand", config.Model.Type)
+	require.Equal(t, "freehand", config.Model.Executable)
+	require.Equal(t, "low", config.Model.ReasoningEffort)
 }
 
 func TestFreehandReasoningEffort(t *testing.T) {
@@ -53,9 +49,9 @@ func TestClaudeRejectsReasoningEffort(t *testing.T) {
 		"model: {type: claude, reasoning_effort: {}}",
 	} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.reasoning_effort requires model.type codex or freehand")
+		require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
 	}
 	t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "")
 	_, err := loadConfig(writeConfig(t, "{}"))
-	require.EqualError(t, err, "model.reasoning_effort requires model.type codex or freehand")
+	require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
 }

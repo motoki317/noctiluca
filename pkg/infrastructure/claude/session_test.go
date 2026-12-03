@@ -823,7 +823,7 @@ func readInvocations(t *testing.T, dir string) []invocation {
 	return invocations
 }
 
-func TestCodexResumeStartsFresh(t *testing.T) {
+func TestFreehandResumeStartsFresh(t *testing.T) {
 	path, dir := fakeCLI(t, "echo")
 	var logs bytes.Buffer
 	previous := slog.Default()

@@ -238,10 +238,10 @@ func loadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
 	switch modelType := v.GetString("model.type"); modelType {
-	case "claude", "codex", "freehand":
+	case "claude", "freehand":
 		v.SetDefault("model.executable", modelType)
 	default:
-		return Config{}, errors.New("model.type must be claude, codex, or freehand")
+		return Config{}, errors.New("model.type must be claude or freehand")
 	}
 	entries, err := validateConfigShape(v)
 	if err != nil {
@@ -327,9 +327,9 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 		}
 	}
 	_, effortEnv := os.LookupEnv("NOCTILUCA_MODEL_REASONING_EFFORT")
-	if modelType := v.GetString("model.type"); modelType != "codex" && modelType != "freehand" &&
+	if v.GetString("model.type") != "freehand" &&
 		(v.InConfig("model.reasoning_effort") || slices.Contains(keys, "model.reasoning_effort") || effortEnv) {
-		return nil, errors.New("model.reasoning_effort requires model.type codex or freehand")
+		return nil, errors.New("model.reasoning_effort requires model.type freehand")
 	}
 	rawMessaging := v.Get("messaging")
 	entries, list := rawMessaging.([]any)
