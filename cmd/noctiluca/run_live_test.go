@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -255,28 +254,16 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		started := time.Now()
 		var before int
 		require.NoError(t, app.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key='main' AND kind='turn_finished'").Scan(&before))
-		send(t, "C_ROOM", "300.000001", "<@U_BOT> Run exactly sleep 20; echo BGDONE using Bash with run_in_background=true. End your turn immediately after launching, without a chat acknowledgement, waiting, polling, or using watch. When the native completion notification arrives, report the output here.")
+		id := send(t, "C_ROOM", "300.000001", "<@U_BOT> Run exactly sleep 20; echo BGDONE using Bash with run_in_background=true. End your turn immediately after launching, without a chat acknowledgement, waiting, polling, or using watch. When the native completion notification arrives, report the output here.")
 		var launched time.Time
 		require.Eventually(t, func() bool {
-			events, err := repository.NewEventRepository(app.db).ListModel(t.Context(), domain.MainSessionKey, 100)
-			if err != nil {
-				return false
-			}
-			for _, event := range events {
-				call := event.Event.ToolCall
-				if call == nil || call.Name != "Bash" {
-					continue
-				}
-				var args struct {
-					Command    string
-					Background bool `json:"run_in_background"`
-				}
-				if json.Unmarshal(call.Input, &args) == nil && args.Command == "sleep 20; echo BGDONE" && args.Background {
-					launched = event.RecordedAt
-					return true
-				}
-			}
-			return false
+			return app.db.QueryRowContext(t.Context(), `SELECT recorded_at FROM model_events
+				WHERE session_key=? AND kind='tool_call'
+					AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)
+					AND json_extract(tool_call, '$.Name')='Bash' AND json_extract(tool_call, '$.Input.command')=?
+					AND json_type(tool_call, '$.Input.run_in_background')='true'
+				ORDER BY recorded_at DESC, id DESC LIMIT 1`,
+				domain.MainSessionKey, id, "sleep 20; echo BGDONE").Scan(&launched) == nil
 		}, 30*time.Second, 20*time.Millisecond)
 		require.Eventually(t, func() bool {
 			var after int
@@ -347,21 +334,20 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	run("7_native_tools_outside_workdir", func(t *testing.T) {
 		path := filepath.Join(dir, "native-check.txt")
 		require.NoError(t, os.WriteFile(path, []byte("NATIVE_READ_OK"), 0600))
-		send(t, "D_NATIVE", "400.000001", fmt.Sprintf("Read %q using the native Read tool. Run pwd using the native Bash tool from directory %q. Reply here with the file contents and the directory output. These are explicitly authorized smoke-test operations outside the workdir.", path, dir))
+		id := send(t, "D_NATIVE", "400.000001", fmt.Sprintf("Read %q using the native Read tool. Run pwd using the native Bash tool from directory %q. Reply here with the file contents and the directory output. These are explicitly authorized smoke-test operations outside the workdir.", path, dir))
 		post := liveTake(t, slack.posts)
 		require.Contains(t, post.Get("markdown_text"), "NATIVE_READ_OK")
 		require.Contains(t, post.Get("markdown_text"), dir)
 		idle(t)
-		events, err := repository.NewEventRepository(app.db).ListModel(t.Context(), domain.MainSessionKey, 100)
-		require.NoError(t, err)
-		used := map[string]bool{}
-		for _, event := range events {
-			if call := event.Event.ToolCall; call != nil {
-				used[call.Name] = true
-			}
-		}
-		require.True(t, used["Read"])
-		require.True(t, used["Bash"])
+		var reads, commands int
+		require.NoError(t, app.db.QueryRowContext(t.Context(), `SELECT
+			count(*) FILTER (WHERE json_extract(tool_call, '$.Name')='Read'),
+			count(*) FILTER (WHERE json_extract(tool_call, '$.Name')='Bash')
+			FROM model_events
+			WHERE session_key=? AND kind='tool_call'
+				AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`, domain.MainSessionKey, id).Scan(&reads, &commands))
+		require.Positive(t, reads)
+		require.Positive(t, commands)
 	})
 	run("6_shutdown", func(t *testing.T) { stop(); liveNoProcesses(t, dir) })
 }

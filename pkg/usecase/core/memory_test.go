@@ -29,8 +29,10 @@ func TestMemoryPromptLoadsOncePerProcess(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "core.md"), []byte("Updated index"), 0600))
 	model.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 	require.Eventually(t, func() bool {
-		records, err := f.events.ListModel(t.Context(), domain.MainSessionKey, 1)
-		return err == nil && len(records) == 1 && records[0].Event.Kind == domain.ModelEventTurnFinished
+		var kind domain.ModelEventKind
+		err := f.db.QueryRowContext(t.Context(), `SELECT kind FROM model_events WHERE session_key=?
+			ORDER BY recorded_at DESC, id DESC LIMIT 1`, domain.MainSessionKey).Scan(&kind)
+		return err == nil && kind == domain.ModelEventTurnFinished
 	}, time.Second, time.Millisecond)
 	f.messaging.in <- message("test:dm", "owner", "second")
 	input = take(t, model.inputs)

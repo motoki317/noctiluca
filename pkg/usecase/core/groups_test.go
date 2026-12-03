@@ -82,9 +82,9 @@ func TestGroupUpdatesKeepSessionAndRejectRemovedUsers(t *testing.T) {
 		t.Fatal("replaced the live session")
 	default:
 	}
-	events, err := f.events.ListInbound(t.Context(), "test:room", 10)
-	require.NoError(t, err)
-	require.Len(t, events, 3)
+	var count int
+	require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT count(*) FROM events WHERE conversation='test:room'").Scan(&count))
+	require.Equal(t, 3, count)
 }
 
 func TestEntryTrustRefreshAndRestore(t *testing.T) {

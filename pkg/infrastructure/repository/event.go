@@ -5,9 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
@@ -66,14 +64,6 @@ func (r *eventRepository) GetInbound(ctx context.Context, messageRef domain.Conv
 	return events[0], nil
 }
 
-func (r *eventRepository) ListInbound(ctx context.Context, conversation domain.ConversationRef, limit int) ([]domain.InboundEvent, error) {
-	if limit <= 0 {
-		return nil, errors.New("limit must be positive")
-	}
-	return r.queryInbound(ctx, `SELECT `+inboundColumns+` FROM events e
-		WHERE e.conversation=? ORDER BY e.received_at DESC, e.id DESC LIMIT ?`, conversation, limit)
-}
-
 func (r *eventRepository) ListConversations(ctx context.Context, name string) ([]domain.Conversation, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT conversation, direct FROM events
 		WHERE conversation GLOB ? AND accepted=1 AND kind IN ('message','message_edited') ORDER BY conversation`, name+":*:")
@@ -125,28 +115,6 @@ func (r *eventRepository) ListThreads(ctx context.Context, name string, since ti
 		}
 	}
 	return refs, rows.Err()
-}
-
-func (r *eventRepository) Search(ctx context.Context, query string, limit int) ([]domain.InboundEvent, error) {
-	if limit <= 0 {
-		return nil, errors.New("limit must be positive")
-	}
-	if query == "" {
-		return nil, nil
-	}
-	if !utf8.ValidString(query) || strings.ContainsRune(query, 0) {
-		return nil, errors.New("query must be UTF-8 text without NUL")
-	}
-	// The trigram tokenizer cannot match a query shorter than three characters.
-	if utf8.RuneCountInString(query) < 3 {
-		pattern := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query) + "%"
-		return r.queryInbound(ctx, `SELECT `+inboundColumns+` FROM events e
-			WHERE e.text LIKE ? ESCAPE '\' ORDER BY e.received_at DESC, e.id DESC LIMIT ?`, pattern, limit)
-	}
-	phrase := `"` + strings.ReplaceAll(query, `"`, `""`) + `"`
-	return r.queryInbound(ctx, `SELECT `+inboundColumns+` FROM events_fts
-		JOIN events e ON e.id=events_fts.rowid WHERE events_fts MATCH ?
-		ORDER BY e.received_at DESC, e.id DESC LIMIT ?`, phrase, limit)
 }
 
 func (r *eventRepository) queryInbound(ctx context.Context, query string, args ...any) ([]domain.InboundEvent, error) {

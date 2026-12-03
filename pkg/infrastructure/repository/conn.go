@@ -47,6 +47,7 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 	// Fixed-width UTC timestamps keep lexical ordering precise to the nanosecond.
 	query.Set("_timefmt", "2006-01-02T15:04:05.000000000Z07:00")
 	dsn.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
+	// SQLite needs FTS5 to drop events_fts from existing databases.
 	db, err := driver.Open(dsn.String(), fts5.Register)
 	if err != nil {
 		return nil, fmt.Errorf("open SQLite: %w", err)
@@ -76,7 +77,7 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 
 func validateSchema(ctx context.Context, tx *sql.Tx) error {
 	// Let SQLite interpret the shipped schema rather than maintaining a second column list.
-	expected, err := driver.Open(":memory:", fts5.Register)
+	expected, err := driver.Open(":memory:")
 	if err != nil {
 		return fmt.Errorf("open reference schema: %w", err)
 	}

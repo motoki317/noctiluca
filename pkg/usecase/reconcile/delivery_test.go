@@ -48,9 +48,9 @@ func (f *deliveryRig) start(t *testing.T) func() {
 	t.Cleanup(stop)
 	return stop
 }
-func (f *deliveryRig) enqueue(t *testing.T, key, text string) int64 {
+func (f *deliveryRig) enqueue(t *testing.T, conversation, text string) int64 {
 	t.Helper()
-	item := domain.InboxItem{SourceKey: text, SessionKey: domain.SessionKey(key), Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: text}, Context: domain.SessionContext{Conversation: domain.ConversationRef(key)}}}
+	item := domain.InboxItem{SourceKey: text, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: text}, Context: domain.SessionContext{Conversation: domain.ConversationRef(conversation)}}}
 	id, err := f.inbox.Enqueue(t.Context(), item)
 	require.NoError(t, err)
 	f.runner.Notify()
@@ -105,8 +105,8 @@ func TestPermanentRejectionHasNoRetryOrNotice(t *testing.T) {
 		return domain.UserInput{}, domain.ErrRejected
 	}})
 	f.start(t)
-	for _, key := range []string{"removed", "sender"} {
-		id := f.enqueue(t, key, key)
+	for _, conversation := range []string{"removed", "sender"} {
+		id := f.enqueue(t, conversation, conversation)
 		f.status(t, id, domain.InboxDead)
 		var attempts int
 		require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
