@@ -137,7 +137,7 @@ func TestRestDispatchesReadyInputBeforeClose(t *testing.T) {
 	r := New(Config{}, f.inbox, repository.NewScheduleRepository(f.db), f.sessions, repository.NewEventRepository(f.db), nil, &hubFake{closed: make(chan domain.SessionKey, 1)})
 	p := &process{key: domain.MainSessionKey, closeAtIdle: true, model: &sessionFake{idle: true}, inputs: make(chan domain.InboxItem, 1), cancel: func() {}, turn: &domain.SessionTurn{}}
 	r.live[p.key] = p
-	id, err := f.inbox.Enqueue(t.Context(), domain.InboxItem{SourceKey: "ready", SessionKey: "old-room", Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: "arrived before close"}}})
+	id, err := f.inbox.Enqueue(t.Context(), domain.InboxItem{SourceKey: "ready", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: "arrived before close"}}})
 	require.NoError(t, err)
 	finish := domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 	require.NoError(t, r.handle(t.Context(), result{kind: modelEventReceived, process: p, event: &finish}))

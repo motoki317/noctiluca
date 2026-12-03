@@ -334,17 +334,15 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 		notes := make(chan string, 1)
 		f := newDeliveryRig(t, Config{Workdir: "/default", NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
 		f.model.manualAck = true
-		legacy := domain.Session{Key: "room-a", ResumeToken: "old-token", Turn: &domain.SessionTurn{}}
-		require.NoError(t, f.sessions.Save(t.Context(), legacy))
 		at := time.Now()
 		items := []domain.InboxItem{
-			{SourceKey: "second", SessionKey: "room-b", Lane: domain.LaneConversation, ReadyAt: at.Add(-time.Second)},
-			{SourceKey: "first", SessionKey: "room-a", Lane: domain.LaneConversation, ReadyAt: at.Add(-2 * time.Second)},
+			{SourceKey: "second", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(-time.Second)},
+			{SourceKey: "first", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(-2 * time.Second)},
 			TaskItem("daily", "task", "/task"),
-			{SourceKey: "watch:1", SessionKey: "task:old", Lane: domain.LaneTask, ReadyAt: at},
-			{SourceKey: "wake:1", SessionKey: "room-b", Lane: domain.LaneConversation, ReadyAt: at.Add(time.Minute)},
+			{SourceKey: "watch:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneTask, ReadyAt: at},
+			{SourceKey: "wake:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(time.Minute)},
 		}
-		items[2].SessionKey, items[2].ReadyAt = "task:daily", at.Add(-time.Second)
+		items[2].ReadyAt = at.Add(-time.Second)
 		for i := range items {
 			items[i].Payload.Input.Text = items[i].SourceKey
 			id, err := f.inbox.Enqueue(t.Context(), items[i])
@@ -357,7 +355,6 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 		s := take(t, f.model.opened)
 		require.Equal(t, domain.MainSessionKey, s.config.Key)
 		require.Equal(t, "/default", s.config.Workdir)
-		require.Empty(t, s.config.ResumeToken)
 		for _, i := range []int{1, 0, 2, 3} {
 			require.Equal(t, items[i].ID, take(t, s.inputs).ID)
 		}
@@ -367,9 +364,6 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 		time.Sleep(time.Minute)
 		require.Equal(t, items[4].ID, take(t, s.inputs).ID)
 		require.Empty(t, f.model.opened)
-		saved, err := f.sessions.Get(t.Context(), legacy.Key)
-		require.NoError(t, err)
-		require.Equal(t, legacy, saved)
 		for _, item := range items {
 			s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: item.ID}
 			f.status(t, item.ID, domain.InboxDone)
@@ -377,11 +371,11 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 	})
 }
 
-func TestMainExitRedeliversOldKeyInput(t *testing.T) {
+func TestMainExitRedeliversUnstartedInput(t *testing.T) {
 	f := newDeliveryRig(t, Config{})
 	f.model.manualAck = true
 	f.start(t)
-	id := f.enqueue(t, "legacy-room", "unstarted")
+	id := f.enqueue(t, "room", "unstarted")
 	s := take(t, f.model.opened)
 	require.Equal(t, id, take(t, s.inputs).ID)
 	f.status(t, id, domain.InboxDispatched)
@@ -392,10 +386,8 @@ func TestMainExitRedeliversOldKeyInput(t *testing.T) {
 	require.Equal(t, id, take(t, resumed.inputs).ID)
 	resumed.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id}
 	f.status(t, id, domain.InboxDone)
-	var key string
 	var attempts int
-	require.NoError(t, f.db.QueryRow("SELECT session_key, attempts FROM inbox WHERE id=?", id).Scan(&key, &attempts))
-	require.Equal(t, "legacy-room", key)
+	require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
 	require.Zero(t, attempts)
 }
 
@@ -483,7 +475,7 @@ func TestNoticeRoutingMatchesRecovery(t *testing.T) {
 		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
 		items := []domain.InboxItem{
 			domain.NewOwnerNotice("empty", ""),
-			{SourceKey: "legacy", SessionKey: "old-room", Lane: domain.LaneConversation, Payload: domain.InboxPayload{Notice: "unused", Input: domain.UserInput{Text: "work"}}},
+			{SourceKey: "work", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, Payload: domain.InboxPayload{Notice: "unused", Input: domain.UserInput{Text: "work"}}},
 		}
 		for i := range items {
 			items[i].Status = domain.InboxDispatched

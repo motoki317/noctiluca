@@ -196,10 +196,6 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 	}
 	blocked := map[domain.SessionKey]bool{}
 	for _, item := range items {
-		// A database from a version with per-conversation sessions holds rows with other keys. They run in main.
-		if !item.SessionKey.IsNotice() {
-			item.SessionKey = domain.MainSessionKey
-		}
 		p := r.live[item.SessionKey]
 		if p != nil {
 			if _, sent := p.unstarted[item.ID]; sent {
