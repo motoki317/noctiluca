@@ -42,7 +42,7 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"- Commit each change with a message that says why.\n"+
 				"- Subagents and background commands also commit here. Commit only the paths you changed. "+
 				"In a file that they may also be editing, such as short-term.md, stage only your own hunks, and commit only what you staged. Retry if git reports a lock.\n"+
-				"- Follow the rest procedure only when the nightly schedule sends it. Call the rest tool only as its last step.\n", memory.Dir())
+				"- Follow the rest procedure only when the nightly schedule sends it.\n", memory.Dir())
 			if hasRemote {
 				context.WriteString("- The memory repository pushes to a remote backup that nothing else writes. Push after each commit. If a push is rejected, run `git push --force-with-lease`. Never pull. If a push fails for another reason, tell the owner.\n")
 			}
