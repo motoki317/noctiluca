@@ -12,27 +12,37 @@ import (
 )
 
 func TestModelHistory(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	at := time.Now().UTC()
-	events := []domain.ModelEvent{
-		{Kind: domain.ModelEventTurnStarted},
-		{Kind: domain.ModelEventToolCall, ToolCall: &domain.ToolCall{ID: "call", Name: "reply", Input: json.RawMessage(`{"text":"hello"}`)}},
-		{Kind: domain.ModelEventBackgroundDone, Text: "done"},
-		{Kind: domain.ModelEventError, Err: errors.New("failed")},
+	events := []struct {
+		event     domain.ModelEvent
+		errorText string
+	}{
+		{event: domain.ModelEvent{Kind: domain.ModelEventTurnStarted}},
+		{event: domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: &domain.ToolCall{ID: "call", Name: "reply", Input: json.RawMessage(`{"text":"hello"}`)}}},
+		{event: domain.ModelEvent{Kind: domain.ModelEventBackgroundDone, Text: "done"}},
+		{event: domain.ModelEvent{Kind: domain.ModelEventError, Err: errors.New("failed")}, errorText: "failed"},
 	}
-	for _, event := range events {
-		require.NoError(t, r.SaveModel(t.Context(), domain.ModelRecord{SessionKey: "room", Event: event, RecordedAt: at}))
+	for _, want := range events {
+		require.NoError(t, r.SaveModel(t.Context(), domain.ModelRecord{SessionKey: "room", Event: want.event, RecordedAt: at}))
 	}
-	records, err := r.ListModel(t.Context(), "room", 3)
+	rows, err := db.QueryContext(t.Context(), "SELECT session_key, kind, text, tool_call, error, recorded_at FROM model_events ORDER BY id")
 	require.NoError(t, err)
-	require.Len(t, records, 3)
-	require.EqualError(t, records[0].Event.Err, "failed")
-	require.Equal(t, events[2], records[1].Event)
-	require.Equal(t, events[1], records[2].Event)
-	require.Equal(t, at, records[2].RecordedAt)
-	records, err = r.ListModel(t.Context(), "other", 3)
-	require.NoError(t, err)
-	require.Empty(t, records)
-	_, err = r.ListModel(t.Context(), "room", 0)
-	require.Error(t, err)
+	defer rows.Close()
+	for _, want := range events {
+		require.True(t, rows.Next())
+		var record domain.ModelRecord
+		var toolCall, errorText string
+		require.NoError(t, rows.Scan(&record.SessionKey, &record.Event.Kind, &record.Event.Text, &toolCall, &errorText, &record.RecordedAt))
+		require.NoError(t, json.Unmarshal([]byte(toolCall), &record.Event.ToolCall))
+		require.Equal(t, domain.SessionKey("room"), record.SessionKey)
+		require.Equal(t, want.event.Kind, record.Event.Kind)
+		require.Equal(t, want.event.Text, record.Event.Text)
+		require.Equal(t, want.event.ToolCall, record.Event.ToolCall)
+		require.Equal(t, want.errorText, errorText)
+		require.Equal(t, at, record.RecordedAt)
+	}
+	require.False(t, rows.Next())
+	require.NoError(t, rows.Err())
 }

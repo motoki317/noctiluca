@@ -64,14 +64,6 @@ func (r *eventRepository) GetInbound(ctx context.Context, messageRef domain.Conv
 	return events[0], nil
 }
 
-func (r *eventRepository) ListInbound(ctx context.Context, conversation domain.ConversationRef, limit int) ([]domain.InboundEvent, error) {
-	if limit <= 0 {
-		return nil, errors.New("limit must be positive")
-	}
-	return r.queryInbound(ctx, `SELECT `+inboundColumns+` FROM events e
-		WHERE e.conversation=? ORDER BY e.received_at DESC, e.id DESC LIMIT ?`, conversation, limit)
-}
-
 func (r *eventRepository) ListConversations(ctx context.Context, name string) ([]domain.Conversation, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT conversation, direct FROM events
 		WHERE conversation GLOB ? AND accepted=1 AND kind IN ('message','message_edited') ORDER BY conversation`, name+":*:")

@@ -13,7 +13,8 @@ import (
 )
 
 func TestEventHistory(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	at := time.Date(2026, 1, 2, 3, 4, 5, 123456789, time.UTC)
 	event := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "thread", Parent: "room", MessageRef: "message", Direct: true,
 		Sender: domain.Sender{ID: "user", DisplayName: "Member", Kind: domain.SenderHuman}, Text: "first",
@@ -22,21 +23,25 @@ func TestEventHistory(t *testing.T) {
 	for _, kind := range []domain.InboundEventKind{domain.InboundEventMessageEdited, domain.InboundEventReaction} {
 		next := event
 		next.Kind, next.Text, next.Sender.Kind = kind, string(kind), domain.SenderBot
+		next.MessageRef = "later-message"
 		next.ReceivedAt = at.Add(time.Nanosecond).In(time.FixedZone("offset", 9*3600))
 		require.NoError(t, r.SaveInbound(t.Context(), next))
 	}
 	other := event
-	other.Conversation = "other"
+	other.Conversation, other.MessageRef = "other", "other-message"
 	require.NoError(t, r.SaveInbound(t.Context(), other))
-	got, err := r.ListInbound(t.Context(), "thread", 3)
+	got, err := r.GetInbound(t.Context(), event.MessageRef)
 	require.NoError(t, err)
-	require.Len(t, got, 3)
-	assert.Equal(t, domain.InboundEventReaction, got[0].Kind)
-	assert.True(t, at.Add(time.Nanosecond).Equal(got[0].ReceivedAt))
-	assert.Equal(t, event, got[2])
-	got, err = r.ListInbound(t.Context(), "thread", 1)
-	require.NoError(t, err)
-	assert.Len(t, got, 1)
+	assert.Equal(t, event, got)
+	var count int
+	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM events WHERE conversation=?", event.Conversation).Scan(&count))
+	assert.Equal(t, 3, count)
+	var kind domain.InboundEventKind
+	var receivedAt time.Time
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT kind, received_at FROM events
+		WHERE conversation=? ORDER BY received_at DESC, id DESC LIMIT 1`, event.Conversation).Scan(&kind, &receivedAt))
+	assert.Equal(t, domain.InboundEventReaction, kind)
+	assert.Equal(t, at.Add(time.Nanosecond), receivedAt)
 
 	sent := domain.SentMessage{ID: "message", Conversation: "thread", Message: domain.OutboundMessage{Text: "reply", Attachments: event.Attachments}, SentAt: at}
 	require.NoError(t, r.SaveOutbound(t.Context(), sent))
@@ -46,8 +51,6 @@ func TestEventHistory(t *testing.T) {
 	messages, err = r.ListOutbound(t.Context(), "other", 10)
 	require.NoError(t, err)
 	assert.Empty(t, messages)
-	_, err = r.ListInbound(t.Context(), "thread", 0)
-	require.Error(t, err)
 	_, err = r.ListOutbound(t.Context(), "thread", -1)
 	require.Error(t, err)
 }

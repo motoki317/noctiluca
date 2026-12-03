@@ -2,10 +2,10 @@ package core
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -143,6 +143,7 @@ func (f *fakeHub) active(key domain.SessionKey) bool {
 
 type fixture struct {
 	core      domain.Core
+	db        *sql.DB
 	messaging *fakeMessaging
 	model     *fakeModel
 	hub       *fakeHub
@@ -164,7 +165,7 @@ func setup(t *testing.T, config Config, messaging []Messaging, options fixtureOp
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	f := &fixture{model: &fakeModel{opened: make(chan *fakeSession, 10)},
+	f := &fixture{db: db, model: &fakeModel{opened: make(chan *fakeSession, 10)},
 		hub: &fakeHub{tools: make(map[string]domain.Tool), sessions: make(map[domain.SessionKey]bool), closed: make(chan domain.SessionKey, 10)}, events: repository.NewEventRepository(db), sessions: repository.NewSessionRepository(db), done: make(chan error, 1)}
 	for i := range messaging {
 		if messaging[i].Adapter == nil {
@@ -236,15 +237,16 @@ func TestConversationFlow(t *testing.T) {
 	require.Contains(t, take(t, s.inputs).Text, "private")
 	require.Empty(t, f.model.opened)
 	require.True(t, f.hub.active(domain.MainSessionKey))
-	inbound, err := f.events.ListInbound(t.Context(), "test:room", 30)
-	require.NoError(t, err)
-	require.Len(t, inbound, 3)
+	var inbound int
+	require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT count(*) FROM events WHERE conversation='test:room'").Scan(&inbound))
+	require.Equal(t, 3, inbound)
 	require.NoError(t, s.Close())
 	require.Equal(t, domain.MainSessionKey, take(t, f.hub.closed))
-	records, err := f.events.ListModel(t.Context(), domain.MainSessionKey, 30)
-	require.NoError(t, err)
 	// The exit can record an interruption after the background event.
-	require.True(t, slices.ContainsFunc(records, func(r domain.ModelRecord) bool { return r.Event.Kind == domain.ModelEventBackgroundDone }))
+	var recorded bool
+	require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT EXISTS(SELECT 1 FROM model_events WHERE session_key=? AND kind=?)",
+		domain.MainSessionKey, domain.ModelEventBackgroundDone).Scan(&recorded))
+	require.True(t, recorded)
 	select {
 	case posted := <-f.messaging.out:
 		t.Fatalf("unexpected post: %+v", posted)
