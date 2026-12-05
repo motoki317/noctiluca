@@ -30,7 +30,6 @@ type fakeStep struct {
 	Stdout       []string
 	Stderr       string
 	ExitStatus   int
-	FinalMeta    string
 	Gate         string
 	AfterGate    []string
 	WaitForINT   bool
@@ -109,9 +108,6 @@ func TestFreehandHelper(t *testing.T) {
 	}
 	if step.OversizeLine {
 		fmt.Fprintln(os.Stdout, strings.Repeat("x", (16<<20)+1))
-	}
-	if step.FinalMeta != "" {
-		require.NoError(t, os.WriteFile(filepath.Join(".state", "meta.json"), []byte(step.FinalMeta), 0600))
 	}
 	fmt.Fprint(os.Stderr, step.Stderr)
 	os.Exit(step.ExitStatus)
@@ -286,76 +282,6 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	require.Equal(t, "same instructions", calls[3].Stdin)
 	for _, i := range []int{5, 6} {
 		require.True(t, strings.HasPrefix(calls[i].Stdin, "These instructions replace the earlier instructions.\n\nChanged owner instructions"))
-	}
-}
-
-func TestRunRefreshesTurnBudget(t *testing.T) {
-	for _, tc := range []struct {
-		name    string
-		meta    string
-		result  string
-		wantCap int
-	}{
-		{name: "done", meta: `{"turn":42}`, result: doneResult, wantCap: 1042},
-		{name: "stopped_max_turns", meta: `{"turn":1000}`,
-			result: `{"type":"result","status":"stopped_max_turns"}`, wantCap: 2000},
-		{name: "missing meta", result: doneResult},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			const bearer = "test-hub-bearer"
-			dir := t.TempDir()
-			configPath := filepath.Join(dir, "config.json")
-			const settings = `"model":"test-model","provider":"test-provider","extra":{"values":[null,true,3]}`
-			config := "{" + settings
-			if tc.result != doneResult {
-				config += `,"max_turns":1000`
-			}
-			config += "}\n"
-			require.NoError(t, os.WriteFile(configPath, []byte(config), 0600))
-			require.NoError(t, os.Chmod(configPath, 0640))
-			original, err := os.Stat(configPath)
-			require.NoError(t, err)
-			require.NoError(t, os.Mkdir(filepath.Join(dir, ".state"), 0700))
-
-			eventPath, err := json.Marshal(dir)
-			require.NoError(t, err)
-			lines := []string{fmt.Sprintf(`{"type":"session","schema":1,"id":"freehand-session","path":%s}`, eventPath)}
-			if tc.result == doneResult {
-				lines = append(lines, modelCall)
-			}
-			gate := newGate(t)
-			lines = append(lines, tc.result, `{"type":"text","delta":"waiting to exit"}`)
-			path, _ := fakeFreehand(t, fakeStep{Stdout: lines, Gate: gate.Addr().String(), FinalMeta: tc.meta})
-			s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{
-				Workdir: dir,
-				ToolHub: domain.MCPEndpoint{BearerToken: bearer},
-			})
-			sendInput(t, s, 1, "input")
-			if tc.result == doneResult {
-				expectStarted(t, s, 1)
-			}
-			nextEvent(t, s, domain.ModelEventText)
-			conn, err := gate.Accept()
-			require.NoError(t, err)
-			require.NoError(t, conn.Close())
-			if tc.result != doneResult {
-				event := nextEvent(t, s, domain.ModelEventInputRefused)
-				require.ErrorContains(t, event.Err, "stopped_max_turns")
-			}
-			nextEvent(t, s, domain.ModelEventTurnFinished)
-
-			data, err := os.ReadFile(configPath)
-			require.NoError(t, err)
-			if tc.wantCap == 0 {
-				require.Equal(t, config, string(data))
-			} else {
-				require.JSONEq(t, fmt.Sprintf(`{%s,"max_turns":%d}`, settings, tc.wantCap), string(data))
-			}
-			info, err := os.Stat(configPath)
-			require.NoError(t, err)
-			require.Equal(t, tc.wantCap == 0, os.SameFile(original, info))
-			require.Equal(t, os.FileMode(0640), info.Mode())
-		})
 	}
 }
 

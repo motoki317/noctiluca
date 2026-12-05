@@ -17,7 +17,7 @@ go build -o bin/noctiluca ./cmd/noctiluca
 noctiluca needs Git and one model CLI:
 
 - Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
-- FreeHand 0.1.0 or newer, logged in with `freehand login`.
+- FreeHand 0.1.2 or newer, logged in with `freehand login`.
 
 Claude Code uses `~/.claude` by default and shares your login, settings, and history.
 To give Claude Code its own home, set `CLAUDE_CONFIG_DIR` in noctiluca's environment.
