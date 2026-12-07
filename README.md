@@ -9,41 +9,11 @@ noctiluca is a minimal, self-hosted agent harness. One process runs one agent as
 - **Memory in Git.** The agent edits Markdown memory files with the CLI's own tools, giving every change a Git diff.
 - **Nightly rest.** An optional nightly procedure turns your corrections into rules, tidies memory, and starts a fresh session.
 
-## Quick start
-
-This path uses Slack and Claude Code. You need Git and Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
-
-1. **Install noctiluca.** Download `noctiluca_<version>_<os>_<arch>.tar.gz` (`linux/amd64`, `linux/arm64`, or `darwin/arm64`) from [Releases](https://github.com/motoki317/noctiluca/releases), extract `noctiluca`, and place it on your `PATH`. Other ways to install (Nix, Go) are in [Running](docs/running.md#1-install). For the `ghcr.io/motoki317/noctiluca` container image, see [Docker](docs/docker.md).
-
-2. **Create a Slack app.** Create an app from [contrib/slack-app-manifest.yaml](contrib/slack-app-manifest.yaml) and install it to your workspace. In the app settings, copy the Bot User OAuth Token (`xoxb-…`) from **OAuth & Permissions**, and generate an app-level token (`xapp-…`) with the `connections:write` scope under **Basic Information**.
-
-3. **Write `config.yaml`.** Replace `U_OWNER_ID` with your Slack user ID (in Slack, open your profile, then the "⋮" (More) menu, then "Copy member ID"). [config.example.yaml](config.example.yaml) documents every key and default.
-
-   ```yaml
-   messaging:
-     - name: slack
-       type: slack
-       owner: U_OWNER_ID
-       slack:
-         app_token: {env: SLACK_APP_TOKEN}
-         bot_token: {env: SLACK_BOT_TOKEN}
-       trust: {}
-   ```
-
-   `trust: {}` lets only the owner start turns. Anyone who can start a turn can make the agent run shell commands as your Unix user, so read [Trust](docs/design.md#trust) before you add others.
-
-4. **Run and message the bot.** Export the tokens, start noctiluca, and DM the bot in Slack:
-
-   ```sh
-   export SLACK_APP_TOKEN=xapp-...
-   export SLACK_BOT_TOKEN=xoxb-...
-   noctiluca --config config.yaml run
-   ```
+To run noctiluca, follow [Running](docs/running.md). It sets up a Slack bot with the release binary or the Docker image in five steps.
 
 ## Docs
 
-- [Running](docs/running.md): Discord, traQ, FreeHand, systemd and launchd services, [memory](docs/running.md#6-set-up-memory), and MCP servers.
-- [Docker](docs/docker.md): run `ghcr.io/motoki317/noctiluca` with Claude Code or FreeHand.
+- [Running](docs/running.md): set up a Slack bot with the release binary or the Docker image. Its appendix covers services, Discord, traQ, FreeHand, memory, and MCP servers.
 - [Events](docs/events.md): push events from local programs over HTTP.
 - [Design](docs/design.md): architecture, design choices, and [trust](docs/design.md#trust).
 

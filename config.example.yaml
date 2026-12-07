@@ -109,7 +109,7 @@ mcp_servers: []
 #     url: https://tracker.example/mcp
 #     scopes: [read]  # OAuth scopes that mcp-login requests
 #     tools: [search]  # allowlist of tools to load. Omit to load all.
-#     # Required only when the server forbids dynamic client registration (docs/running.md, step 7):
+#     # Required only when the server forbids dynamic client registration (docs/running.md#mcp-servers):
 #     client_id: CLIENT_ID
 #     client_secret: {file: tracker-client-secret}  # omit if the client has no secret
 #     # Issuer URL of the authorization server. mcp-login stops on mismatch.
