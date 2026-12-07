@@ -60,7 +60,20 @@ Copy [config.example.yaml](../config.example.yaml) to `config.yaml` and edit it.
 noctiluca --config config.yaml run
 ```
 
-To run noctiluca as a systemd user service, put these in place:
+noctiluca runs in the foreground and writes its log to stderr. Ctrl-C or SIGTERM stops it. Before it exits, it stops the model CLI and the commands that it started.
+
+The shell or the service manager that starts noctiluca must provide these:
+
+- Git and the model CLI on `PATH`. To run a model CLI that is not on `PATH`, set `model.executable` to its path.
+- An environment variable for each token that the config writes as `{env: NAME}`. noctiluca reads a token written as `{file: path}` from that file, so that token needs no environment variable.
+
+Relative paths in the config resolve against the config file, not against the current directory.
+
+A service manager can start noctiluca when you log in and restart it when it fails. The two examples below are for reference.
+
+### systemd user service (Linux)
+
+To run noctiluca as a systemd user service, put these files in place:
 
 | What | Where |
 |---|---|
@@ -69,13 +82,42 @@ To run noctiluca as a systemd user service, put these in place:
 | [contrib/noctiluca.service](../contrib/noctiluca.service) | `~/.config/systemd/user/noctiluca.service` |
 | an environment file, mode 0600, with a `NAME=value` line for each token that the config reads from the environment | `~/.config/noctiluca/environment` |
 
-Relative paths in the config resolve against the config file, so the database, the memory directory, and the model's working directory land in `~/.config/noctiluca/` too.
+If you keep the paths from `config.example.yaml`, the database, the memory directory, and the model's working directory also land in `~/.config/noctiluca/`.
+
+A user unit does not read the `PATH` of your login shell. If Git or the model CLI is in a directory that is missing from the `PATH` line of the unit, add that directory to the line.
+
+Then reload the unit files, enable and start the service, and follow its log:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user enable --now noctiluca.service
 journalctl --user -u noctiluca.service -f
 ```
+
+### launchd agent (macOS)
+
+To run noctiluca as a launchd agent, put these files in place:
+
+| What | Where |
+|---|---|
+| the binary | `~/.local/bin/noctiluca` |
+| `config.yaml` | `~/.config/noctiluca/config.yaml` |
+| [contrib/noctiluca.plist](../contrib/noctiluca.plist), with each `/Users/you` replaced by the absolute path of your home directory | `~/Library/LaunchAgents/noctiluca.plist` |
+
+launchd has nothing like the environment file of the systemd unit. Instead, write each token in the config as `{file: path}`, and give each token file mode 0600. For example, `{file: slack-bot-token}` reads `~/.config/noctiluca/slack-bot-token`.
+
+launchd does not read the `PATH` of your login shell either. If Git or the model CLI is in a directory that is missing from the `PATH` of the plist, add that directory there.
+
+Then load the agent, which also starts noctiluca, and follow its log:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/noctiluca.plist
+tail -f ~/Library/Logs/noctiluca.log
+```
+
+To restart noctiluca, run `launchctl kickstart -k gui/$(id -u)/noctiluca`.
+
+If noctiluca crashes under launchd, the model CLI and the commands that it started can keep running after it exits. noctiluca starts each of them in a process group of its own, and launchd cleans up only the process group of noctiluca. This does not happen when launchd stops noctiluca. launchd sends SIGTERM, and noctiluca stops those processes before it exits. It does not happen under systemd either, because `KillMode=control-group` in the unit stops every process that noctiluca started.
 
 ## 6. Set up memory
 
