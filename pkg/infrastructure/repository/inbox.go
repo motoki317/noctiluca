@@ -14,6 +14,10 @@ type inboxRepository struct{ db *sql.DB }
 
 func NewInboxRepository(db *sql.DB) domain.InboxRepository { return &inboxRepository{db} }
 
+const unusedInboxActor = "owner"
+
+var unusedInboxDeadline time.Time
+
 func insertInbox(ctx context.Context, db executor, item domain.InboxItem) (sql.Result, error) {
 	raw, err := json.Marshal(item.Payload)
 	if err != nil {
@@ -22,8 +26,7 @@ func insertInbox(ctx context.Context, db executor, item domain.InboxItem) (sql.R
 	if item.Status == "" {
 		item.Status = domain.InboxPending
 	}
-	// The schema requires actor and deadline. No code reads them.
-	return db.ExecContext(ctx, `INSERT INTO inbox(source_key,session_key,actor,payload,ready_at,lane,status,retry_at,deadline) VALUES(?,?,'owner',?,?,?,?,?,?) ON CONFLICT(source_key) DO NOTHING`, item.SourceKey, item.SessionKey, string(raw), item.ReadyAt.UTC(), item.Lane, item.Status, item.RetryAt.UTC(), time.Time{})
+	return db.ExecContext(ctx, `INSERT INTO inbox(source_key,session_key,actor,payload,ready_at,lane,status,retry_at,deadline) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(source_key) DO NOTHING`, item.SourceKey, item.SessionKey, unusedInboxActor, string(raw), item.ReadyAt.UTC(), item.Lane, item.Status, item.RetryAt.UTC(), unusedInboxDeadline)
 }
 func (r *inboxRepository) Enqueue(ctx context.Context, item domain.InboxItem) (int64, error) {
 	result, err := insertInbox(ctx, r.db, item)

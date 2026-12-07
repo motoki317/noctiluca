@@ -156,8 +156,7 @@ func splitText(text string) ([]string, error) {
 		for line != "" {
 			budget := messageLimit - textUnits(current.String()) - textUnits(fence.closing())
 			n := textPrefix(line, budget)
-			// Reopening a block must not turn literal inline backticks into a closing fence.
-			for n > 0 && n < len(line) && (fenceAfter(fence, line[:n]) != fence || fenceAfter(fence, line[n:]) != fence) {
+			for n > 0 && n < len(line) && splitsCodeFence(fence, line, n) {
 				_, size := utf8.DecodeLastRuneInString(line[:n])
 				n -= size
 			}
@@ -176,4 +175,8 @@ func splitText(text string) ([]string, error) {
 		flush()
 	}
 	return chunks, nil
+}
+
+func splitsCodeFence(fence codeFence, line string, at int) bool {
+	return fenceAfter(fence, line[:at]) != fence || fenceAfter(fence, line[at:]) != fence
 }

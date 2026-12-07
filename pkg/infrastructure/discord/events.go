@@ -266,8 +266,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 	if err != nil {
 		a.warnLookup(ctx, 0, 0, &lookupError{"ListConversations", err})
 	}
-	owner, _ := parseID(a.config.Owner) // newAdapter validated the owner ID.
-	dm, err := a.api.CreateDMChannel(owner, rest.WithCtx(ctx))
+	dm, err := a.api.CreateDMChannel(a.ownerID, rest.WithCtx(ctx))
 	if err != nil {
 		a.warnLookup(ctx, 0, 0, &lookupError{"CreateDMChannel", err})
 	} else {
@@ -372,8 +371,6 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 		}
 		before = oldestID
 	}
-	// Consume in `ReceivedAt` order. The next backfill starts at the newest stored message or edit,
-	// so an edit stored before older unconsumed messages would make it skip them.
 	sort.SliceStable(events, func(i, j int) bool {
 		if events[i].ReceivedAt.Equal(events[j].ReceivedAt) {
 			if events[i].Kind != events[j].Kind {

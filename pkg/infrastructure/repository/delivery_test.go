@@ -29,14 +29,13 @@ func TestRestartContinuesDeliveredTurnOnce(t *testing.T) {
 	sessions := repository.NewSessionRepository(db)
 	item := domain.InboxItem{SourceKey: "opening", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now()}
 	deliveredTurn(t, db, item)
-	// An expired deadline in legacy turn JSON must not suppress recovery.
 	_, err := db.Exec(`UPDATE sessions SET turn_json=json_set(turn_json,'$.Deadline','2000-01-01T00:00:00Z') WHERE key=?`, domain.MainSessionKey)
 	require.NoError(t, err)
 	require.NoError(t, sessions.Recover(t.Context()))
 	require.NoError(t, sessions.Recover(t.Context()))
 	active, err := inbox.Active(t.Context())
 	require.NoError(t, err)
-	require.Len(t, active, 1)
+	require.Len(t, active, 1, "expired deadline in stored turn JSON must not suppress recovery")
 	continued := active[0]
 	require.Equal(t, domain.MainSessionKey, continued.SessionKey)
 	require.Equal(t, domain.LaneConversation, continued.Lane)
@@ -137,7 +136,6 @@ func TestInterruptChecksOpeningInput(t *testing.T) {
 			case domain.InboxDone:
 				require.NoError(t, inbox.Delivered(t.Context(), id, state))
 				expectedStatus = domain.InboxDone
-				// Later unstarted input must not hide an acknowledged opening item.
 				item.SourceKey = "queued"
 				queued, err := inbox.Enqueue(t.Context(), item)
 				require.NoError(t, err)
@@ -169,7 +167,7 @@ func TestInterruptChecksOpeningInput(t *testing.T) {
 				expected = 1
 			}
 			require.Equal(t, 1, notes)
-			require.Equal(t, expected, followups)
+			require.Equal(t, expected, followups, "later unstarted input must not hide an acknowledged opening item")
 			if expected != 0 {
 				active, err := inbox.Active(t.Context())
 				require.NoError(t, err)

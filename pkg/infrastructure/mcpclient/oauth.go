@@ -159,7 +159,6 @@ func restoreTokens(ctx context.Context, config ServerConfig, repository domain.O
 		reg.Audience = reg.Resource
 	}
 	if reg.LoginID == "" {
-		// A stored login without a LoginID needs a notice key that is stable across restarts and exposes no credential.
 		reg.LoginID = fmt.Sprintf("%x", sha256.Sum256(stored.Registration))
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, oauthHTTPClient(config.URL))

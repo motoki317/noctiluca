@@ -220,9 +220,8 @@ func (s *session) read(stdout io.ReadCloser, dir string) {
 		if compactionFinished && f.failedResult() {
 			s.warnCompactionFailure()
 		}
-		// An empty background_done tells the reconciler that the session became idle.
 		if !compactionFinished && !wasIdle && s.idle() && len(events) == 0 {
-			events = append(events, domain.ModelEvent{Kind: domain.ModelEventBackgroundDone})
+			events = append(events, idleTransitionEvent())
 		}
 		s.wakeRequestedCompaction()
 		s.mu.Unlock()
@@ -292,6 +291,10 @@ func (s *session) runCompaction() {
 			s.compactIfReady()
 		}
 	}
+}
+
+func idleTransitionEvent() domain.ModelEvent {
+	return domain.ModelEvent{Kind: domain.ModelEventBackgroundDone}
 }
 
 func (s *session) compactIfReady() {

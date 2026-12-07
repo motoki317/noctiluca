@@ -338,8 +338,7 @@ func TestOwnMessagesMarkThreads(t *testing.T) {
 }
 
 func TestUnreactParentUnfollowsThread(t *testing.T) {
-	// An error response can follow a removal that Slack applied.
-	for name, removal := range map[string]string{"removed": `{"ok":true}`, "error": `{"ok":false,"error":"request_timeout"}`} {
+	for name, removal := range map[string]string{"removed": `{"ok":true}`, "error after Slack applied removal": `{"ok":false,"error":"request_timeout"}`} {
 		t.Run(name, func(t *testing.T) {
 			reacted := true
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {

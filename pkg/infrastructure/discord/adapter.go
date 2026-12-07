@@ -32,6 +32,7 @@ var (
 
 type adapter struct {
 	ownerDMMu          sync.Mutex
+	ownerID            snowflake.ID
 	ownerDM            string
 	name               string
 	config             Config
@@ -40,7 +41,7 @@ type adapter struct {
 	api                rest.Rest
 	life               lifecycle.Group
 	started            atomic.Bool
-	failures           int
+	failures           atomic.Int32
 	locationsMu        sync.Mutex
 	locations          map[snowflake.ID]channelLocation
 	joinedThreads      map[snowflake.ID]bool
@@ -58,13 +59,14 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	if config.Token == "" || history == nil {
 		return nil, errors.New("token and history repository required for Discord")
 	}
-	if _, err := parseID(config.Owner); err != nil {
+	ownerID, err := parseID(config.Owner)
+	if err != nil {
 		return nil, errors.New("invalid Discord owner ID")
 	}
 	logger := disgoLogger()
 	options = append(options, rest.WithLogger(logger), rest.WithRateLimiterConfigOpts(rest.WithRateLimiterLogger(logger)))
 	client := rest.NewClient(config.Token, options...)
-	return &adapter{name: name, config: config, history: history, client: client, api: rest.New(client), createGateway: gateway.New,
+	return &adapter{ownerID: ownerID, name: name, config: config, history: history, client: client, api: rest.New(client), createGateway: gateway.New,
 		locations: make(map[snowflake.ID]channelLocation), joinedThreads: make(map[snowflake.ID]bool)}, nil
 }
 
@@ -81,8 +83,8 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	lifetimeCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	if a.failures > 0 {
-		delay := min(time.Second<<min(a.failures-1, 9), 5*time.Minute)
+	if failures := a.failures.Load(); failures > 0 {
+		delay := min(time.Second<<min(failures-1, 9), 5*time.Minute)
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
@@ -96,7 +98,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	}
 	defer func() {
 		if result != nil && lifetimeCtx.Err() == nil {
-			a.failures = min(a.failures+1, 10)
+			a.failures.Store(min(a.failures.Load()+1, 10))
 		}
 	}()
 	var connectedAt atomic.Pointer[time.Time]
@@ -188,7 +190,6 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	}
 }
 
-// a.failures has no lock, so Start must join this observer before recording another failed attempt.
 func (a *adapter) resetFailuresWhenStable(ctx context.Context, g gateway.Gateway, connectedAt *atomic.Pointer[time.Time], connected <-chan struct{}) {
 	const stableFor = 10 * time.Minute
 	timer := time.NewTimer(max(0, stableFor-time.Since(*connectedAt.Load())))
@@ -202,7 +203,7 @@ func (a *adapter) resetFailuresWhenStable(ctx context.Context, g gateway.Gateway
 			at := connectedAt.Load()
 			// Disgo handles reconnect outages internally, without calling the close handler.
 			if time.Since(*at) >= stableFor && g.Status() == gateway.StatusReady && connectedAt.Load() == at {
-				a.failures = 0
+				a.failures.Store(0)
 				return
 			}
 		}

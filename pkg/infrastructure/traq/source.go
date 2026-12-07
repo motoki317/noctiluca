@@ -20,13 +20,12 @@ func sender(id, name string, bot bool) domain.Sender {
 	return domain.Sender{ID: id, DisplayName: name, Kind: kind}
 }
 
-func (a *adapter) user(ctx context.Context, id string) domain.Sender {
+func (a *adapter) displayName(ctx context.Context, id string) string {
 	user, err := a.lookupUser(ctx, id)
 	if err != nil {
-		// Source headers can fall back to IDs without changing event acceptance.
-		return sender(id, id, true)
+		return id
 	}
-	return user
+	return user.DisplayName
 }
 
 func (a *adapter) lookupUser(ctx context.Context, id string) (domain.Sender, error) {
@@ -48,7 +47,7 @@ func (a *adapter) lookupUser(ctx context.Context, id string) (domain.Sender, err
 
 func (a *adapter) channelName(ctx context.Context, id string) string {
 	if user, ok := a.direct.Load(id); ok && user.(string) != "" {
-		return a.user(ctx, user.(string)).DisplayName
+		return a.displayName(ctx, user.(string))
 	}
 	if cached, ok := a.channels.Load(id); ok {
 		return cached.(string)
@@ -84,7 +83,7 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 	info.Location = fmt.Sprintf("%s: channel=%s message_id=%s", a.name, channel, messageID)
 	info.Conversation = a.channelName(ctx, channel)
 	if user != "" {
-		info.Sender = a.user(ctx, user).DisplayName
+		info.Sender = a.displayName(ctx, user)
 	}
 	if root && message != "" {
 		if result, _, err := a.api.MessageAPI.GetMessage(ctx, message).Execute(); err == nil && result.ChannelId == channel {
