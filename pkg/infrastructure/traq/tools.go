@@ -141,7 +141,6 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+a.config.AccessToken)
-	// The generated SDK decodes file bodies as text instead of streaming bytes.
 	response, err := a.http.Do(request)
 	if err != nil {
 		return nil, apiError("download traQ file", response, err)

@@ -79,7 +79,6 @@ func startSession(ctx context.Context, executable string, args []string, config 
 		return nil, fmt.Errorf("create claude stdin: %w", err)
 	}
 	s.stdin, cmd.Stdin = output, input
-	// Own the pipe so Wait can observe exit without closing unread output.
 	stdout, stdoutWriter, err := os.Pipe()
 	if err != nil {
 		cancel()

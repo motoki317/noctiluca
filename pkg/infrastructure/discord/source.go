@@ -76,7 +76,6 @@ func (a *adapter) UserGroups(ctx context.Context, ids []string) (map[string][]st
 		var guilds []sdk.OAuth2Guild
 		previous := after
 		query := sdk.QueryValues{"limit": 200, "after": after}
-		// Disgo's OAuth2 helper replaces bot authentication with a bearer token.
 		if err := a.client.Do(rest.GetCurrentUserGuilds.Compile(query), nil, &guilds, rest.WithCtx(ctx)); err != nil {
 			return nil, discordError("list Discord guilds failed", err)
 		}

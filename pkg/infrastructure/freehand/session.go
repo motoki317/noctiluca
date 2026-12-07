@@ -174,7 +174,6 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 	prefix = append(prefix, strings.Join(texts, "\n\n---\n\n"))
 	cmd, stderr := s.command(ctx, append(args, s.args...)...)
 	cmd.Stdin = strings.NewReader(strings.Join(prefix, "\n\n"))
-	// Own stdout so exec's WaitDelay cannot discard events when the consumer is slow.
 	stdout, writer, err := os.Pipe()
 	if err != nil {
 		return runOutcome{err: fmt.Errorf("create freehand stdout: %w", err)}
