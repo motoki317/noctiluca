@@ -61,9 +61,13 @@ messaging:
       app_token: {env: SLACK_APP_TOKEN}
       bot_token: {env: SLACK_BOT_TOKEN}
     trust: {}
+model:
+  command: [claude, --strict-mcp-config]
 ```
 
 `trust: {}` lets only the owner start turns. Anyone who can start a turn can make the agent run shell commands, so read [Trust](design.md#trust) before you add others.
+
+`model.command` is the Claude Code command that noctiluca runs. With `--strict-mcp-config`, the agent gets your rules and skills, but not your own MCP servers or claude.ai connectors ([Model CLI](#model-cli)).
 
 Relative paths resolve against the config file, so the database (`noctiluca.db`), memory directory (`memory/`), and model working directory (`work/`) also land in `~/.config/noctiluca`. [config.example.yaml](../config.example.yaml) documents every key.
 
@@ -107,11 +111,34 @@ To build the image locally, run `docker build -t ghcr.io/motoki317/noctiluca .`.
 
 ### Model CLI
 
-**Claude Code.** Claude Code uses `~/.claude` by default. To give the agent its own Claude Code login, settings, and history, set `CLAUDE_CONFIG_DIR` in noctiluca's environment and run `claude auth login` with the same `CLAUDE_CONFIG_DIR`. The agent gets external MCP servers only from `mcp_servers` in noctiluca's config.
+`model.command` is a YAML list: the model CLI followed by the flags you choose. noctiluca runs it without a shell, so `~` and `$HOME` do not expand. noctiluca appends only the arguments it needs to drive the CLI, so your flags decide what the agent shares with your own CLI setup: login, rules, skills, and MCP servers. The setups below share your rules and skills, and give the agent no MCP servers beyond noctiluca's tools and `mcp_servers`.
 
-**FreeHand.** noctiluca also runs FreeHand 0.1.2 or newer. Install it with `curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh` (in a container shell for Docker), log in with `freehand login`, and set `model.type: freehand` in the config.
+**Claude Code.** `[claude, --strict-mcp-config]` shares your login, settings, rules (`CLAUDE.md`), and skills in `~/.claude`. Without `--strict-mcp-config`, the agent also gets your Claude Code MCP servers (from `~/.claude.json`, `.mcp.json`, and plugins) and your claude.ai connectors. The agent also follows your `permissions.defaultMode` setting. If it is `plan`, `dontAsk`, or `auto`, add `--permission-mode default` to `model.command`. Those modes block or deny some actions that noctiluca allows in `default` mode. To give the agent its own Claude Code login, settings, and history, set `CLAUDE_CONFIG_DIR` in noctiluca's environment and run `claude auth login` with the same `CLAUDE_CONFIG_DIR`.
 
-- Give each noctiluca instance its own `FREEHAND_HOME`, using the same absolute path for `freehand login` and noctiluca's environment. Each time noctiluca opens a session, it rewrites the `noctiluca` MCP entry in `$FREEHAND_HOME/config.json` with the current tool hub URL. Two instances sharing a home overwrite each other, and your own FreeHand sessions in that home see a server that answers HTTP 401. FreeHand also gives the agent every other MCP server in that file.
+**FreeHand.** noctiluca also runs FreeHand 0.1.2 or newer. Install it with `curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh` (in a container shell for Docker).
+
+FreeHand keeps its login, rules (`AGENTS.md`), skills, and MCP servers in one home directory, `FREEHAND_HOME` (default `~/.freehand`). Give each noctiluca instance its own home. Each time noctiluca opens a session, it rewrites the `noctiluca` MCP entry in `$FREEHAND_HOME/config.json` with the current tool hub URL. Two instances sharing a home overwrite each other, and your own FreeHand sessions in that home see a server that answers HTTP 401. FreeHand also gives the agent every other MCP server in `$FREEHAND_HOME/config.json`.
+
+To share your rules and skills, link them into a new home, and log in with that home:
+
+```sh
+mkdir ~/.config/noctiluca/freehand
+ln -s ~/.freehand/AGENTS.md ~/.freehand/skills ~/.config/noctiluca/freehand/
+FREEHAND_HOME=$HOME/.config/noctiluca/freehand freehand login
+```
+
+Then set `model.type` and `model.command` in `config.yaml`, replacing `/home/you` with your home directory path. You can set `FREEHAND_HOME` in noctiluca's service environment instead of using `env` in `model.command`.
+
+```yaml
+model:
+  type: freehand
+  command: [env, FREEHAND_HOME=/home/you/.config/noctiluca/freehand, freehand]
+```
+
+Keep secrets such as API keys out of `model.command`, and set them in noctiluca's service environment instead. noctiluca includes the whole `model.command` in the system prompt so the agent can call FreeHand from bash.
+
+In Docker, skip the links and set `command: [freehand]`. The container's `~/.freehand` already belongs to this instance. Log in as the last item below shows.
+
 - Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize `shell_environment_policy`.
 - With a ChatGPT sign-in, FreeHand uses your plan under Section 3.1 of the [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/), which states “Another user’s activity must not trigger requests to the authenticated user’s account.” and forbids “Using one user’s subscription to fulfill another user’s requests.” noctiluca does not enforce these terms. `trust` controls who can start turns.
 - In Docker, the ChatGPT sign-in redirects the browser to `127.0.0.1:1455` in the container. Run the login with [host networking](#docker) and open the printed URL in a host browser:
@@ -144,11 +171,11 @@ Use each Discord or traQ bot token in one `messaging` entry of one running nocti
 ### Config
 
 - Write each token as `{env: NAME}` (read from environment variable `NAME`) or `{file: path}` (read from that file, with no environment variable needed).
-- Environment variables prefixed with `NOCTILUCA_` override config keys (for example, `NOCTILUCA_LOG_LEVEL` sets `log.level`).
+- Environment variables prefixed with `NOCTILUCA_` override config keys (for example, `NOCTILUCA_LOG_LEVEL` sets `log.level`). `model.command` is the exception because it is a list.
 
 ### Run as a service
 
-The service manager must put Git and the model CLI on `PATH` (or set `model.executable` to the model CLI's path) and provide every `{env: NAME}` token.
+The service manager must put Git and the model CLI on `PATH` (or put the model CLI's absolute path first in `model.command`) and provide every `{env: NAME}` token.
 
 **systemd (Linux).** Put these files in place:
 
