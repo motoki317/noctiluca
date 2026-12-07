@@ -2,9 +2,12 @@ package agy
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +16,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
+
+//go:embed worker.md
+var workerFile []byte
+
+const harnessNotes = `agy harness notes:
+- To delegate, call invoke_subagent with TypeName "worker". It returns at once, and the worker's result wakes you when the worker finishes, so never wait or poll for it. The worker returns its findings and any reply draft to you. Post them yourself.
+- Do not start /swarm, /teamwork, /boost, or run_workflow. They spend the subscription quota at scale.
+- Run any command that can outlast the turn with noctiluca's watch tool, not as an agy background or daemon task.
+- For later work, use noctiluca's watch and wake_at, not /schedule, whose timers end when agy exits.`
 
 type adapter struct {
 	command []string
@@ -23,10 +35,30 @@ func New(command []string, model string) domain.ModelAdapter { return &adapter{c
 
 func (*adapter) CanCompact() bool { return true }
 
-func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain.ModelSession, error) {
+func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (session domain.ModelSession, err error) {
 	openCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	args := []string{"--process-per-session"}
+	tempDir, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return nil, fmt.Errorf("resolve temporary directory: %w", err)
+	}
+	workerDir, err := os.MkdirTemp(tempDir, "noctiluca-agy-")
+	if err != nil {
+		return nil, fmt.Errorf("create worker directory: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			removeWorkerDir(ctx, workerDir)
+		}
+	}()
+	agentsDir := filepath.Join(workerDir, ".agents", "agents")
+	if err := os.MkdirAll(agentsDir, 0700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(agentsDir, "worker.md"), workerFile, 0600); err != nil {
+		return nil, err
+	}
+	args := []string{"--process-per-session", "--add-dir", workerDir}
 	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub.BearerToken)
 	if err != nil {
 		return nil, err
@@ -42,7 +74,13 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		<-w.done
 		return nil, err
 	}
-	return newSession(ctx, w, id, c.OnCompactionDone), nil
+	return newSession(ctx, w, id, workerDir, c.OnCompactionDone), nil
+}
+
+func removeWorkerDir(ctx context.Context, dir string) {
+	if err := os.RemoveAll(dir); err != nil {
+		slog.WarnContext(ctx, "Cannot remove agy worker directory", "error", err)
+	}
 }
 
 func (a *adapter) open(ctx context.Context, w *wire, c domain.ModelSessionConfig) (string, error) {
@@ -58,7 +96,7 @@ func (a *adapter) open(ctx context.Context, w *wire, c domain.ModelSessionConfig
 		servers = append(servers, object{"type": "http", "name": "noctiluca", "url": c.ToolHub.URL,
 			"headers": []object{{"name": "Authorization", "value": "Bearer " + c.ToolHub.BearerToken}}})
 	}
-	params := object{"cwd": c.Workdir, "mcpServers": servers, "_meta": object{"antigravity": object{"systemPrompt": object{"append": c.SystemPrompt}}}}
+	params := object{"cwd": c.Workdir, "mcpServers": servers, "_meta": object{"antigravity": object{"systemPrompt": object{"append": c.SystemPrompt + "\n\n" + harnessNotes}}}}
 	id := c.ResumeToken
 	if _, err := uuid.Parse(id); err != nil {
 		id = ""

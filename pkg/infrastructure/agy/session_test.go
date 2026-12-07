@@ -84,6 +84,8 @@ func launch(t *testing.T, resume, model string, done func()) *peer {
 	dir, err := os.MkdirTemp("", "acp-")
 	require.NoError(t, err)
 	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir, err = filepath.Abs(dir)
+	require.NoError(t, err)
 	path := filepath.Join(dir, "agent")
 	ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	require.NoError(t, err)
@@ -259,12 +261,17 @@ func TestOpen(t *testing.T) {
 			resume := saved
 			switch mode {
 			case "new":
+				t.Chdir(t.TempDir())
+				t.Setenv("TMPDIR", ".")
 				resume = ""
 			case "invalid":
 				resume = "not a uuid"
 			}
 			p := launch(t, resume, "custom-model", nil)
-			require.Equal(t, []string{"acp", "--custom", "a dir's name", "--process-per-session"}, p.invocation.Args)
+			require.Len(t, p.invocation.Args, 6)
+			workerDir := p.invocation.Args[5]
+			require.True(t, filepath.IsAbs(workerDir), "--add-dir must resolve from the child workdir")
+			require.Equal(t, []string{"acp", "--custom", "a dir's name", "--process-per-session", "--add-dir"}, p.invocation.Args[:5])
 			require.Equal(t, []string{"GOOGLE_APPLICATION_CREDENTIALS"}, p.invocation.Keys)
 			require.Equal(t, p.config.Workdir, p.invocation.Dir)
 			p.init()
@@ -273,7 +280,9 @@ func TestOpen(t *testing.T) {
 				f := p.recv(method)
 				var params object
 				require.NoError(t, json.Unmarshal(f.Params, &params))
-				expected := object{"cwd": p.config.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": "session instructions"}}},
+				prompt := params["_meta"].(object)["antigravity"].(object)["systemPrompt"].(object)["append"].(string)
+				require.Contains(t, prompt, `TypeName "worker"`)
+				expected := object{"cwd": p.config.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": "session instructions\n\n" + harnessNotes}}},
 					"mcpServers": []any{object{"type": "http", "url": "http://hub.invalid/mcp", "name": "noctiluca",
 						"headers": []any{object{"name": "Authorization", "value": "Bearer " + token}}}}}
 				if method != "session/new" {
@@ -301,6 +310,7 @@ func TestOpen(t *testing.T) {
 						r := p.result()
 						require.ErrorContains(t, r.err, "storage unavailable")
 						require.Nil(t, r.s)
+						require.NoDirExists(t, workerDir)
 						return
 					}
 				}
@@ -323,6 +333,16 @@ func TestOpen(t *testing.T) {
 				require.Contains(t, logs.String(), "WARN")
 			}
 			require.NotContains(t, logs.String(), token)
+			info, err := os.Stat(workerDir)
+			require.NoError(t, err)
+			require.Equal(t, os.FileMode(0700), info.Mode().Perm())
+			worker, err := os.ReadFile(filepath.Join(workerDir, ".agents", "agents", "worker.md"))
+			require.NoError(t, err)
+			require.Equal(t, workerFile, worker)
+			require.Contains(t, string(worker), "\nname: worker\n")
+			require.Contains(t, string(worker), "\nsubagent: true\n")
+			require.NotContains(t, string(worker), "tools:")
+			require.NotContains(t, string(worker), "commandExecutionPolicy:")
 		})
 	}
 }
@@ -611,6 +631,7 @@ func TestClose(t *testing.T) {
 		t.Fatal("Close exceeded shutdown budget")
 	}
 	require.Less(t, time.Since(start), 3500*time.Millisecond)
+	require.NoDirExists(t, p.invocation.Args[len(p.invocation.Args)-1])
 	require.Positive(t, p.invocation.Child)
 	require.Eventually(t, func() bool {
 		return childExited(p.invocation.Child)
@@ -743,4 +764,15 @@ func TestMalformedResponseRefusesInput(t *testing.T) {
 	p.send(object{"id": f.ID})
 	require.ErrorContains(t, p.event(domain.ModelEventInputRefused, 1).Err, "invalid ACP frame")
 	require.ErrorContains(t, p.event(domain.ModelEventError, 0).Err, "invalid ACP frame")
+}
+
+func TestSpawnFailureRemovesWorkerDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TMPDIR", dir)
+	a := New([]string{filepath.Join(dir, "missing")}, "")
+	_, err := a.Open(t.Context(), domain.ModelSessionConfig{})
+	require.Error(t, err)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
 }
