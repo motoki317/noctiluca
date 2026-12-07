@@ -71,8 +71,7 @@ func NewOwnerNotice(source, text string) InboxItem {
 		Lane:       LaneConversation,
 		ReadyAt:    time.Now(),
 		Payload: InboxPayload{
-			Notice: text,
-			// The empty Conversation lets a notice pass the accept check.
+			Notice:  text,
 			Context: SessionContext{TaskName: "owner-notice"},
 		},
 	}
