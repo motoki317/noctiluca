@@ -21,7 +21,7 @@ oauth_config:
       - channels:read
       - groups:read
       - im:read
-      # Post messages, edit the bot's own messages, and show a loading status in a thread.
+      # Post and edit messages, and show a loading status in threads.
       - chat:write
       # Open the DM with the owner.
       - im:write
@@ -35,7 +35,7 @@ oauth_config:
       - files:write
       # Read the members of trust.groups.
       - usergroups:read
-    # Optional: scopes for slack.user_token (see config.example.yaml).
+    # Optional scopes for slack.user_token (see config.example.yaml).
     # user:
     #   - channels:history
     #   - channels:read
