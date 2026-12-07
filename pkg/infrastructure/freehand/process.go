@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -13,7 +14,7 @@ import (
 const processWaitDelay = 2 * time.Second
 
 func (s *session) command(ctx context.Context, args ...string) (*exec.Cmd, *stderrTail) {
-	cmd := exec.CommandContext(ctx, s.executable, args...)
+	cmd := exec.CommandContext(ctx, s.prefix[0], slices.Concat(s.prefix[1:], args)...)
 	cmd.Dir = s.workdir
 	cmd.Env = append(cmd.Environ(), bearerEnv+"="+s.bearer)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

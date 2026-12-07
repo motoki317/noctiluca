@@ -209,7 +209,8 @@ func TestFreshAndResumedSessions(t *testing.T) {
 		fakeStep{Stdout: []string{fakeSession, modelCall, replyResult}},
 	)
 	const header = "Authorization=Bearer ${NOCTILUCA_HUB_BEARER}"
-	a := New(path, "test-model", "xhigh")
+	prefix := []string{"--profile", "owner's workspace", ""}
+	a := New(append([]string{path}, prefix...), "test-model", "xhigh")
 	require.False(t, a.CanCompact())
 	dir := filepath.Dir(path)
 	config := domain.ModelSessionConfig{
@@ -257,6 +258,11 @@ func TestFreshAndResumedSessions(t *testing.T) {
 
 	calls := readInvocations(t, log)
 	require.Len(t, calls, 7)
+	for i := range calls {
+		require.Greater(t, len(calls[i].Args), len(prefix))
+		require.Equal(t, prefix, calls[i].Args[:len(prefix)])
+		calls[i].Args = calls[i].Args[len(prefix):]
+	}
 	for i, endpoint := range map[int]domain.MCPEndpoint{
 		0: {URL: "http://127.0.0.1:1000/mcp", BearerToken: "first-bearer"},
 		2: config.ToolHub,
@@ -274,9 +280,10 @@ func TestFreshAndResumedSessions(t *testing.T) {
 		require.Equal(t, resume, calls[i].Args)
 	}
 	require.True(t, strings.HasPrefix(calls[1].Stdin, "Owner instructions\n\nFreeHand harness notes:"))
-	require.Contains(t, calls[1].Stdin, "`"+path+" mcp call noctiluca <tool> -`")
-	require.Contains(t, calls[1].Stdin, "`"+path+" mcp tools noctiluca [<tool>]`")
-	require.Contains(t, calls[1].Stdin, "`"+path+" -p - < brief.md > answer.md`")
+	quoted := path + ` --profile 'owner'\''s workspace' ''`
+	require.Contains(t, calls[1].Stdin, "`"+quoted+" mcp call noctiluca <tool> -`")
+	require.Contains(t, calls[1].Stdin, "`"+quoted+" mcp tools noctiluca [<tool>]`")
+	require.Contains(t, calls[1].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
 	require.Contains(t, calls[1].Stdin, "Keep these instructions in the transcript.")
 	require.True(t, strings.HasSuffix(calls[1].Stdin, "\n\nfirst input"))
 	require.Equal(t, "same instructions", calls[3].Stdin)
@@ -299,7 +306,7 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 		}},
 	)
 	t.Setenv("PATH", filepath.Dir(path)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := openSession(t, New("", "", ""), domain.ModelSessionConfig{Workdir: filepath.Dir(path)})
+	s := openSession(t, New([]string{"freehand"}, "", ""), domain.ModelSessionConfig{Workdir: filepath.Dir(path)})
 	sendInput(t, s, 1, "first")
 	conn, err := listener.Accept()
 	require.NoError(t, err)
@@ -347,7 +354,7 @@ func TestSlowConsumerDrainsExitedProcess(t *testing.T) {
 	path, _ := fakeFreehand(t, fakeStep{
 		Stdout: lines, Gate: listener.Addr().String(), AfterGate: []string{doneResult},
 	})
-	s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	conn, err := listener.Accept()
 	require.NoError(t, err)
@@ -386,7 +393,7 @@ func TestRunFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path, log := fakeFreehand(t, tc.step)
 			const token = "known-session:old-hash"
-			s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{ResumeToken: token})
+			s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ResumeToken: token})
 			sendInput(t, s, 1, "input")
 			if tc.sent {
 				expectStarted(t, s, 1)
@@ -410,7 +417,7 @@ func TestMissingSessionFallsBack(t *testing.T) {
 		fakeStep{Gate: listener.Addr().String(), Stderr: "No single session matches 'old-session' (see `freehand sessions --all`).\n", ExitStatus: 2},
 		fakeStep{Stdout: []string{fakeSession, modelCall, doneResult}},
 	)
-	s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{ResumeToken: "old-session",
+	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ResumeToken: "old-session",
 		SystemPrompt: "Instructions for all sessions"})
 	sendInput(t, s, 1, "keep this input")
 	conn, err := listener.Accept()
@@ -439,7 +446,7 @@ func TestBearerRedaction(t *testing.T) {
 		`{"type":"tool_end","name":"bash","result":"` + secret + `"}`,
 		`{"type":"result","status":"error","summary":"problem ` + secret + `"}`,
 	}, Stderr: strings.Repeat("old diagnostic ", 400) + secret + strings.Repeat("x", 4090) + "\n", ExitStatus: 1})
-	s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
+	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
 	sendInput(t, s, 1, "test")
 	expectStarted(t, s, 1)
 	require.Equal(t, "[redacted]", nextEvent(t, s, domain.ModelEventText).Text)
@@ -455,7 +462,7 @@ func TestBearerRedaction(t *testing.T) {
 
 func TestOpenFailsWhenMCPRegistrationFails(t *testing.T) {
 	path, _ := fakeFreehand(t, fakeStep{ExitStatus: 2, Stderr: "invalid settings: test-hub-bearer"})
-	s, err := New(path, "", "").Open(t.Context(), domain.ModelSessionConfig{
+	s, err := New([]string{path}, "", "").Open(t.Context(), domain.ModelSessionConfig{
 		ToolHub: domain.MCPEndpoint{URL: "http://localhost/mcp", BearerToken: "test-hub-bearer"},
 	})
 	require.Nil(t, s)
@@ -464,7 +471,7 @@ func TestOpenFailsWhenMCPRegistrationFails(t *testing.T) {
 
 func TestCloseInterruptsProcess(t *testing.T) {
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{fakeSession, modelCall}, WaitForINT: true})
-	s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	expectStarted(t, s, 1)
 	require.False(t, s.Idle())
@@ -480,7 +487,7 @@ func TestCloseKillsUnresponsiveProcessGroup(t *testing.T) {
 	listener := newGate(t)
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{fakeSession, modelCall},
 		IgnoreINT: true, Gate: listener.Addr().String()})
-	s := openSession(t, New(path, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	expectStarted(t, s, 1)
 	conn, err := listener.Accept()

@@ -28,7 +28,7 @@ func TestRunConfigFieldsAndPaths(t *testing.T) {
     slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {file: bot-token}
-model: {executable: ./claude}
+model: {command: [./claude, --config, ./settings]}
 memory: {dir: memories}
 database: {path: history.db}
 toolhub: {listen: '127.0.0.1:12345'}
@@ -50,7 +50,7 @@ cron:
 	require.Equal(t, "Europe/London", c.Rest.TZ)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "history.db"), c.Database.Path)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "memories"), c.Memory.Dir)
-	require.Equal(t, filepath.Join(filepath.Dir(path), "claude"), c.Model.Executable)
+	require.Equal(t, []string{filepath.Join(filepath.Dir(path), "claude"), "--config", "./settings"}, c.Model.Command)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "work"), c.Cron[0].Workdir)
 }
 

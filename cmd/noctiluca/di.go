@@ -64,9 +64,9 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	var model domain.ModelAdapter
 	switch config.Model.Type {
 	case "freehand":
-		model = freehand.New(config.Model.Executable, config.Model.Name, config.Model.ReasoningEffort)
+		model = freehand.New(config.Model.Command, config.Model.Name, config.Model.ReasoningEffort)
 	default:
-		model = claude.New(config.Model.Executable, config.Model.Name)
+		model = claude.New(config.Model.Command, config.Model.Name)
 		hubConfig.AlwaysOfferedMeta = claude.AlwaysOfferedToolMeta
 	}
 	hub, err := toolhub.New(hubConfig)

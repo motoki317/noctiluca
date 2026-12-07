@@ -19,7 +19,7 @@ func TestModelConfigSelection(t *testing.T) {
 			config, err := loadConfig(path)
 			require.NoError(t, err)
 			require.Equal(t, tc.kind, config.Model.Type)
-			require.Equal(t, tc.kind, config.Model.Executable)
+			require.Equal(t, []string{tc.kind}, config.Model.Command)
 		})
 	}
 	_, err := loadConfig(writeConfig(t, "model: {type: unknown}"))
@@ -32,7 +32,7 @@ func TestModelConfigEnvironment(t *testing.T) {
 	config, err := loadConfig(writeConfig(t, "{}"))
 	require.NoError(t, err)
 	require.Equal(t, "freehand", config.Model.Type)
-	require.Equal(t, "freehand", config.Model.Executable)
+	require.Equal(t, []string{"freehand"}, config.Model.Command)
 	require.Equal(t, "low", config.Model.ReasoningEffort)
 }
 
@@ -54,4 +54,31 @@ func TestClaudeRejectsReasoningEffort(t *testing.T) {
 	t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "")
 	_, err := loadConfig(writeConfig(t, "{}"))
 	require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
+}
+
+func TestModelCommandShape(t *testing.T) {
+	for _, value := range []string{"claude --x", "[]", `['', --x]`, "null", "{}"} {
+		t.Run(value, func(t *testing.T) {
+			_, err := loadConfig(writeConfig(t, "model: {command: "+value+"}"))
+			require.ErrorContains(t, err, "model.command must be a non-empty list of strings")
+		})
+	}
+	_, err := loadConfig(writeConfig(t, "model: {command: [claude, --max-turns, 10]}"))
+	require.EqualError(t, err, "model.command[2] must be a string; quote it")
+	for _, value := range []string{"", "[claude]"} {
+		t.Setenv("NOCTILUCA_MODEL_COMMAND", value)
+		_, err := loadConfig(writeConfig(t, "model: {command: [claude]}"))
+		require.EqualError(t, err, "unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
+	}
+}
+
+func TestModelExecutableMigration(t *testing.T) {
+	const message = "replace model.executable with model.command, a list such as [claude, --strict-mcp-config]"
+	for _, value := range []string{"claude", "null", `''`, "{}"} {
+		_, err := loadConfig(writeConfig(t, "model: {executable: "+value+"}"))
+		require.ErrorContains(t, err, message)
+	}
+	t.Setenv("NOCTILUCA_MODEL_EXECUTABLE", "")
+	_, err := loadConfig(writeConfig(t, "{}"))
+	require.EqualError(t, err, "unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list such as [claude, --strict-mcp-config] in the config file")
 }

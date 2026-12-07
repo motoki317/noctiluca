@@ -42,13 +42,13 @@ func systemPrompt(prompt string) string {
 	return prompt + "\n\n" + subagentInstruction
 }
 
-type adapter struct{ executable, model string }
+type adapter struct {
+	command []string
+	model   string
+}
 
-func New(executable, model string) domain.ModelAdapter {
-	if executable == "" {
-		executable = "claude"
-	}
-	return &adapter{executable: executable, model: model}
+func New(command []string, model string) domain.ModelAdapter {
+	return &adapter{command: command, model: model}
 }
 
 func (*adapter) CanCompact() bool { return true }
@@ -71,7 +71,7 @@ func childEnv() []string {
 func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {
 	versionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	version := exec.CommandContext(versionCtx, a.executable, "--version")
+	version := exec.CommandContext(versionCtx, a.command[0], slices.Concat(a.command[1:], []string{"--version"})...)
 	version.Env = childEnv()
 	version.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	version.WaitDelay = 100 * time.Millisecond
@@ -107,8 +107,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	}()
 	// No --bare: bare mode skips the subscription login and ~/.claude.
 	args := []string{"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio",
-		"--permission-mode", "default", "--setting-sources", "user,project,local", "--strict-mcp-config"}
+		"--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio"}
 	if a.model != "" {
 		args = append(args, "--model", a.model)
 	}
@@ -166,7 +165,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		return nil, fmt.Errorf("write claude MCP config: %w", err)
 	}
 	args = append(args, "--mcp-config", path)
-	s, err := startSession(ctx, a.executable, args, config, dir)
+	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config, dir)
 	if err != nil {
 		var exited *initializationExit
 		if config.ResumeToken != "" && errors.As(err, &exited) && slices.Contains(exited.messages, "No conversation found with session ID: "+config.ResumeToken) {

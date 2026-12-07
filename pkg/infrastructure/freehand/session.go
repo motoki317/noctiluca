@@ -17,7 +17,7 @@ import (
 )
 
 type session struct {
-	executable string
+	prefix     []string
 	args       []string
 	workdir    string
 	bearer     string
