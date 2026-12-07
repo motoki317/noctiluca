@@ -1,0 +1,8 @@
+# Send only what the image needs, so a local config, database, or memory never enters the build.
+*
+!go.mod
+!go.sum
+!LICENSE
+!cmd/
+!migrations/
+!pkg/
