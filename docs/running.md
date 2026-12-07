@@ -1,10 +1,101 @@
 # Running noctiluca
 
-Anyone who can message the agent can make it run shell commands as your Unix user. Read [Trust](design.md#trust) before connecting noctiluca to a shared workspace.
+This guide sets up noctiluca as a Slack bot that drives Claude Code. Steps that differ by setup have two variants: **Binary** runs the release binary on your machine, and **Docker** runs the image `ghcr.io/motoki317/noctiluca`. Both variants keep the config, database, and memory in `~/.config/noctiluca`. The container mounts that directory as its home directory, so the tools that you install inside the container also stay there.
 
-## 1. Install
+You need a Claude subscription and a Slack workspace where you can install an app. The binary variant also needs Git, and the Docker variant needs Docker.
 
-For prebuilt release archives, see the [README quick start](../README.md#quick-start). To build the binary from source:
+## 1. Install noctiluca
+
+**Binary.** Download `noctiluca_<version>_<os>_<arch>.tar.gz` (`linux/amd64`, `linux/arm64`, or `darwin/arm64`) from [Releases](https://github.com/motoki317/noctiluca/releases), extract `noctiluca`, and place it on your `PATH`. Then create `~/.config/noctiluca`:
+
+```sh
+mkdir -p ~/.config/noctiluca
+```
+
+**Docker.** Create `~/.config/noctiluca` and pull the image:
+
+```sh
+mkdir -p ~/.config/noctiluca
+docker pull ghcr.io/motoki317/noctiluca
+```
+
+The container runs as UID 1000. If your UID (`id -u`) is not 1000, see [Docker](#docker) before step 2.
+
+## 2. Install Claude Code and log in
+
+noctiluca requires Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
+
+**Binary.** If you already use Claude Code, skip this step. The agent shares your existing Claude Code login and settings ([Model CLI](#model-cli) shows how to separate them). Otherwise, install Claude Code and log in:
+
+```sh
+curl -fsSL https://claude.ai/install.sh | bash
+claude auth login
+```
+
+**Docker.** Open a shell in the container and run the same two commands. They install Claude Code into `~/.config/noctiluca/.local/bin` and save its login in `~/.config/noctiluca/.claude`.
+
+```sh
+docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca bash
+# In the container:
+curl -fsSL https://claude.ai/install.sh | bash
+claude auth login
+exit
+```
+
+`claude auth login` prints a URL. Open it in a browser, and paste the code if Claude Code asks for one.
+
+## 3. Create a Slack app
+
+Open [Create new app](https://api.slack.com/apps?new_app=1), choose to create the app from a manifest, paste the contents of [contrib/slack-app-manifest.yaml](../contrib/slack-app-manifest.yaml), and install the app to your workspace. In the app settings, open **OAuth & Permissions** and copy the Bot User OAuth Token (`xoxb-…`). Then open **Basic Information**, generate an app-level token (`xapp-…`) with the `connections:write` scope, and copy it.
+
+## 4. Write the config
+
+Save this as `~/.config/noctiluca/config.yaml`. Replace `U_OWNER_ID` with your Slack member ID (in Slack, open your profile, then the "⋮" (More) menu, then "Copy member ID").
+
+```yaml
+messaging:
+  - name: slack
+    type: slack
+    owner: U_OWNER_ID
+    slack:
+      app_token: {env: SLACK_APP_TOKEN}
+      bot_token: {env: SLACK_BOT_TOKEN}
+    trust: {}
+```
+
+`trust: {}` lets only the owner start turns. Anyone who can start a turn can make the agent run shell commands, so read [Trust](design.md#trust) before you add others.
+
+Relative paths resolve against the config file, so the database (`noctiluca.db`), memory directory (`memory/`), and model working directory (`work/`) also land in `~/.config/noctiluca`. [config.example.yaml](../config.example.yaml) documents every key.
+
+## 5. Run
+
+Export the tokens from step 3:
+
+```sh
+export SLACK_APP_TOKEN=xapp-...
+export SLACK_BOT_TOKEN=xoxb-...
+```
+
+**Binary.**
+
+```sh
+noctiluca --config ~/.config/noctiluca/config.yaml run
+```
+
+**Docker.** `-e NAME` passes each exported token into the container. Without `--init`, processes that the agent's commands leave behind remain as zombies.
+
+```sh
+docker run --rm -it --init -e SLACK_APP_TOKEN -e SLACK_BOT_TOKEN \
+  -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
+```
+
+noctiluca runs in the foreground and logs to stderr. DM the bot in Slack to start a turn. Ctrl-C stops noctiluca, the model CLI, and the commands that it started.
+
+Next, [run noctiluca as a service](#run-as-a-service) and [set up its memory](#memory). The appendix also covers Discord, traQ, FreeHand, and MCP servers.
+
+## Appendix
+
+### Build from source
 
 ```sh
 nix build            # Linux only. Writes ./result/bin/noctiluca
@@ -12,26 +103,26 @@ nix build            # Linux only. Writes ./result/bin/noctiluca
 go build -o bin/noctiluca ./cmd/noctiluca
 ```
 
-To run noctiluca in a container instead, see [Docker](docker.md).
+To build the image locally, run `docker build -t ghcr.io/motoki317/noctiluca .`.
 
-## 2. Install Git and a model CLI
+### Model CLI
 
-noctiluca requires Git and one model CLI:
+**Claude Code.** Claude Code uses `~/.claude` by default. To give the agent its own Claude Code login, settings, and history, set `CLAUDE_CONFIG_DIR` in noctiluca's environment and run `claude auth login` with the same `CLAUDE_CONFIG_DIR`. The agent gets external MCP servers only from `mcp_servers` in noctiluca's config.
 
-- Claude Code CLI 2.1.316 or newer, logged in with a Claude subscription.
-- FreeHand 0.1.2 or newer, logged in with `freehand login`.
+**FreeHand.** noctiluca also runs FreeHand 0.1.2 or newer. Install it with `curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh` (in a container shell for Docker), log in with `freehand login`, and set `model.type: freehand` in the config.
 
-**Claude Code.** Claude Code uses `~/.claude` by default and shares your login, settings, and history. Set `CLAUDE_CONFIG_DIR` in noctiluca's environment to give it its own home. The agent gets external MCP servers only from `mcp_servers` in noctiluca's config.
+- Give each noctiluca instance its own `FREEHAND_HOME`, using the same absolute path for `freehand login` and noctiluca's environment. Each time noctiluca opens a session, it rewrites the `noctiluca` MCP entry in `$FREEHAND_HOME/config.json` with the current tool hub URL. Two instances sharing a home overwrite each other, and your own FreeHand sessions in that home see a server that answers HTTP 401. FreeHand also gives the agent every other MCP server in that file.
+- Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize `shell_environment_policy`.
+- With a ChatGPT sign-in, FreeHand uses your plan under Section 3.1 of the [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/), which states “Another user’s activity must not trigger requests to the authenticated user’s account.” and forbids “Using one user’s subscription to fulfill another user’s requests.” noctiluca does not enforce these terms. `trust` controls who can start turns.
+- In Docker, the ChatGPT sign-in redirects the browser to `127.0.0.1:1455` in the container. Run the login with [host networking](#docker) and open the printed URL in a host browser:
 
-**FreeHand.** Give each instance its own `FREEHAND_HOME`, using the same absolute path for `freehand login` and noctiluca's environment. Each time noctiluca opens a session, it rewrites the `noctiluca` MCP entry in `$FREEHAND_HOME/config.json` with the current tool hub URL, so two instances sharing a home overwrite each other and your own FreeHand sessions in that home see a server that answers HTTP 401. FreeHand also gives the agent every other MCP server in that file. Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize `shell_environment_policy`.
+  ```sh
+  docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca freehand login --no-browser
+  ```
 
-With a ChatGPT sign-in, FreeHand uses your plan under Section 3.1 of the [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/), which states “Another user’s activity must not trigger requests to the authenticated user’s account.” and forbids “Using one user’s subscription to fulfill another user’s requests.” noctiluca does not enforce these terms. `trust` controls who can start turns.
+### Discord and traQ
 
-## 3. Create a chat bot
-
-Each platform gives you tokens to put in the config in step 4.
-
-**Slack.** Follow step 2 of the [README quick start](../README.md#quick-start).
+Create the bot below instead of step 3, and replace the Slack entry in step 4 with a `discord` or `traq` entry from [config.example.yaml](../config.example.yaml).
 
 **Discord.** Create an application with a bot and keep its token:
 
@@ -50,40 +141,24 @@ BOT_MESSAGE_STAMPS_UPDATED
 
 Use each Discord or traQ bot token in one `messaging` entry of one running noctiluca only. Both platforms send each event to every connection of a token, so a second connection answers every message again.
 
-## 4. Configure
+### Config
 
-Copy [config.example.yaml](../config.example.yaml) to `config.yaml` and edit it. Its comments document every key.
-
-- Relative paths in the config resolve against the config file, not the current directory.
 - Write each token as `{env: NAME}` (read from environment variable `NAME`) or `{file: path}` (read from that file, with no environment variable needed).
 - Environment variables prefixed with `NOCTILUCA_` override config keys (for example, `NOCTILUCA_LOG_LEVEL` sets `log.level`).
 
-## 5. Run
+### Run as a service
 
-```sh
-noctiluca --config config.yaml run
-```
+The service manager must put Git and the model CLI on `PATH` (or set `model.executable` to the model CLI's path) and provide every `{env: NAME}` token.
 
-noctiluca runs in the foreground and logs to stderr. Ctrl-C or SIGTERM stops noctiluca, the model CLI, and the commands that it started.
-
-The shell or service manager starting noctiluca must put Git and the model CLI on `PATH` (or set `model.executable` to the model CLI's path) and provide every `{env: NAME}` token.
-
-### systemd user service (Linux)
-
-Put these files in place:
+**systemd (Linux).** Put these files in place:
 
 | What | Where |
 |---|---|
 | the binary | `~/.local/bin/noctiluca` |
-| `config.yaml` | `~/.config/noctiluca/config.yaml` |
 | [contrib/noctiluca.service](../contrib/noctiluca.service) | `~/.config/systemd/user/noctiluca.service` |
-| environment file (mode 0600) with `NAME=value` for each `{env: NAME}` token | `~/.config/noctiluca/environment` |
+| environment file (mode 0600) with an unquoted `NAME=value` line for each `{env: NAME}` token | `~/.config/noctiluca/environment` |
 
-With the default paths from `config.example.yaml`, the database, memory directory, and model working directory also land in `~/.config/noctiluca/`.
-
-A user unit does not read your login shell's `PATH`. Add any missing directory for Git or the model CLI to the `PATH` line in the unit.
-
-Reload systemd, enable and start the service, and follow its log:
+A user unit does not read your login shell's `PATH`. Add any missing directory for Git or the model CLI to the `PATH` line in the unit. Then start the service and follow its log:
 
 ```sh
 systemctl --user daemon-reload
@@ -91,32 +166,32 @@ systemctl --user enable --now noctiluca.service
 journalctl --user -u noctiluca.service -f
 ```
 
-### launchd agent (macOS)
+**launchd (macOS).** Put the binary at `~/.local/bin/noctiluca` and [contrib/noctiluca.plist](../contrib/noctiluca.plist) at `~/Library/LaunchAgents/noctiluca.plist`, replacing each `/Users/you` with your home directory path.
 
-Put these files in place:
-
-| What | Where |
-|---|---|
-| the binary | `~/.local/bin/noctiluca` |
-| `config.yaml` | `~/.config/noctiluca/config.yaml` |
-| [contrib/noctiluca.plist](../contrib/noctiluca.plist), replacing each `/Users/you` with your home directory path | `~/Library/LaunchAgents/noctiluca.plist` |
-
-launchd has no environment file. Write each token in the config as `{file: path}` with mode 0600 (for example, `{file: slack-bot-token}` reads `~/.config/noctiluca/slack-bot-token`).
-
-launchd does not read your login shell's `PATH`. Add any missing directory for Git or the model CLI to the `PATH` in the plist.
-
-Load and start the agent, then follow its log:
+launchd has no environment file. Write each token in the config as `{file: path}` with mode 0600 (for example, `{file: slack-bot-token}` reads `~/.config/noctiluca/slack-bot-token`). launchd does not read your login shell's `PATH` either. Add any missing directory for Git or the model CLI to the `PATH` in the plist. Then load the agent and follow its log:
 
 ```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/noctiluca.plist
 tail -f ~/Library/Logs/noctiluca.log
 ```
 
-To restart noctiluca, run `launchctl kickstart -k gui/$(id -u)/noctiluca`.
+To restart noctiluca, run `launchctl kickstart -k gui/$(id -u)/noctiluca`. If noctiluca crashes under launchd, the model CLI and the commands it started can keep running, because noctiluca starts each in its own process group and launchd cleans up only noctiluca's group.
 
-If noctiluca crashes under launchd, the model CLI and the commands it started can keep running, because noctiluca starts each in its own process group and launchd cleans up only noctiluca's group.
+**Docker.** Write the environment file as for systemd, then start the container in the background:
 
-## 6. Set up memory
+```sh
+docker run -d --name noctiluca --init --restart unless-stopped -e TZ=Asia/Tokyo \
+  --env-file ~/.config/noctiluca/environment \
+  -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
+docker logs -f noctiluca
+```
+
+- `-e TZ=` sets the container time zone (default UTC) shown to the agent on each input. Replace `Asia/Tokyo` with your zone.
+- `--restart unless-stopped` restarts the container on exit and on Docker daemon startup, unless you stopped it with `docker stop noctiluca`.
+- After editing `config.yaml` or `owner/`, run `docker restart noctiluca`.
+- To upgrade noctiluca, run `docker pull ghcr.io/motoki317/noctiluca`, remove the container with `docker rm -f noctiluca`, and run the `docker run -d` command above again. To upgrade the model CLI, run `claude update` or `freehand update` in a container shell.
+
+### Memory
 
 The memory directory (`memory.dir`) is a Git repository that noctiluca creates on the first run.
 
@@ -124,11 +199,15 @@ The memory directory (`memory.dir`) is a Git repository that noctiluca creates o
 - **Backup.** Add a private Git remote that the Unix user of noctiluca can push to without a prompt: in `memory.dir`, run `git remote add origin <url>` and `git push -u origin HEAD`. The agent pushes after each commit. When the remote rejects a push, the agent overwrites the remote with its local history (`git push --force-with-lease`), dropping commits pushed from elsewhere. Edit and commit `owner/` directly in `memory.dir`, not in another clone or a web editor.
 - **Your own steps.** The heartbeat makes the agent check its open work every `heartbeat.interval` (1h by default). To add steps to the heartbeat or nightly rest, write them in `procedures/heartbeat.md` or `procedures/rest.md` in `memory.dir`. Name a section of the shipped procedure ([heartbeat.md](../pkg/usecase/memory/heartbeat.md), [rest.md](../pkg/usecase/memory/rest.md)), or quote the sentence that your step replaces.
 
-## 7. Register an OAuth client for an MCP server
+### MCP servers
 
-`noctiluca mcp-login <name>` logs in to one `mcp_servers` entry ([config.example.yaml](../config.example.yaml)). By default, it registers noctiluca dynamically with the authorization server. A server that forbids dynamic registration requires a client that you register yourself and set in `mcp_servers` with `client_id`, `client_secret`, and `authorization_server`.
+`noctiluca --config ~/.config/noctiluca/config.yaml mcp-login <name>` logs in to one `mcp_servers` entry ([config.example.yaml](../config.example.yaml)). Restart noctiluca afterward. By default, `mcp-login` registers noctiluca dynamically with the authorization server. A server that forbids dynamic registration requires a client that you register yourself and set in `mcp_servers` with `client_id`, `client_secret`, and `authorization_server`.
 
-Register the client as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port. Open the login URL in a browser that can reach that address (typically on the same machine).
+Register the client as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port. Open the login URL in a browser that can reach that address (typically on the same machine). In Docker, run `mcp-login` with [host networking](#docker), and pass `--env-file` if `client_secret` uses `{env: NAME}`:
+
+```sh
+docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca noctiluca mcp-login <name>
+```
 
 **Google Workspace.** Google's MCP servers require a client that you register ([Google's guide](https://developers.google.com/workspace/guides/configure-mcp-servers)):
 
@@ -137,3 +216,12 @@ Register the client as a desktop or native app with no redirect URI. `mcp-login`
 - Set `scopes`. Without `scopes`, `mcp-login` requests every scope the server lists. For Gmail, that includes sending mail and full mailbox access (`https://mail.google.com/`).
 - Use the `/mcp/v1` URLs from Google's guide, such as `https://gmailmcp.googleapis.com/mcp/v1`. Gmail asks you to approve reads of mail that Google marks as external, such as a GitHub notification. noctiluca passes the request to the model, which asks you in chat and retries the tool call once you allow it. Google, not noctiluca, keeps **Always allow this tool**, so later calls with the same login might read external mail without asking, including from other programs. noctiluca tells the model to leave each answer to you, but the model can answer by itself ([Trust](design.md#trust)).
 - Google's guide requires membership in the [Google Workspace Developer Preview Program](https://developers.google.com/workspace/preview). Without it, Google might reject each tool call with this error: `Access to this tool requires that your Google Cloud project (<number>) is enrolled in the Google Workspace Developer Preview Program`.
+
+### Docker
+
+The image contains noctiluca, Git, curl, and CA certificates for `linux/amd64` and `linux/arm64`. Each release publishes it under its version tag (such as `v1.2.3`) and as `latest`. It runs noctiluca as user `noctiluca` (UID 1000, GID 1000) with home and working directory `/home/noctiluca`, and its `PATH` starts with `/home/noctiluca/.local/bin`.
+
+- **Ownership.** UID 1000 must own the mounted directory and its files. If your UID is not 1000, run `sudo chown -R 1000:1000 ~/.config/noctiluca` before step 2. After that, when you write files in `~/.config/noctiluca`, use `sudo` and run the same `chown` command again.
+- **Tools.** The agent can run the tools in the image, Debian base commands such as bash, and anything in `.local/bin` of the mounted directory. Download other tools (such as `gh` or `jq`) into `.local/bin`, as step 2 does for Claude Code. If a tool needs `apt-get`, such as `openssh-client` for SSH memory backup, build your own image `FROM ghcr.io/motoki317/noctiluca`. SSH memory backup also requires a key in `.ssh` of the mounted directory.
+- **Events.** `events.listen` must be `127.0.0.1:<port>` ([Events](events.md)), which is the container's loopback address, so `-p` cannot publish it. Run senders inside the container, or start the container with host networking.
+- **Host networking.** `--network host` works on Docker Engine on Linux. Docker Desktop 4.34 and newer supports it after you sign in to a Docker account and enable **Enable host networking** under **Settings** > **Resources** > **Network**. It does not work with Enhanced Container Isolation ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).

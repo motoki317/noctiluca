@@ -119,7 +119,7 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 	if source == nil || reg == nil {
 		message := "MCP server did not request OAuth authorization"
 		if config.ClientID == "" {
-			message += "; a server without dynamic client registration needs client_id and authorization_server (docs/running.md, step 7)"
+			message += "; a server without dynamic client registration needs client_id and authorization_server (docs/running.md#mcp-servers)"
 		}
 		return errors.New(message)
 	}

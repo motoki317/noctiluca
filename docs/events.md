@@ -42,7 +42,7 @@ Event build | external | 09:12:03 JST
 nightly build failed
 ```
 
-The prompt also tells the agent that nobody waits for a reply. Describe how to handle each event name in a file under `owner/` in the memory directory ([Running](running.md#6-set-up-memory)).
+The prompt also tells the agent that nobody waits for a reply. Describe how to handle each event name in a file under `owner/` in the memory directory ([Running](running.md#memory)).
 
 ## Example: Gmail with gog
 
