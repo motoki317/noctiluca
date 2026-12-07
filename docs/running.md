@@ -62,7 +62,9 @@ messaging:
       bot_token: {env: SLACK_BOT_TOKEN}
     trust: {}
 model:
-  command: [claude, --strict-mcp-config]
+  command:
+    - claude
+    - --strict-mcp-config
 ```
 
 `trust: {}` lets only the owner start turns. Anyone who can start a turn can make the agent run shell commands, so read [Trust](design.md#trust) before you add others.
@@ -113,7 +115,7 @@ To build the image locally, run `docker build -t ghcr.io/motoki317/noctiluca .`.
 
 `model.command` is a YAML list: the model CLI followed by the flags you choose. noctiluca runs it without a shell, so `~` and `$HOME` do not expand. noctiluca appends only the arguments it needs to drive the CLI, so your flags decide what the agent shares with your own CLI setup: login, rules, skills, and MCP servers. The setups below share your rules and skills, and give the agent no MCP servers beyond noctiluca's tools and `mcp_servers`.
 
-**Claude Code.** `[claude, --strict-mcp-config]` shares your login, settings, rules (`CLAUDE.md`), and skills in `~/.claude`. Without `--strict-mcp-config`, the agent also gets your Claude Code MCP servers (from `~/.claude.json`, `.mcp.json`, and plugins) and your claude.ai connectors. The agent also follows your `permissions.defaultMode` setting. If it is `plan`, `dontAsk`, or `auto`, add `--permission-mode default` to `model.command`. Those modes block or deny some actions that noctiluca allows in `default` mode. To give the agent its own Claude Code login, settings, and history, set `CLAUDE_CONFIG_DIR` in noctiluca's environment and run `claude auth login` with the same `CLAUDE_CONFIG_DIR`.
+**Claude Code.** The `model.command` from the quick start (`claude --strict-mcp-config`) shares your login, settings, rules (`CLAUDE.md`), and skills in `~/.claude`. Without `--strict-mcp-config`, the agent also gets your Claude Code MCP servers (from `~/.claude.json`, `.mcp.json`, and plugins) and your claude.ai connectors. The agent also follows your `permissions.defaultMode` setting. If it is `plan`, `dontAsk`, or `auto`, add `--permission-mode default` to `model.command`. Those modes block or deny some actions that noctiluca allows in `default` mode. To give the agent its own Claude Code login, settings, and history, set `CLAUDE_CONFIG_DIR` in noctiluca's environment and run `claude auth login` with the same `CLAUDE_CONFIG_DIR`.
 
 **FreeHand.** noctiluca also runs FreeHand 0.1.2 or newer. Install it with `curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh` (in a container shell for Docker).
 
@@ -132,12 +134,15 @@ Then set `model.type` and `model.command` in `config.yaml`, replacing `/home/you
 ```yaml
 model:
   type: freehand
-  command: [env, FREEHAND_HOME=/home/you/.config/noctiluca/freehand, freehand]
+  command:
+    - env
+    - FREEHAND_HOME=/home/you/.config/noctiluca/freehand
+    - freehand
 ```
 
 Keep secrets such as API keys out of `model.command`, and set them in noctiluca's service environment instead. noctiluca includes the whole `model.command` in the system prompt so the agent can call FreeHand from bash.
 
-In Docker, skip the links and set `command: [freehand]`. The container's `~/.freehand` already belongs to this instance. Log in as the last item below shows.
+In Docker, skip the links and omit `model.command`. Without `model.command`, noctiluca runs `freehand` with no flags. The container's `~/.freehand` already belongs to this instance. Log in as the last item below shows.
 
 - Keep `NOCTILUCA_HUB_BEARER` in the shell environment if you customize `shell_environment_policy`.
 - With a ChatGPT sign-in, FreeHand uses your plan under Section 3.1 of the [Sign in with ChatGPT Terms](https://openai.com/policies/sign-in-with-chatgpt-terms/), which states “Another user’s activity must not trigger requests to the authenticated user’s account.” and forbids “Using one user’s subscription to fulfill another user’s requests.” noctiluca does not enforce these terms. `trust` controls who can start turns.
@@ -164,7 +169,13 @@ Then set `model` in `config.yaml`, replacing `/home/you` with your home director
 ```yaml
 model:
   type: agy
-  command: [agy, acp, --gemini-dir, /home/you/.config/noctiluca/agy, --dangerously-skip-permissions, --disable-telemetry]
+  command:
+    - agy
+    - acp
+    - --gemini-dir
+    - /home/you/.config/noctiluca/agy
+    - --dangerously-skip-permissions
+    - --disable-telemetry
   name: gemini-4-hydrogen-low
 ```
 
@@ -173,7 +184,7 @@ model:
 - `--disable-telemetry` turns off telemetry for the agy processes that noctiluca starts. agy's Enable Telemetry setting, which agy saves with your account, controls whether Google collects your interactions to improve Antigravity and its models.
 - agy also reads `AGENTS.md` and `.agents/` (rules, skills, and MCP servers) in the workdir and in each parent directory up to the root of the Git repository that contains the workdir.
 - If a turn fails with "Authentication required", log in again. The error message shows the login command.
-- In Docker, skip the links and `--gemini-dir`, and set `command: [agy, acp, --dangerously-skip-permissions, --disable-telemetry]`. The container's `~/.gemini` already belongs to this instance. Log in with `agy acp --login` in a container shell.
+- In Docker, skip the links and remove `--gemini-dir` and its path from `model.command`. The container's `~/.gemini` already belongs to this instance. Log in with `agy acp --login` in a container shell.
 - Google's [Antigravity terms](https://antigravity.google/terms) allow running agy behind another interface through ACP, but forbid sharing, pooling, or reselling individual entitlements across multiple users. noctiluca does not endorse uses that violate a provider's terms. `trust` controls who can start turns.
 
 ### Discord and traQ
