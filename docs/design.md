@@ -3,31 +3,31 @@
 ## How a message becomes a reply
 
 1. A messaging adapter receives a chat event from Slack, Discord, or traQ.
-2. The core decides whether the sender can start a turn ([Trust](#trust)) and stores the event as a row in the SQLite inbox. The platform gets its acknowledgement only after the row is stored.
-3. The reconciler sends the rows, in arrival order, to the one model session. The model adapter runs that session through the `claude` or `freehand` CLI.
-4. The model works on the input: this is a turn. It uses the CLI's own tools and, over MCP, the tools that noctiluca provides.
-5. The model replies by calling the send tool of a messaging adapter.
+2. The core checks whether the sender can start a turn ([Trust](#trust)) and stores the event in the SQLite inbox. Where the platform expects an acknowledgement, the adapter sends it only after the core stores the row.
+3. The reconciler feeds inbox rows, in arrival order, to the single model session, which the model adapter runs via the `claude` or `freehand` CLI.
+4. The model processes the input (a turn) using the CLI's tools and noctiluca's MCP tools.
+5. The model replies by calling a messaging adapter's send tool.
 
-Scheduled tasks enter the same inbox as rows. So do the notes that the model sets for a later time with the `wake_at` tool, and the results of the background commands that it starts with the `watch` tool. So do the [events](events.md) that local programs post to noctiluca over HTTP.
+Scheduled tasks, delayed notes from `wake_at`, background command results from `watch`, and local HTTP [events](events.md) enter the same inbox as rows.
 
 ## Decisions
 
-- **One agent per instance.** To run several agents, start several instances, and they talk to each other in chat.
-- **One session for everything.** The agent answers each message with every conversation and task in view.
-- **A turn never waits.** One turn runs at a time, so a turn that waits holds every conversation. Long work runs as a background command under `watch` or, with Claude Code, as a background subagent. Its result arrives as a new input.
-- **Only tools post.** noctiluca never posts the model's final text. The model posts by calling a send tool, so a turn with nothing to say posts nothing.
-- **Claude Code subagents draft, and only the main session posts.** Subagents have no send tools. The main session sees every conversation, so it decides which content can go to which conversation.
-- **noctiluca never sends an input again once the model started on it.** A second run could post the same chat message twice. A row that fails before the model starts on it is tried up to three times, and then noctiluca reports it to you. A turn that fails after that is reported to you too. Only a crash before noctiluca records the start can repeat an input.
-- **The model CLI does the agent's work.** noctiluca drives Claude Code or FreeHand on your subscription. Each CLI provides a shell. Claude Code also provides subagents and on-demand context compaction.
-- **Memory is Markdown in a Git repository.** The model reads, edits, and commits it with the CLI's tools, so noctiluca needs no memory API. Git gives every change a diff and a revert.
-- **Memory has three tiers.** Short-term memory points to open work, such as requests and promised follow-ups. Long-term memory holds general rules, and its index `core.md` loads into every system prompt. External memory holds specific facts by theme, and the model reads it on demand: from other files, or from a knowledge system that you connected. The part that loads into every prompt stays small as memory grows.
-- **The agent rests.** The optional nightly `rest` procedure saves what only the session knows, compresses your teachings and corrections into general rules, and restructures memory. After it, the session starts over with an empty context.
-- **The model chooses when to compact.** With Claude Code, noctiluca shows the model its context size with each input to the main session while the size is at least 200k tokens. The model calls the `compact` tool at a break in its work. With FreeHand, the model prunes its own transcript at a break.
+- **One agent per instance.** Run multiple agents as separate instances that talk to each other in chat.
+- **One session for everything.** One model session sees every conversation and task.
+- **A turn never waits.** Because turns run one at a time, waiting blocks every conversation. Long work runs via `watch` or (with Claude Code) a background subagent, and its result arrives as a new input.
+- **Only tools post.** noctiluca never posts the model's final text. The model posts through a send tool, so a turn with nothing to say stays silent.
+- **Claude Code subagents draft, and only the main session posts.** Subagents lack send tools, so the main session decides which content goes to which conversation.
+- **No resend once a turn starts.** Re-sending an input can post duplicate chat messages. noctiluca retries pre-start failures up to three times before notifying you, and notifies you directly on post-start turn failures. Only a crash before noctiluca records the start can repeat an input.
+- **The model CLI does the agent's work.** noctiluca drives Claude Code or FreeHand on your subscription. Each CLI supplies a shell. Claude Code also supplies subagents and on-demand context compaction.
+- **Memory is Markdown in Git.** The model edits and commits memory with the CLI's tools, so noctiluca needs no memory API and Git tracks every diff and revert.
+- **Memory has three tiers.** Short-term memory (`short-term.md`) tracks open work. Long-term memory holds general rules, and its index `core.md` loads into every system prompt. External memory holds theme-specific facts that the model reads on demand from other files or connected tools, keeping the system prompt small as memory grows.
+- **The agent rests.** The optional nightly `rest` procedure saves session-only context, distills your corrections into general rules, restructures memory, and restarts with an empty context.
+- **The model chooses when to compact.** With Claude Code, noctiluca includes the context size on each main-session input once it reaches 200k tokens, and the model calls `compact` at a break. With FreeHand, the model prunes its own transcript at a break.
 
 ## Trust
 
-- In a DM, every message starts a turn. In a channel that the bot is in, these start a turn: a top-level message, a message that mentions the bot, a post in a thread that the bot takes part in, and a reaction to one of its posts. On Slack, the bot takes part in a thread after it posts in the thread or reacts to the thread's parent message.
-- Anyone who can reach the bot can send these, unless an optional `trust` allowlist in the config names the senders.
-- Every turn has every tool, including a shell that runs as the Unix user of noctiluca. noctiluca asks for no approval of a tool call.
-- An external MCP server on MCP 2026-07-28 or newer can ask you to approve one of its tool calls. The model then asks you in chat. It can answer instead of you, so this approval does not stop the model from making the call.
-- Nothing isolates the model from noctiluca's config, tokens, and database. Isolation is out of scope for noctiluca.
+- In a DM, every message starts a turn. In a channel the bot joined, top-level messages, mentions of the bot, posts in threads the bot takes part in, and reactions to its posts start a turn. On Slack, the bot takes part in a thread after posting in it or reacting to its parent message.
+- Anyone who can reach the bot can trigger these turns unless an optional `trust` allowlist in the config restricts senders.
+- Every turn has every tool, including a shell running as noctiluca's Unix user, with no approval prompt from noctiluca.
+- An external MCP server on MCP 2026-07-28 or newer can request approval for a tool call. The model asks you in chat, but it can still answer on its own, so this approval does not stop the model from calling the tool.
+- Nothing isolates the model from noctiluca's config, tokens, or database. Isolation is out of scope for noctiluca.

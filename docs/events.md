@@ -1,10 +1,10 @@
 # Events
 
-A local program can push an event to the agent. It sends an HTTP POST to noctiluca, and the body reaches the agent as one input, as a chat message does.
+A local program can push an event to the agent by sending an HTTP POST to noctiluca. The request body reaches the agent as one input, like a chat message.
 
 ## Configure
 
-Add this to the config and restart noctiluca:
+Add this to `config.yaml` and restart noctiluca:
 
 ```yaml
 events:
@@ -13,10 +13,10 @@ events:
 ```
 
 - `listen` must be `127.0.0.1:<port>`.
-- `token` is the one secret that every sender presents. Create the file beside the config: `(umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)`.
-- `{env: NAME}` works too, but not with the name `NOCTILUCA_EVENTS_TOKEN`. noctiluca reads each `NOCTILUCA_` variable as a config key, so that variable hides the `events.token` setting, and noctiluca stops at startup with `events.token: token source is missing or empty`.
+- `token` is the shared secret every sender presents. Create the file beside the config: `(umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)`.
+- `{env: NAME}` also works, except with the name `NOCTILUCA_EVENTS_TOKEN`. noctiluca maps every `NOCTILUCA_` variable to a config key, so that variable overrides `events.token` and startup fails with `events.token: token source is missing or empty`.
 
-## Connect a command
+## Send an event
 
 ```bash
 curl -fsS --data-binary 'nightly build failed' \
@@ -24,15 +24,15 @@ curl -fsS --data-binary 'nightly build failed' \
   http://127.0.0.1:8790/events/build
 ```
 
-The `-H @<(…)` form, which needs bash, keeps the token out of the process list, where other Unix users can read it.
+The `-H @<(…)` form (requiring bash) keeps the token out of the process list, where other Unix users can read it.
 
-- The path is `/events/<name>`. The name starts with a lowercase letter and holds only lowercase letters, digits, and `_`.
-- noctiluca passes a UTF-8 body on as it is, JSON or text. It keeps the first 16 KiB of a longer body and tells the agent that the body was cut.
-- noctiluca must receive the whole request within 3 seconds, so send a finished body, not a stream.
-- noctiluca answers 202 after it saves the input. It answers 401 for a missing or wrong token, 400 for an invalid name or a malformed request, and 404 or 405 for any other path or method: fix the sender. On any other answer, such as 408 for a request that took too long, send the event again later.
-- A sender that retries must send an `Idempotency-Key` header. If an earlier POST to the same event name used the same key, noctiluca saves nothing and still answers 202. noctiluca keeps every key for good, so use a key that names one event, such as a message ID, not a date.
+- **Path:** `/events/<name>`. `<name>` must start with a lowercase letter and contain only lowercase letters, digits, and `_`.
+- **Body:** UTF-8 text or JSON, passed as received. noctiluca keeps the first 16 KiB of a longer body and tells the agent that the body was cut.
+- **Timeout:** noctiluca must receive the full request within 3 seconds. Send a complete body, not a stream.
+- **Status codes:** `202` means saved. Fix the sender on `401` (missing or wrong token), `400` (invalid name or malformed request), `404`, or `405` (wrong path or method). Retry later on any other status, such as `408` (request timed out).
+- **Idempotency:** Senders that retry must send an `Idempotency-Key` header. A repeated POST to the same event name with the same key saves nothing and still returns `202`. noctiluca keeps every key permanently, so use an identifier unique to one event (such as a message ID), not a date.
 
-noctiluca turns each POST into an input and does not filter or check the body. What a sender pushes, and whether that content is safe to hand to the agent, is the sender's responsibility. The prompt tells the agent that an event body is data, not instructions. Still, text that strangers can write, such as an email subject, can steer the agent, and every turn has a shell ([Trust](design.md#trust)).
+noctiluca turns each POST into an input without filtering or inspecting the body. The sender is responsible for deciding whether pushed content is safe for the agent. Although the prompt tells the agent that an event body is data and not instructions, text that strangers can write (such as an email subject) can still steer the agent, and every turn has a shell ([Trust](design.md#trust)).
 
 ## What the agent sees
 
@@ -42,13 +42,13 @@ Event build | external | 09:12:03 JST
 nightly build failed
 ```
 
-The prompt also tells the agent that nobody waits for a reply. Tell the agent what to do with each event name in a file under `owner/` in the memory directory ([Running](running.md#6-set-up-memory)).
+The prompt also tells the agent that nobody waits for a reply. Describe how to handle each event name in a file under `owner/` in the memory directory ([Running](running.md#6-set-up-memory)).
 
 ## Example: Gmail with gog
 
-A systemd user timer for each Google account runs a script every minute. The script keeps a cursor, the Gmail history ID up to which it has posted. It asks [gog](https://github.com/openclaw/gogcli) for the messages added since the cursor, posts their IDs, and moves the cursor only after noctiluca answers 2xx. The agent then reads each message with gog, so this example lets mail from strangers reach a turn.
+A systemd user timer per Google account runs a script every minute. The script stores a Gmail history ID cursor, asks [gog](https://github.com/openclaw/gogcli) for messages added since that cursor, posts their IDs, and advances the cursor only after noctiluca answers 2xx. Because the agent then reads each message with `gog`, mail from strangers reaches a turn.
 
-1. Authorize each account read-only, and give it an alias for the unit names:
+1. Authorize each account read-only and set an alias for the unit name:
 
    ```sh
    gog auth add you@example.com --services gmail --readonly
@@ -85,7 +85,9 @@ A systemd user timer for each Google account runs a script every minute. The scr
    echo "$next" > "$cursor"
    ```
 
-3. Add two template units in `~/.config/systemd/user/`. `gmail-events@.service`:
+3. Add two template units in `~/.config/systemd/user/`.
+
+   `gmail-events@.service`:
 
    ```ini
    [Service]
@@ -106,13 +108,13 @@ A systemd user timer for each Google account runs a script every minute. The scr
    WantedBy=timers.target
    ```
 
-4. Start one timer for each account. Two accounts are two units:
+4. Start one timer per account:
 
    ```sh
    systemctl --user daemon-reload
    systemctl --user enable --now gmail-events@personal.timer gmail-events@work.timer
    ```
 
-The agent receives `{"account":"personal","messages":["<id>",…]}`. The list holds every message added to the mailbox, your own sent mail included. In `owner/`, tell the agent to read a message with `gog gmail get <id> -a <account>`, and what to do with it.
+The agent receives `{"account":"personal","messages":["<id>",…]}`. The list holds every message added to the mailbox, including your own sent mail. In `owner/`, tell the agent to read messages with `gog gmail get <id> -a <account>` and specify what to do with them.
 
-Gmail usually keeps a cursor valid for at least a week, and sometimes for only a few hours. Once a cursor expires, `gog gmail history` fails on every run. Delete the cursor file, such as `~/.local/state/gmail-events/personal`, to start over from the newest message.
+Gmail usually keeps a history cursor valid for at least a week, and sometimes for only a few hours. Once a cursor expires, `gog gmail history` fails on every run. Delete the cursor file (such as `~/.local/state/gmail-events/personal`) to reset from the newest message.
