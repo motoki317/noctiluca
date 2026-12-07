@@ -24,11 +24,12 @@ type runSlack struct {
 	acks        chan string
 	historyMu   sync.Mutex
 	history     map[string]int
+	historyText map[string]string
 }
 
 func newRunSlack(t *testing.T, beforePost func(context.Context, url.Values)) *runSlack {
 	t.Helper()
-	s := &runSlack{connections: make(chan *websocket.Conn, 4), posts: make(chan url.Values, 32), acks: make(chan string, 32), history: make(map[string]int)}
+	s := &runSlack{connections: make(chan *websocket.Conn, 4), posts: make(chan url.Values, 32), acks: make(chan string, 32), history: make(map[string]int), historyText: make(map[string]string)}
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "https://api.slack.com" }}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -41,9 +42,15 @@ func newRunSlack(t *testing.T, beforePost func(context.Context, url.Values)) *ru
 		case "/conversations.history":
 			require.NoError(t, r.ParseForm())
 			s.historyMu.Lock()
-			s.history[r.Form.Get("channel")]++
+			channel := r.Form.Get("channel")
+			s.history[channel]++
+			text := s.historyText[channel]
 			s.historyMu.Unlock()
-			fmt.Fprint(w, `{"ok":true,"messages":[]}`)
+			messages := []map[string]string{}
+			if text != "" {
+				messages = append(messages, map[string]string{"type": "message", "user": "U_OWNER", "ts": "1.000001", "text": text})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": messages})
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[]}`)
 		case "/auth.test":

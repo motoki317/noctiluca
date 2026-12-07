@@ -237,14 +237,19 @@ func loadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
 	modelType := v.GetString("model.type")
-	if modelType != "claude" && modelType != "freehand" {
-		return Config{}, errors.New("model.type must be claude or freehand")
+	defaultCommand := []string{modelType}
+	switch modelType {
+	case "claude", "freehand":
+	case "agy":
+		defaultCommand = append(defaultCommand, "acp")
+	default:
+		return Config{}, errors.New("model.type must be claude, freehand, or agy")
 	}
 	entries, err := validateConfigShape(v)
 	if err != nil {
 		return Config{}, err
 	}
-	v.SetDefault("model.command", []string{modelType})
+	v.SetDefault("model.command", defaultCommand)
 	v.SetDefault("model.reasoning_effort", "")
 	var config Config
 	if err := v.UnmarshalExact(&config); err != nil {

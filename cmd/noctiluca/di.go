@@ -13,6 +13,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/agy"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/claude"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/discord"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/freehand"
@@ -63,6 +64,8 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	hubConfig := toolhub.Config{Port: port}
 	var model domain.ModelAdapter
 	switch config.Model.Type {
+	case "agy":
+		model = agy.New(config.Model.Command, config.Model.Name)
 	case "freehand":
 		model = freehand.New(config.Model.Command, config.Model.Name, config.Model.ReasoningEffort)
 	default:

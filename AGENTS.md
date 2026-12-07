@@ -28,3 +28,4 @@
 - The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in the appendix.
 - Put platform-specific details (services, OAuth clients, Docker limits, building from source) in the appendix at the bottom of `docs/running.md`.
 - Keep the main part of `docs/running.md` readable in 1 to 3 minutes. Cut anything a reader does not need to get noctiluca running.
+- Write `model.command` in examples as a YAML block list, one `- item` per line, so readers see that it is a list.
