@@ -12,6 +12,8 @@ nix build            # Linux only. Writes ./result/bin/noctiluca
 go build -o bin/noctiluca ./cmd/noctiluca
 ```
 
+To run noctiluca in a container instead, see [Docker](#docker).
+
 ## 2. Install Git and a model CLI
 
 noctiluca needs Git and one model CLI:
@@ -140,3 +142,119 @@ Register the client as a desktop or native app, with no redirect URI. `mcp-login
 - Set `scopes`. Without them, `mcp-login` asks for every scope that the server lists. For Gmail, that list includes sending mail and full access to the mailbox (`https://mail.google.com/`).
 - Use the `/mcp/v1` URLs in Google's guide, such as `https://gmailmcp.googleapis.com/mcp/v1`. Gmail asks you to approve reads of mail that Google marks as external, such as a GitHub notification. noctiluca passes the request to the model, which asks you in chat and, when you allow the read, calls the tool again with your answer. Google, not noctiluca, keeps an answer of **Always allow this tool**, so later calls of that tool with the same login might read external mail without a request, also from other programs. noctiluca tells the model to leave each answer to you, but the model can answer by itself ([Trust](design.md#trust)).
 - Google's guide lists membership in the [Google Workspace Developer Preview Program](https://developers.google.com/workspace/preview) as a prerequisite. Without it, Google might reject each tool call with this error: `Access to this tool requires that your Google Cloud project (<number>) is enrolled in the Google Workspace Developer Preview Program`.
+
+## Docker
+
+The steps below replace step 1, the installation in step 2, and step 5. The rest of step 2 and steps 3, 4, 6, and 7 still apply, with the exceptions under [Limits](#limits).
+
+The image `ghcr.io/motoki317/noctiluca` holds noctiluca, Git, and CA certificates for linux/amd64 and linux/arm64. Each release publishes the image under its version tag, such as `v1.2.3`, and as `latest`. Releases from before the image existed have no image. To build the image from a clone instead, run `docker build -t ghcr.io/motoki317/noctiluca .` in the clone.
+
+The image runs noctiluca as the user `noctiluca`, with UID 1000 and GID 1000, in the home and working directory `/home/noctiluca`.
+
+### Add the model CLI
+
+The base image has no model CLI. To add one, build your own image on top of `ghcr.io/motoki317/noctiluca`. This `Dockerfile` adds Claude Code with its official installer:
+
+```dockerfile
+FROM ghcr.io/motoki317/noctiluca
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+# The installer writes to the home directory of root. Copy the CLI to a directory that user noctiluca can run.
+RUN curl -fsSL https://claude.ai/install.sh | bash \
+    && cp -L /root/.local/bin/claude /usr/local/bin/claude \
+    && rm -rf /root/.local /root/.claude
+USER noctiluca
+```
+
+For FreeHand, replace the last comment and `RUN` with these lines:
+
+```dockerfile
+# The installer writes to the home directory of root. Put FreeHand and its Python where user noctiluca can run them.
+ENV UV_TOOL_DIR=/opt/uv/tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_INSTALL_DIR=/opt/uv/python
+RUN curl -LsSf https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | sh
+```
+
+Build the image. The examples below call it `my-noctiluca`:
+
+```sh
+docker build -t my-noctiluca .
+```
+
+If you installed Claude Code with its native installer on a Linux host with the same CPU architecture, you can use that binary instead of building an image. Copy it into `.local/bin/claude` inside the host directory that you will mount as `/home/noctiluca` (such as `~/noctiluca` in the next step), because the container's `PATH` starts with `/home/noctiluca/.local/bin`:
+
+```sh
+mkdir -p ~/noctiluca/.local/bin
+cp "$(readlink -f "$(command -v claude)")" ~/noctiluca/.local/bin/claude
+```
+
+Then use `ghcr.io/motoki317/noctiluca` where the examples below say `my-noctiluca`. To update the CLI, copy the binary again.
+
+### Prepare the home directory
+
+Create a host directory, such as `~/noctiluca`, to mount as `/home/noctiluca`. UID 1000 must own it and the files in it. If your UID is not 1000, run `sudo chown -R 1000:1000 ~/noctiluca` after you put the files in place. Mounting this directory preserves the config, the database, the memory directory, the model's working directory, and the model CLI login when you replace the container.
+
+Put `config.yaml` from step 4 in this host directory. noctiluca reads `config.yaml` from its working directory, `/home/noctiluca`, so relative paths in the config resolve against `/home/noctiluca`.
+
+For each token in `config.yaml`, choose one of these:
+
+- `{file: path}`: place a file of mode 0600 in this host directory.
+- `{env: NAME}`: create an environment file of mode 0600 on the host (such as `~/noctiluca.env`) with a `NAME=value` line for each token, and pass it with `--env-file` when you start the container.
+
+Log in to the model CLI once. The model CLI stores its login in `/home/noctiluca` on the mounted directory.
+
+For Claude Code:
+
+```sh
+docker run --rm -it -v ~/noctiluca:/home/noctiluca my-noctiluca claude auth login
+```
+
+Claude Code prints a URL. Open it in a browser. If Claude Code asks for a code, paste the code that the browser shows.
+
+For FreeHand with a ChatGPT sign-in, run the login with `--network host` and open the printed link in a browser on the host. After sign-in, the browser returns to `127.0.0.1:1455` in the container, so the container needs `--network host` for the host browser to reach that address (see **MCP login** under [Limits](#limits)):
+
+```sh
+docker run --rm -it --network host -v ~/noctiluca:/home/noctiluca my-noctiluca freehand login --no-browser
+```
+
+### Run
+
+Start the container in the background and follow its log:
+
+```sh
+docker run -d --name noctiluca --init --restart unless-stopped -e TZ=Asia/Tokyo \
+  -v ~/noctiluca:/home/noctiluca --env-file ~/noctiluca.env my-noctiluca
+docker logs -f noctiluca
+```
+
+- `-e TZ=` sets the time zone of the container, which is UTC without it. noctiluca shows the agent the time of each input in this zone. Use your own zone in place of `Asia/Tokyo`.
+- Omit `--env-file ~/noctiluca.env` if every token comes from a file.
+- `--init` runs an init process that reaps exited processes. Without `--init`, noctiluca runs as PID 1, and each process that the agent's commands leave behind stays as a zombie.
+- `--restart unless-stopped` restarts the container when it exits and when the Docker daemon starts, unless you stopped it manually with `docker stop noctiluca`.
+
+After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`.
+
+To upgrade noctiluca and the model CLI, rebuild your image from the newest base image without cache, remove the old container, and run the `docker run -d` command again:
+
+```sh
+docker build --pull --no-cache -t my-noctiluca .
+docker stop noctiluca && docker rm noctiluca
+```
+
+If you copied the CLI from the host, run `docker pull ghcr.io/motoki317/noctiluca` in place of `docker build` (and copy the `claude` binary again if you updated it on the host).
+
+### Limits
+
+- **Tools.** The agent can use only the commands in the image: noctiluca, Git, the model CLI, and the base commands of Debian, such as bash. Install every other tool that the agent needs in your own image, such as `gh` or `jq`. A memory backup over SSH needs `openssh-client` in the image and a key in `~/.ssh` inside `/home/noctiluca` (on the host, `~/noctiluca/.ssh`).
+- **Events.** `events.listen` must be `127.0.0.1:<port>` ([Events](events.md)), which is the container's loopback address. `-p` cannot publish it. To let senders reach `127.0.0.1:<port>`, run each sender inside the container, or add `--network host` when you start the `noctiluca` container so programs on the host can reach it.
+- **MCP login.** `noctiluca mcp-login` waits for the redirect from the browser at `127.0.0.1` on a random port. To let a browser on the host reach that port, run the command with `--network host`, and restart the `noctiluca` container afterward:
+
+  ```sh
+  docker run --rm -it --network host -v ~/noctiluca:/home/noctiluca my-noctiluca noctiluca mcp-login <name>
+  docker restart noctiluca
+  ```
+
+  If the config reads the `client_secret` of the server with `{env: NAME}`, also pass `--env-file` to `mcp-login`.
+
+`--network host` works on Docker Engine on Linux. Docker Desktop 4.34 and newer supports it after you sign in to a Docker account and turn on **Enable host networking** under **Settings** > **Resources** > **Network**. It does not work with Enhanced Container Isolation ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
