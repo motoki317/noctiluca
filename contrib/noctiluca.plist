@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- launchd expands neither ~ nor $HOME. Replace each /Users/you with your home directory. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>noctiluca</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/you/.local/bin/noctiluca</string>
+		<string>run</string>
+		<string>--config</string>
+		<string>/Users/you/.config/noctiluca/config.yaml</string>
+	</array>
+	<!-- git and the model CLI must be on this PATH. launchd does not read the login shell's PATH. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>PATH</key>
+		<string>/Users/you/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+	</dict>
+	<key>RunAtLoad</key>
+	<true/>
+	<!-- Restart only after a failure, as Restart=on-failure does in the systemd unit. -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>StandardErrorPath</key>
+	<string>/Users/you/Library/Logs/noctiluca.log</string>
+</dict>
+</plist>

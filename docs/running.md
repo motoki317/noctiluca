@@ -69,7 +69,7 @@ The shell or the service manager that starts noctiluca must provide these:
 
 Relative paths in the config resolve against the config file, not against the current directory.
 
-A service manager can start noctiluca when you log in and restart it when it fails. The example below is for reference.
+A service manager can start noctiluca when you log in and restart it when it fails. The two examples below are for reference.
 
 ### systemd user service (Linux)
 
@@ -93,6 +93,31 @@ systemctl --user daemon-reload
 systemctl --user enable --now noctiluca.service
 journalctl --user -u noctiluca.service -f
 ```
+
+### launchd agent (macOS)
+
+To run noctiluca as a launchd agent, put these files in place:
+
+| What | Where |
+|---|---|
+| the binary | `~/.local/bin/noctiluca` |
+| `config.yaml` | `~/.config/noctiluca/config.yaml` |
+| [contrib/noctiluca.plist](../contrib/noctiluca.plist), with each `/Users/you` replaced by the absolute path of your home directory | `~/Library/LaunchAgents/noctiluca.plist` |
+
+launchd has nothing like the environment file of the systemd unit. Instead, write each token in the config as `{file: path}`, and give each token file mode 0600. For example, `{file: slack-bot-token}` reads `~/.config/noctiluca/slack-bot-token`.
+
+launchd does not read the `PATH` of your login shell either. If Git or the model CLI is in a directory that is missing from the `PATH` of the plist, add that directory there.
+
+Then load the agent, which also starts noctiluca, and follow its log:
+
+```sh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/noctiluca.plist
+tail -f ~/Library/Logs/noctiluca.log
+```
+
+To restart noctiluca, run `launchctl kickstart -k gui/$(id -u)/noctiluca`.
+
+If noctiluca crashes under launchd, the model CLI and the commands that it started can keep running after it exits. noctiluca starts each of them in a process group of its own, and launchd cleans up only the process group of noctiluca. This does not happen when launchd stops noctiluca. launchd sends SIGTERM, and noctiluca stops those processes before it exits. It does not happen under systemd either, because `KillMode=control-group` in the unit stops every process that noctiluca started.
 
 ## 6. Set up memory
 
