@@ -214,7 +214,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		blocked[item.SessionKey] = true
-		if r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
+		if !item.SessionKey.IsNotice() && r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
 			if err := r.inbox.Reject(ctx, item.ID, "session no longer has an accept rule"); err != nil {
 				return 0, err
 			}
@@ -317,7 +317,6 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			}
 			input := item.Payload.Input
 			var err error
-			// Preparation must not block the pump indefinitely.
 			prepareCtx, cancel := context.WithTimeout(ctx, operationTimeout)
 			if r.config.Procedure != nil && item.Payload.Procedure != "" {
 				input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure)
@@ -375,12 +374,10 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 	}
 }
 
-// Writes slower than this mean that storage is stuck. The reconciler then stops,
-// and recovery at restart reads the state from SQLite.
 const handleWriteTimeout = 30 * time.Second
 
 func (r *Reconciler) handle(ctx context.Context, out result) error {
-	// handle also runs after shutdown cancels ctx. It must still record a delivery, or recovery sends the row again.
+	// Record the delivery even after shutdown cancels ctx, or recovery sends the row again.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handleWriteTimeout)
 	defer cancel()
 	p := out.process

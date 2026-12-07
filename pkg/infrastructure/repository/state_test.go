@@ -83,3 +83,31 @@ func TestSchemaFailureRollsBack(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT access_token FROM oauth_tokens WHERE server='saved'`).Scan(&token))
 	assert.Equal(t, "private-token", token)
 }
+
+func TestOAuthTokenRefreshRejectsStaleToken(t *testing.T) {
+	db := openDB(t)
+	tokens := repository.NewOAuthTokenRepository(db)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	initial := domain.OAuthToken{Registration: json.RawMessage(`{"client_id":"c1"}`), AccessToken: "access-1", TokenType: "Bearer", RefreshToken: "refresh-1", Expiry: at}
+	rotated := domain.OAuthToken{Registration: initial.Registration, AccessToken: "access-2", TokenType: "Bearer", RefreshToken: "refresh-2", Expiry: at.Add(time.Hour)}
+	stale := domain.OAuthToken{Registration: initial.Registration, AccessToken: "stale-access", TokenType: "Bearer", RefreshToken: "stale-refresh", Expiry: at.Add(2 * time.Hour)}
+	require.NoError(t, tokens.Save(t.Context(), "server", initial))
+
+	updated, err := tokens.Refresh(t.Context(), "server", initial, rotated)
+	require.NoError(t, err)
+	require.True(t, updated)
+
+	updated, err = tokens.Refresh(t.Context(), "server", initial, stale)
+	require.NoError(t, err)
+	require.False(t, updated, "refresh with rotated token must not overwrite newer token")
+
+	relogged := domain.OAuthToken{Registration: json.RawMessage(`{"client_id":"c2"}`), AccessToken: "access-3", TokenType: "Bearer", RefreshToken: "refresh-3", Expiry: at.Add(3 * time.Hour)}
+	require.NoError(t, tokens.Save(t.Context(), "server", relogged))
+	updated, err = tokens.Refresh(t.Context(), "server", rotated, stale)
+	require.NoError(t, err)
+	require.False(t, updated, "refresh must not overwrite a newer login")
+
+	got, err := tokens.Get(t.Context(), "server")
+	require.NoError(t, err)
+	assert.Equal(t, relogged, got)
+}

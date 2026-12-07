@@ -50,7 +50,7 @@ func TestPortsAndShutdown(t *testing.T) {
 				require.NoError(t, resp.Body.Close())
 			}
 			require.NoError(t, h.Shutdown(t.Context()))
-			// Check our listener: another process can claim the port as soon as Shutdown releases it.
+			// Check our listener, not the port: another process can claim the port once Shutdown frees it.
 			require.ErrorIs(t, h.listener.Close(), net.ErrClosed)
 			require.NoError(t, h.Shutdown(t.Context()))
 			_, err = h.OpenSession("closed")

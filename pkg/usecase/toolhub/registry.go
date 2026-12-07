@@ -71,7 +71,6 @@ func (h *hub) setSource(name string, tools []domain.Tool, replace bool) error {
 			return fmt.Errorf("tool %s already registered", tool)
 		}
 	}
-	// Every check runs before the first change, so a rejected source leaves the registered tools as they were.
 	for tool, registered := range h.tools {
 		if _, exists := names[tool]; registered.source == name && !exists {
 			h.server.RemoveTools(tool)

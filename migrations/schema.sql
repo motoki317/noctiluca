@@ -17,7 +17,6 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_conversation_time ON events(conversation, received_at DESC, id DESC);
 
--- Databases from earlier versions still hold the unused FTS5 table events_fts and its triggers.
 DROP TRIGGER IF EXISTS events_insert;
 DROP TRIGGER IF EXISTS events_delete;
 DROP TRIGGER IF EXISTS events_update;
@@ -51,8 +50,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     turn_json TEXT NOT NULL DEFAULT 'null' CHECK (json_valid(turn_json))
 );
 
--- No code reads schedules.actor, inbox.actor, or inbox.deadline.
--- They stay so that existing databases pass the schema check without a rebuild.
+-- schedules.actor, inbox.actor, and inbox.deadline are unused, but dropping them causes existing databases to fail the schema check.
 CREATE TABLE IF NOT EXISTS schedules (
     name TEXT PRIMARY KEY NOT NULL,
     cron TEXT NOT NULL,

@@ -47,7 +47,7 @@ type Attachment struct {
 }
 
 type InboundEvent struct {
-	// SourceKey identifies the platform event. The inbox stores one row per key. The core fills an empty one.
+	// SourceKey deduplicates inbox rows. Adapters can leave it empty for the core to fill.
 	SourceKey string
 	// Accepted is the core's accept decision. Adapters leave it nil.
 	Accepted *bool
@@ -57,9 +57,8 @@ type InboundEvent struct {
 	Conversation ConversationRef
 	Parent       ConversationRef
 	// MessageRef names this message, or the message that a reaction is on.
-	MessageRef ConversationRef
-	Direct     bool
-	// AlsoInChannel marks a thread reply that its sender also posted to the channel.
+	MessageRef    ConversationRef
+	Direct        bool
 	AlsoInChannel bool
 	Sender        Sender
 	Text          string

@@ -48,7 +48,7 @@ type oauthFixture struct {
 	redirect          string
 	access            string
 	refresh           string
-	sendIss           bool // returns iss without advertising RFC 9207 support, as Slite does
+	sendIss           bool
 	noOffline         bool
 	rootResource      bool
 	omitPRM           bool
@@ -556,4 +556,23 @@ func TestLoginWithoutRefreshToken(t *testing.T) {
 	require.NoError(t, err)
 	_, err = source.Token()
 	require.ErrorContains(t, err, "run mcp-login tracker")
+}
+
+func TestRestoreTokensWithoutLoginIDUsesStableRedactedKey(t *testing.T) {
+	repo := loginRepo(t)
+	const secret = "stored-client-secret"
+	raw := []byte(`{"resource":"https://mcp.example/mcp","oauth":{"ClientID":"cid","ClientSecret":"` + secret + `","Endpoint":{"TokenURL":"https://auth.example/token"}}}`)
+	require.NoError(t, repo.Save(t.Context(), "tracker", domain.OAuthToken{
+		Registration: raw,
+		AccessToken:  "access-token",
+		TokenType:    "Bearer",
+	}))
+	cfg := ServerConfig{Name: "tracker", URL: "https://mcp.example/mcp"}
+	first, err := restoreTokens(t.Context(), cfg, repo)
+	require.NoError(t, err)
+	second, err := restoreTokens(t.Context(), cfg, repo)
+	require.NoError(t, err)
+	assert.NotEmpty(t, first.registration.LoginID)
+	assert.Equal(t, first.registration.LoginID, second.registration.LoginID)
+	assert.NotContains(t, first.registration.LoginID, secret)
 }

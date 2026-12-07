@@ -354,8 +354,7 @@ func TestSlowConsumerDrainsExitedProcess(t *testing.T) {
 	defer conn.Close()
 	require.Eventually(t, func() bool { return len(s.Events()) == cap(s.Events()) }, time.Second, time.Millisecond)
 	require.NoError(t, conn.Close())
-	// Hold the event consumer until the process's I/O grace period has elapsed.
-	<-time.After(2500 * time.Millisecond)
+	<-time.After(processWaitDelay + 500*time.Millisecond)
 	expectStarted(t, s, 1)
 	for range count {
 		require.Equal(t, "echo", nextEvent(t, s, domain.ModelEventText).Text)

@@ -518,3 +518,17 @@ func TestNoticeRoutingMatchesRecovery(t *testing.T) {
 		require.Empty(t, notes)
 	})
 }
+
+func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {
+	notes := make(chan string, 1)
+	f := newDeliveryRig(t, Config{
+		Accept:      func(domain.SessionContext) bool { return false },
+		NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
+	})
+	f.start(t)
+	id, err := f.inbox.Enqueue(t.Context(), domain.NewOwnerNotice("bypass-accept", "owner alert"))
+	require.NoError(t, err)
+	f.runner.Notify()
+	require.Equal(t, "owner alert", take(t, notes))
+	f.status(t, id, domain.InboxDone)
+}

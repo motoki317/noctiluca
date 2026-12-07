@@ -169,7 +169,7 @@ func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sd
 			messages = messages[:backfillLimit]
 			break
 		}
-		// Replies arrive oldest first, so later pages can replace the entire retained window.
+		// Slack conversations.replies returns oldest first, so keep the newest tail across pages.
 		if len(messages) > backfillLimit {
 			messages = messages[len(messages)-backfillLimit:]
 		}

@@ -79,7 +79,6 @@ func startSession(ctx context.Context, executable string, args []string, config 
 		return nil, fmt.Errorf("create claude stdin: %w", err)
 	}
 	s.stdin, cmd.Stdin = output, input
-	// Own the pipe so Wait can observe exit without closing unread output.
 	stdout, stdoutWriter, err := os.Pipe()
 	if err != nil {
 		cancel()
@@ -221,9 +220,8 @@ func (s *session) read(stdout io.ReadCloser, dir string) {
 		if compactionFinished && f.failedResult() {
 			s.warnCompactionFailure()
 		}
-		// An empty background_done tells the reconciler that the session became idle.
 		if !compactionFinished && !wasIdle && s.idle() && len(events) == 0 {
-			events = append(events, domain.ModelEvent{Kind: domain.ModelEventBackgroundDone})
+			events = append(events, idleTransitionEvent())
 		}
 		s.wakeRequestedCompaction()
 		s.mu.Unlock()
@@ -233,8 +231,7 @@ func (s *session) read(stdout io.ReadCloser, dir string) {
 		for _, event := range events {
 			s.emit(event)
 		}
-		// Before initialization completes, keep reading after cancellation.
-		// The CLI's final diagnostic explains a failed start.
+		// Keep reading until EOF before init completes so the CLI's startup error frame is captured.
 		if initialized && s.ctx.Err() != nil {
 			break
 		}
@@ -293,6 +290,10 @@ func (s *session) runCompaction() {
 			s.compactIfReady()
 		}
 	}
+}
+
+func idleTransitionEvent() domain.ModelEvent {
+	return domain.ModelEvent{Kind: domain.ModelEventBackgroundDone}
 }
 
 func (s *session) compactIfReady() {
@@ -368,7 +369,7 @@ func (s *session) writeLocked(ctx context.Context, value any) error {
 }
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
-	// Send ignores input.SentDuringTurn. The CLI wraps a message that it delivers within a running turn in its own reminder.
+	// Claude CLI wraps mid-turn inputs in its own reminder, so input.SentDuringTurn is unused.
 	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
 	if err != nil {
 		return err

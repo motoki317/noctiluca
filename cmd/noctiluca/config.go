@@ -27,8 +27,7 @@ import (
 type secretRef struct {
 	Env  string `mapstructure:"env"`
 	File string `mapstructure:"file"`
-	// Unknown collects unexpected keys before the decoder names them in its error.
-	// A token pasted over `env: NAME` becomes a key and would leak there.
+	// Absorb unknown keys so the UnmarshalExact error cannot echo a token pasted as a key.
 	Unknown map[string]any `mapstructure:",remain"`
 }
 
@@ -249,8 +248,6 @@ func loadConfig(path string) (Config, error) {
 	}
 	v.SetDefault("model.reasoning_effort", "")
 	var config Config
-	// The decoder error names fields and unknown keys and omits values, so it is safe to return.
-	// An invalid duration is the exception: its error keeps the value up to its last space. Durations hold no secrets.
 	if err := v.UnmarshalExact(&config); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
 	}
@@ -260,7 +257,6 @@ func loadConfig(path string) (Config, error) {
 		}
 		return nil
 	}
-	// The decoded struct cannot tell an absent key from an explicit false or null, so check the raw keys.
 	for i, instance := range config.Messaging {
 		entry, _ := entries[i].(map[string]any)
 		if err := validateTrust(entry, fmt.Sprintf("messaging entry %d", i+1)); err != nil {
@@ -319,7 +315,7 @@ func loadConfig(path string) (Config, error) {
 }
 
 func validateConfigShape(v *viper.Viper) ([]any, error) {
-	// UnmarshalExact does not reject a key whose value is null or an empty map, so check these keys by presence.
+	// Viper's UnmarshalExact ignores unknown keys with null or empty-map values, so check presence.
 	keys := v.AllKeys()
 	for _, key := range []string{"owner", "slack", "conversations"} {
 		if v.InConfig(key) || slices.Contains(keys, key) {
@@ -518,7 +514,6 @@ func (c messagingConfig) validateTraQIDs() error {
 	return nil
 }
 
-// Resolve existing ancestors so a symlink cannot hide a protected directory.
 func canonicalPath(path string) (string, error) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err == nil {

@@ -379,3 +379,29 @@ func TestLiveAndBackfillShareEditKey(t *testing.T) {
 	assert.NotEmpty(t, live.SourceKey)
 	assert.Equal(t, live.SourceKey, events[1].SourceKey)
 }
+
+func TestBackfillOrdersEditsByReceivedAt(t *testing.T) {
+	now := time.Now().UTC()
+	first := message(snowflake.New(now.Add(-3*time.Minute)), 400)
+	first.CreatedAt = now.Add(-3 * time.Minute)
+	editedAt := now.Add(-1 * time.Minute)
+	first.EditedTimestamp = &editedAt
+	second := message(snowflake.New(now.Add(-2*time.Minute)), 400)
+	second.CreatedAt = now.Add(-2 * time.Minute)
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/channels/400/messages" {
+			return false
+		}
+		writeJSON(t, w, []sdk.Message{second, first})
+		return true
+	})
+	events, err := a.backfillChannel(t.Context(), "chat:400:")
+	require.NoError(t, err)
+	require.Len(t, events, 3)
+	assert.Equal(t, domain.InboundEventMessage, events[0].Kind)
+	assert.True(t, events[0].ReceivedAt.Equal(first.CreatedAt))
+	assert.Equal(t, domain.InboundEventMessage, events[1].Kind)
+	assert.True(t, events[1].ReceivedAt.Equal(second.CreatedAt))
+	assert.Equal(t, domain.InboundEventMessageEdited, events[2].Kind)
+	assert.True(t, events[2].ReceivedAt.Equal(editedAt))
+}

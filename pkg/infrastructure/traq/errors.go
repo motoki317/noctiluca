@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-// lookupError carries only the operation and the HTTP status, so response bodies and transport errors stay out of logs.
+// Omit go-traq response bodies and transport errors so secrets stay out of logs.
 type lookupError struct {
 	operation string
 	status    int

@@ -266,7 +266,6 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	defer out.Close()
-	// The SDK sends bearer authentication and streams bytes without text conversion.
 	if err := a.reader.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
 		_ = out.Close()
 		_ = os.Remove(in.Path)
@@ -376,8 +375,7 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 
 func (a *adapter) unreact(ctx context.Context, in toolInput) (any, error) {
 	err := a.bot.RemoveReactionContext(ctx, strings.Trim(in.Emoji, ":"), sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp})
-	// The next reply looks the thread up again, so removing the last reaction on a parent stops following it.
-	// An error can follow a removal that Slack applied, and a needless lookup costs only one call.
+	// Invalidate even on error: Slack may have applied the removal before the error response.
 	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
 	if err != nil {
 		return nil, slackError("remove Slack reaction failed", err)

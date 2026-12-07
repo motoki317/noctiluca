@@ -50,8 +50,6 @@ jobs:
           gh release create "$VERSION" "$RUNNER_TEMP"/dist/*.tar.gz "$RUNNER_TEMP/dist/SHA256SUMS" \
             --verify-tag --generate-notes
 
-  # A separate job, so that a failed image build does not hold back the release archives.
-  # It waits for them, so that latest never names a version without a release.
   image:
     needs: release
     runs-on: ubuntu-latest

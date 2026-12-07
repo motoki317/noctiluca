@@ -5,6 +5,7 @@ version: "2"
 linters:
   default: none
   enable:
+    - forbidigo
     - govet
     - ineffassign
     - staticcheck
@@ -18,6 +19,18 @@ linters:
       - legacy
       - std-error-handling
   settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^exec\.Cmd\.StdoutPipe$'
+          pkg: '^os/exec$'
+          msg: "own stdout with os.Pipe so Cmd.Wait/WaitDelay cannot close or discard unread output"
+        - pattern: '^rest\.(OAuth2|Rest)\.GetCurrentUserGuilds$'
+          pkg: '^github\.com/disgoorg/disgo/rest$'
+          msg: "Disgo's OAuth2 helper replaces bot authentication with a bearer token; compile rest.GetCurrentUserGuilds directly"
+        - pattern: '^traq\.FileAPIService\.GetFile$'
+          pkg: '^github\.com/traPtitech/go-traq$'
+          msg: "go-traq GetFile decodes file bodies as text instead of streaming bytes; use http.Client directly"
     sloglint:
       context: scope
 formatters:

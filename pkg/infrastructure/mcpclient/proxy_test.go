@@ -212,5 +212,4 @@ func TestShutdownDuringConnect(t *testing.T) {
 	require.ErrorIs(t, <-done, context.Canceled)
 }
 
-// Connect is cancelled in the repository before it can enqueue a notice.
 type unusedInbox struct{ domain.InboxRepository }

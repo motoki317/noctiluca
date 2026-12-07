@@ -248,7 +248,6 @@ func TestConversationFlow(t *testing.T) {
 	require.Equal(t, 3, inbound)
 	require.NoError(t, s.Close())
 	require.Equal(t, domain.MainSessionKey, take(t, f.hub.closed))
-	// The exit can record an interruption after the background event.
 	var recorded bool
 	require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT EXISTS(SELECT 1 FROM model_events WHERE session_key=? AND kind=?)",
 		domain.MainSessionKey, domain.ModelEventBackgroundDone).Scan(&recorded))

@@ -138,9 +138,8 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	require.Empty(t, pending)
 	cancel()
 	require.NoError(t, take(t, done))
-	// A second restart must neither repeat the command nor enqueue another outcome.
 	cancel, done = start(t, factory())
-	require.Contains(t, nextNote(t, inbox, 2), "was interrupted by a restart, so its exit code is unknown")
+	require.Contains(t, nextNote(t, inbox, 2), "was interrupted by a restart, so its exit code is unknown", "second restart must not re-run command or enqueue another outcome")
 	cancel()
 	require.NoError(t, take(t, done))
 }

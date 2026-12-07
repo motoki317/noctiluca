@@ -44,23 +44,19 @@ type hub struct {
 	started, closed   bool
 }
 
-// New binds the loopback listener so OpenSession can return the actual port before Start.
 func New(config Config) (domain.ToolHub, error) {
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", config.Port))
 	if err != nil {
 		return nil, fmt.Errorf("listen for tool hub: %w", err)
 	}
 	h := &hub{listener: listener, server: mcp.NewServer(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, nil), alwaysOfferedMeta: config.AlwaysOfferedMeta, sources: make(map[string]struct{}), tools: make(map[string]registeredTool), sessions: make(map[domain.SessionKey]*grant), tokens: make(map[string]*grant)}
-	// The bearer identifies the model session. Transport connections need no separate lifetime.
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return h.server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
 	h.http = &http.Server{Handler: h.authorize(http.NewCrossOriginProtection().Handler(transport)), ReadHeaderTimeout: 10 * time.Second}
 	return h, nil
 }
 
-// Start blocks until Shutdown or cancellation, as other services do under an errgroup.
 func (h *hub) Start(ctx context.Context) error {
 	h.mu.Lock()
-	// A Shutdown that wins the race with Start leaves nothing to serve. That is not an error.
 	if h.closed {
 		h.mu.Unlock()
 		return nil
@@ -101,7 +97,7 @@ func (h *hub) Shutdown(ctx context.Context) error {
 		delete(h.sessions, key)
 	}
 	h.mu.Unlock()
-	// http.Server.Shutdown closes only a listener that Serve registered. This defer closes ours if Start never ran.
+	// net/http.Server.Shutdown only closes listeners registered by Serve. Close ours if Start never ran.
 	defer h.listener.Close()
 	if err := h.http.Shutdown(ctx); err != nil {
 		_ = h.http.Close()
@@ -145,7 +141,6 @@ func (h *hub) OpenSession(key domain.SessionKey) (domain.MCPEndpoint, error) {
 	}, nil
 }
 
-// CloseSession revokes access independently of model turns and transport connections.
 func (h *hub) CloseSession(key domain.SessionKey) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

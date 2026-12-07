@@ -10,6 +10,8 @@ import (
 	"time"
 )
 
+const processWaitDelay = 2 * time.Second
+
 func (s *session) command(ctx context.Context, args ...string) (*exec.Cmd, *stderrTail) {
 	cmd := exec.CommandContext(ctx, s.executable, args...)
 	cmd.Dir = s.workdir
@@ -17,7 +19,7 @@ func (s *session) command(ctx context.Context, args ...string) (*exec.Cmd, *stde
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// FreeHand handles SIGINT by closing open tool calls in the transcript.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = processWaitDelay
 	stderr := &stderrTail{bearer: s.bearer}
 	cmd.Stderr = stderr
 	return cmd, stderr
@@ -57,7 +59,6 @@ type stderrTail struct {
 
 func (t *stderrTail) Write(p []byte) (int, error) {
 	n := len(p)
-	// Retain enough preceding bytes to detect a bearer that straddles the tail boundary.
 	limit := stderrBytes + len(t.bearer)
 	if len(p) >= limit {
 		t.data = append(t.data[:0], p[len(p)-limit:]...)

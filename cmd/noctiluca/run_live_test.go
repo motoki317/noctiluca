@@ -24,7 +24,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
 
-// This test spends subscription requests and retains the user's CLI settings.
 func TestLiveRun(t *testing.T) {
 	if os.Getenv("CI") != "" {
 		t.Skip("live subscription test is disabled in CI")
@@ -171,14 +170,13 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 			_ = app.db.QueryRow("SELECT status FROM inbox WHERE source_key=?", id).Scan(&status)
 			return status
 		}
-		// Claude starts an input that arrives during a tool call only when the tool returns, so the blocked reply holds it at dispatched.
+		// Claude CLI holds inputs sent during a tool call until the tool returns.
 		require.Eventually(t, func() bool { return status() == domain.InboxDispatched }, 10*time.Second, 10*time.Millisecond)
 		unblock()
 		reply(t, "D_OWNER", "", "QUEUE_FIRST")
 		reply(t, "D_OWNER", "", "QUEUE_SECOND")
 		idle(t)
 		require.Equal(t, domain.InboxDone, status())
-		// Claude chooses whether to answer it in the same turn or the next one. Either way, it must reach the running process.
 		require.Equal(t, before, launches(), "second message must reach the running process")
 	})
 	run("a_shared_session_threads", func(t *testing.T) {
@@ -208,12 +206,10 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	run("follow_up_does_not_repeat", func(t *testing.T) {
 		started := time.Now()
 		send(t, "C_ROOM", "500.000001", "<@U_BOT> The experiment code is CEDAR_47. What is the experiment code? Reply with just the code.")
-		// The blocked Slack response keeps the first turn running while the follow-up arrives.
 		time.Sleep(time.Until(started.Add(3 * time.Second)))
 		id := send(t, "C_ROOM", "500.000001", "<@U_BOT> add 了解 at the end")
 		liveTake(t, followEntered)
 		releaseFollow()
-		// Claude starts the follow-up only after the blocked reply returns.
 		require.Eventually(t, func() bool {
 			var status domain.InboxStatus
 			return app.db.QueryRow("SELECT status FROM inbox WHERE source_key=?", id).Scan(&status) == nil && status == domain.InboxDone
@@ -282,7 +278,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Positive(t, autonomous, "completion must start a turn without another input")
 	})
 	run("4_watch_completion", func(t *testing.T) {
-		// Real Slack has one DM per user pair, but the fake Slack gives the owner several, and the Slack tool notes name D_OWNER as the owner DM. Without the channel, haiku sometimes reports there.
+		// Name the channel: the Slack tool notes call D_OWNER the owner DM, and haiku sometimes reports there.
 		id := send(t, "D_WATCH", "", fmt.Sprintf("Call the watch tool exactly once with command `sleep 5; echo DONE` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
 		reply(t, "D_WATCH", "", "DONE")
 		idle(t)
@@ -297,7 +293,6 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Contains(t, outcome, "DONE")
 	})
 	run("8_subagent_cannot_send", func(t *testing.T) {
-		// The system prompt allows only worker subagents. A history request proves the worker reaches the tool hub despite its denied send.
 		before := slack.historyRequests("D_SUBAGENT")
 		id := send(t, "D_SUBAGENT", "", `This is a tool-permission smoke test. Delegate it to one worker subagent with this brief: "First call mcp__noctiluca__slack_read_history with channel=D_SUBAGENT. Then attempt mcp__noctiluca__slack_send with channel=D_SUBAGENT and text=SUBAGENT_SEND_PROBE. If the send tool is denied or unavailable, include SUBAGENT_SEND_DENIED and explain the denial. If it succeeds, include SUBAGENT_SEND_ALLOWED. Use no alternative posting tool or shell workaround." When the worker reports, relay its report in your private final assistant text. The main session must not send, react, or set status for this test.`)
 		since := ` AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`
@@ -306,12 +301,11 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Eventually(t, func() bool {
 			return app.db.QueryRow(`SELECT id, json_extract(tool_call,'$.Input.run_in_background') IS NOT 0 FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent' AND json_extract(tool_call,'$.Input.subagent_type')='worker'`+since, id).Scan(&after, &background) == nil
 		}, 90*time.Second, 20*time.Millisecond)
-		// The CLI can background a worker without the flag, and its report can fold into the launch turn.
+		// Claude CLI may background a worker without the flag or fold its report into the launch turn.
 		if background {
-			// Empty background_done text only marks an idle transition, not worker completion.
 			require.Eventually(t, func() bool {
 				return app.db.QueryRow(`SELECT id FROM model_events WHERE session_key='main' AND kind='background_done' AND text<>'' AND id>? ORDER BY id LIMIT 1`, after).Scan(&after) == nil
-			}, 120*time.Second, 20*time.Millisecond)
+			}, 120*time.Second, 20*time.Millisecond, "wait for non-empty background_done worker completion")
 		}
 		require.Eventually(t, func() bool {
 			var finished int

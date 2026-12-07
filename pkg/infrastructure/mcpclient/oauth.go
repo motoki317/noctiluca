@@ -102,7 +102,6 @@ func (s *tokenSource) refreshRejected(bearer string) error {
 	if _, err := s.tokenLocked(); err != nil {
 		return err
 	}
-	// Another request can already have refreshed the token that the server rejected.
 	if bearer != "Bearer "+s.saved.AccessToken {
 		return nil
 	}
@@ -159,7 +158,6 @@ func restoreTokens(ctx context.Context, config ServerConfig, repository domain.O
 		reg.Audience = reg.Resource
 	}
 	if reg.LoginID == "" {
-		// A stored login without a LoginID needs a notice key that is stable across restarts and exposes no credential.
 		reg.LoginID = fmt.Sprintf("%x", sha256.Sum256(stored.Registration))
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, oauthHTTPClient(config.URL))

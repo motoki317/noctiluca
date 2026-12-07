@@ -54,8 +54,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 			}
 			return event, false
 		}
-		// Unfurls change attachments without changing the user's message.
-		// Mention detection reads raw text that messageText can omit.
+		// Slack fires message_changed for link unfurls. Also compare raw Text because mention detection reads it.
 		if e.SubType == "message_changed" && e.Message != nil && e.PreviousMessage != nil &&
 			e.Message.Text == e.PreviousMessage.Text && messageText(e.Message) == messageText(e.PreviousMessage) &&
 			slices.EqualFunc(e.Message.Files, e.PreviousMessage.Files, func(a, b sdk.File) bool { return a.ID == b.ID }) {
@@ -106,9 +105,8 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		}
 		channel = e.Item.Channel
 		itemAuthor = e.ItemUser
-		// The sender stays a bot until users.info shows a human, so a failed lookup cannot pass a bot as a human.
+		// Slack reaction_added omits bot status. Default to SenderBot so lookup failures fail closed.
 		sender := domain.Sender{ID: e.User, Kind: domain.SenderBot}
-		// The target timestamp keeps the reaction useful even when its message is unavailable.
 		event = domain.InboundEvent{MessageRef: Conversation(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: fmt.Sprintf(":%s: on message %s", e.Reaction, e.Item.Timestamp), ReceivedAt: time.Now()}
 		if at := timestamp(e.EventTimestamp); !at.IsZero() {
 			event.ReceivedAt = at
@@ -131,7 +129,6 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 			if itemAuthor != a.selfUser {
 				return event, false
 			}
-		// In a conversation that the core ignores, the adapter skips the lookup.
 		case thread != "" && !mentionsMe && acceptsConversation:
 			joined, err := a.joinedThread(ctx, channel, thread)
 			if err != nil {
@@ -329,14 +326,11 @@ func (a *adapter) isSelf(user, bot string) bool {
 	return (a.selfUser != "" && user == a.selfUser) || (a.selfBot != "" && bot == a.selfBot)
 }
 
-// A reaction on a thread's parent lets the agent follow the thread without a post, like Slack's
-// "Get notified about new replies". Slack can truncate a reaction's users but always keeps the
-// token's own user, so a bot-token read sees the agent's reaction.
+// Slack may truncate reaction.Users but always retains the calling token's own user.
 func (a *adapter) reactedBySelf(reactions []sdk.ItemReaction) bool {
 	return a.selfUser != "" && slices.ContainsFunc(reactions, func(r sdk.ItemReaction) bool { return slices.Contains(r.Users, a.selfUser) })
 }
 
-// The lookup runs on the event stream, so it must not hold later events.
 const threadLookupTimeout = 2 * time.Second
 
 func (a *adapter) joinedThread(ctx context.Context, channel, thread string) (bool, error) {

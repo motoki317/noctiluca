@@ -55,7 +55,7 @@ func (g *Group) Shutdown(ctx context.Context) error {
 	}
 	done := g.done
 	g.mu.Unlock()
-	// A finished group reports success even if ctx is already done. A single select over done and ctx.Done() picks one at random.
+	// Prefer a finished group over a canceled ctx. A single select chooses randomly when both are ready.
 	select {
 	case <-done:
 		return nil

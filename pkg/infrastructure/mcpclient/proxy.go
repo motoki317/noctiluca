@@ -25,8 +25,7 @@ import (
 
 const mcpRetryKey = "_mcp_retry"
 
-// The SDK exposes no second-401 hook. Keep the retry local to each request so
-// concurrent calls cannot clear or inherit another request's authentication failure.
+// The MCP SDK has no second-401 hook. Track the single retry per request so concurrent calls stay isolated.
 func authorizedTransport(endpoint string, source *tokenSource, base http.RoundTripper) http.RoundTripper {
 	origin, _ := url.Parse(endpoint)
 	authed := &oauth2.Transport{Source: source, Base: base}
@@ -201,7 +200,7 @@ func (m *manager) Start(ctx context.Context, notify func()) error {
 func (r *remote) connect(ctx context.Context) error {
 	connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// The SSE connection has no response deadline. Each caller owns its request deadline.
+	// Clear Client.Timeout so http.Client does not abort the long-lived MCP SSE stream.
 	client := oauthHTTPClient(r.config.URL)
 	client.Transport = authorizedTransport(r.config.URL, r.tokens, client.Transport)
 	client.Timeout = 0
@@ -450,7 +449,6 @@ func (r *remote) disable(ctx context.Context, notify func()) error {
 	}
 	reason := r.tokens.err().Error()
 	r.logger.WarnContext(ctx, "Skipping MCP server until re-login", "server", r.config.Name, "error", reason)
-	// One login keeps one key, and the inbox stores one row per source key, so each login sends one notice.
 	key := "mcp-auth:" + r.config.Name + ":" + r.loginID
 	_, err := r.inbox.Enqueue(ctx, domain.NewOwnerNotice(key, reason))
 	if err == nil && notify != nil {
