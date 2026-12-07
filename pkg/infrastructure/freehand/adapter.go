@@ -11,10 +11,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
 const bearerEnv = "NOCTILUCA_HUB_BEARER"
@@ -59,15 +59,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	}
 	command := slices.Clone(a.command)
 	command[0] = path
-	quoted := make([]string, len(command))
-	for i, arg := range command {
-		quoted[i] = arg
-		if arg == "" || strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/_.-") != "" {
-			quoted[i] = "'" + strings.ReplaceAll(arg, "'", "'\\''") + "'"
-		}
-	}
-	quotedCommand := strings.Join(quoted, " ")
-	prompt := config.SystemPrompt + "\n\n" + fmt.Sprintf(harnessNotes, quotedCommand)
+	prompt := config.SystemPrompt + "\n\n" + fmt.Sprintf(harnessNotes, shellquote.Command(command))
 	s := &session{
 		prefix: command, args: a.args, workdir: workdir, bearer: config.ToolHub.BearerToken,
 		prompt: prompt, promptHash: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))[:16], token: config.ResumeToken,
