@@ -48,7 +48,7 @@ type oauthFixture struct {
 	redirect          string
 	access            string
 	refresh           string
-	sendIss           bool // returns iss without advertising RFC 9207 support, as Slite does
+	sendIss           bool
 	noOffline         bool
 	rootResource      bool
 	omitPRM           bool

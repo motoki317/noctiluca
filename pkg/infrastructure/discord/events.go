@@ -383,7 +383,7 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 	return events, nil
 }
 
-// Lookup errors carry an operation without exposing REST response bodies in logs.
+// Omit Disgo REST error text so response bodies stay out of logs.
 type lookupError struct {
 	operation string
 	err       error

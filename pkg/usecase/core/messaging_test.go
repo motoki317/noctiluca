@@ -228,7 +228,6 @@ func TestMessagingGroupsAndDirectRulesAreIndependent(t *testing.T) {
 	for _, adapter := range []*namedMessaging{alpha, beta} {
 		name := adapter.name
 		require.Equal(t, []string{name, "team"}, take(t, calls[name]))
-		// Receiving an input means startup applied both group snapshots.
 		adapter.in <- message(domain.ConversationRef(name+":room"), "outsider", "denied")
 		for _, tc := range []struct {
 			room, sender string

@@ -76,7 +76,6 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 }
 
 func validateSchema(ctx context.Context, tx *sql.Tx) error {
-	// Let SQLite interpret the shipped schema rather than maintaining a second column list.
 	expected, err := driver.Open(":memory:")
 	if err != nil {
 		return fmt.Errorf("open reference schema: %w", err)

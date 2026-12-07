@@ -21,7 +21,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-// Login ignores a failed open, because the printed URL still works.
+// Login ignores errors from open because the authorization URL is already written to output.
 func Login(ctx context.Context, config ServerConfig, clientSecret string, repository domain.OAuthTokenRepository, output io.Writer, open func(string) error) error {
 	if err := Validate([]ServerConfig{config}); err != nil {
 		return err
@@ -31,8 +31,7 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 	if err != nil {
 		return fmt.Errorf("listen for OAuth redirect: %w", err)
 	}
-	// The SDK can ask for authorization more than once, for example after a scope challenge.
-	// A server per request would close the listener between requests.
+	// Keep one listener alive because the MCP SDK may re-authorize after a scope challenge.
 	callbacks := serveCallbacks(listener)
 	defer callbacks.close()
 	redirect := "http://" + listener.Addr().String() + "/callback"
@@ -113,7 +112,6 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 			}
 			return fmt.Errorf("MCP login failed: token request rejected (%s)", status)
 		}
-		// The cause names the failed OAuth step (registration, consent, token exchange).
 		return fmt.Errorf("MCP login failed: %w", err)
 	}
 	defer session.Close()
@@ -129,7 +127,6 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 	if err != nil {
 		return errors.New("MCP login token is unavailable")
 	}
-	// Keep the old login until the replacement completes the MCP handshake.
 	return saveToken(ctx, repository, config.Name, *reg, token)
 }
 
@@ -143,7 +140,7 @@ type callbackServer struct {
 	serve        chan error
 	mu           sync.Mutex
 	awaitedState string
-	results      chan callbackResult // capacity 1: the browser can return before receive starts waiting
+	results      chan callbackResult
 }
 
 func serveCallbacks(listener net.Listener) *callbackServer {

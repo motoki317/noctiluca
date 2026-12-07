@@ -18,7 +18,6 @@ type SourceInfo struct {
 	ThreadText   string
 }
 
-// SourceInfoProvider supplies readable names and an adapter-native location line.
 type SourceInfoProvider interface {
 	SourceInfo(ctx context.Context, event InboundEvent, fetchRoot bool) SourceInfo
 }
@@ -36,17 +35,14 @@ type MessagingAdapter interface {
 	ToolNotes(context.Context) string
 }
 
-// UserGroupProvider refreshes accept-rule membership.
 type UserGroupProvider interface {
 	UserGroups(ctx context.Context, ids []string) (map[string][]string, error)
 }
 
-// DirectMessageProvider resolves owner notification destinations.
 type DirectMessageProvider interface {
 	DirectMessage(ctx context.Context, userID string) (ConversationRef, error)
 }
 
-// ConversationFilter avoids remote lookups in ignored conversations.
 type ConversationFilter interface {
 	SetConversationFilter(accepts func(ConversationRef) bool)
 }

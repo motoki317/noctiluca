@@ -29,7 +29,7 @@ func retryAdapter(t *testing.T) *adapter {
 	return a
 }
 
-// Type inference exposes the SDK's option values without opening its gateway.
+// Disgo's gateway.config is unexported. Infer C from ConfigOpt to inspect options without opening a gateway.
 func applyGatewayOptions[C any, O ~func(*C)](opts []O) *C {
 	var config C
 	for _, opt := range opts {

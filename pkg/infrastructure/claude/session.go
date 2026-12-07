@@ -231,8 +231,7 @@ func (s *session) read(stdout io.ReadCloser, dir string) {
 		for _, event := range events {
 			s.emit(event)
 		}
-		// Before initialization completes, keep reading after cancellation.
-		// The CLI's final diagnostic explains a failed start.
+		// Keep reading until EOF before init completes so the CLI's startup error frame is captured.
 		if initialized && s.ctx.Err() != nil {
 			break
 		}
@@ -370,7 +369,7 @@ func (s *session) writeLocked(ctx context.Context, value any) error {
 }
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
-	// Send ignores input.SentDuringTurn. The CLI wraps a message that it delivers within a running turn in its own reminder.
+	// Claude CLI wraps mid-turn inputs in its own reminder, so input.SentDuringTurn is unused.
 	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
 	if err != nil {
 		return err

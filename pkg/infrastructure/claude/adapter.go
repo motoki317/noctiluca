@@ -22,7 +22,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-// MinimumVersion is the oldest CLI whose stream protocol was measured.
 const MinimumVersion = "2.1.316"
 
 // Measured on CLI 2.1.316 and 2.1.321: the CLI never defers a tool that carries this metadata,

@@ -127,7 +127,6 @@ func splitText(text string) ([]string, error) {
 		if line == "" {
 			continue
 		}
-		// Prefer a paragraph boundary when the next paragraph fits in a fresh message.
 		if i > 0 && strings.TrimSpace(lines[i-1]) == "" && fence.marker == "" && hasContent {
 			paragraph := 0
 			for _, next := range lines[i:] {

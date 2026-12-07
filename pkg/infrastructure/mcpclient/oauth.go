@@ -102,7 +102,6 @@ func (s *tokenSource) refreshRejected(bearer string) error {
 	if _, err := s.tokenLocked(); err != nil {
 		return err
 	}
-	// Another request can already have refreshed the token that the server rejected.
 	if bearer != "Bearer "+s.saved.AccessToken {
 		return nil
 	}

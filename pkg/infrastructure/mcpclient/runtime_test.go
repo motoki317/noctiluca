@@ -58,7 +58,6 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, m.Connect(t.Context()))
 			r := m.(*manager).remotes[0]
-			// Establish a short expiry after Connect so the expiry timer, rather than a request, observes it.
 			if scenario == "expiry" {
 				r.tokens.mu.Lock()
 				r.tokens.saved.Expiry = time.Now().Add(100 * time.Millisecond)

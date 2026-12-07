@@ -36,7 +36,6 @@ type UserInput struct {
 	SentDuringTurn bool `json:",omitempty"`
 }
 
-// AppendAttachmentReferences adds JSON references for files the model can download through messaging tools.
 func AppendAttachmentReferences(text string, attachments []Attachment) (string, error) {
 	if len(attachments) == 0 {
 		return text, nil
@@ -77,26 +76,19 @@ type ModelEvent struct {
 }
 
 type ModelAdapter interface {
-	// CanCompact reports whether the adapter's sessions can compact on request.
-	// If false, noctiluca offers no compact tool and omits compaction instructions from its prompt.
 	CanCompact() bool
 	Open(ctx context.Context, config ModelSessionConfig) (ModelSession, error)
 }
 
 type ModelSession interface {
-	// Send can be called during a turn. The adapter adds the input to the running turn or queues it.
-	// For each Send that returns nil, the session emits exactly one ModelEventInputStarted or
-	// ModelEventInputRefused for the input's ID, unless it closes first. A refusal carries Err.
-	// Several inputs can await acknowledgement, and acknowledgements can arrive in any order.
-	// InputStarted follows TurnStarted. It can arrive after TurnFinished.
+	// Send can be called during a turn. For each nil return, the session emits exactly one InputStarted,
+	// or InputRefused with Err, for input.ID unless it closes first.
+	// Acknowledgements can arrive in any order. InputStarted follows TurnStarted and can follow TurnFinished.
 	Send(ctx context.Context, input UserInput) error
 	Events() <-chan ModelEvent
 	ResumeToken() string
-	// ContextTokens reports the size of the session's own context after its last model request or compaction,
-	// or zero if unknown. From a Compact call until no requested compaction is pending or running, it reports
-	// zero. The adapter picks when compaction runs, so the caller cannot tell whether the next input reaches
-	// the model before or after it.
-	// Subagent contexts do not count.
+	// ContextTokens returns the main session's context size, excluding subagents, or 0 if unknown.
+	// It returns 0 from a Compact call until the requested compaction finishes.
 	ContextTokens() int
 	// Compact requests compaction between turns and returns immediately.
 	// The caller calls Compact only when the adapter's CanCompact returns true.

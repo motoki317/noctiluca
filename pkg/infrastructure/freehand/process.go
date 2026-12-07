@@ -59,7 +59,6 @@ type stderrTail struct {
 
 func (t *stderrTail) Write(p []byte) (int, error) {
 	n := len(p)
-	// Retain enough preceding bytes to detect a bearer that straddles the tail boundary.
 	limit := stderrBytes + len(t.bearer)
 	if len(p) >= limit {
 		t.data = append(t.data[:0], p[len(p)-limit:]...)

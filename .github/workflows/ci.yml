@@ -42,5 +42,4 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      # The release also builds arm64, under emulation. The runner's platform alone catches a broken Dockerfile.
       - run: docker build .

@@ -118,7 +118,7 @@ func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume f
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	conn.SetReadLimit(4 << 20)
-	// backfillTargets must read each last stored message time before a live event advances it.
+	// Snapshot backfill cursors before any live event can advance LatestMessageTime.
 	targets := a.backfillTargets(ctx)
 	group, ctx := errgroup.WithContext(ctx)
 	stopGroup := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -152,8 +152,7 @@ func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume f
 		if err := a.backfill(backfillCtx, targets, consume); err != nil {
 			return err
 		}
-		// Live events wait for the backfill. A live event stored first would move the next backfill
-		// past the messages that an interrupted one left unread.
+		// Finish backfill before storing live events so an interrupted backfill cannot be skipped.
 		for {
 			select {
 			case <-ctx.Done():
@@ -354,7 +353,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if err := consume(ctx, event); err != nil {
 			return err
 		}
-		// Retain the high-water mark across removals and out-of-order snapshots.
+		// traQ sends stamp snapshots that may drop removed stamps or arrive out of order. Keep the high-water mark.
 		previous[key] = stamp.UpdatedAt
 	}
 	return nil

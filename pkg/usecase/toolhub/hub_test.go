@@ -113,7 +113,6 @@ func TestSessionLifetime(t *testing.T) {
 	first := client(t, endpoint)
 	require.False(t, call(t, first, "echo", map[string]any{"turn": 1}).IsError)
 	require.NoError(t, first.Close())
-	// A subagent can open a new transport after the parent turn and its transport end.
 	background := client(t, endpoint)
 	require.False(t, call(t, background, "echo", map[string]any{"background": true}).IsError)
 	_, err = h.OpenSession("session")

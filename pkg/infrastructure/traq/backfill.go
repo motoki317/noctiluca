@@ -93,7 +93,6 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 			a.warnLookup(ctx, "backfill traQ messages", apiError("backfill traQ messages", response, err), "channel_id", target.channel)
 			continue
 		}
-		// The cap keeps the newest messages, then delivers that window chronologically.
 		if len(messages) > backfillLimit {
 			messages = messages[:backfillLimit]
 		}

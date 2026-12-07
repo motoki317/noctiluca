@@ -62,7 +62,6 @@ func TestCLIHelper(t *testing.T) {
 	}
 	if mode == "child" {
 		signal.Ignore(syscall.SIGTERM)
-		// A descendant must not keep Close blocked when it ignores SIGTERM.
 		for {
 			_ = syscall.Pause()
 		}
@@ -1046,8 +1045,7 @@ func TestSessionCancellation(t *testing.T) {
 			}
 			if mode == "descendant" {
 				pid := readInvocation(t, dir).ChildPID
-				// A killed process closes its stdout before it becomes a zombie, so Close can
-				// return while the orphan is still exiting. The host's reaper may also leave it a zombie.
+				// A SIGKILLed orphan closes stdout before exiting and may remain a zombie until reaped.
 				require.Eventually(t, func() bool {
 					data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
 					if err != nil {

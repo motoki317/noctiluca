@@ -13,7 +13,6 @@ func (key SessionKey) IsNotice() bool {
 }
 
 type InboxPayload struct {
-	// Continuations counts the interruption notes that led to this input.
 	Continuations int    `json:",omitempty"`
 	Procedure     string `json:",omitempty"`
 	Notice        string `json:",omitempty"`
@@ -31,15 +30,12 @@ type ExternalEvent struct {
 type InboxStatus string
 
 const (
-	// The row waits for dispatch or for its retry time.
 	InboxPending InboxStatus = "pending"
-	// The reconciler claimed the row for a model process, and the model has not started on it.
+	// InboxDispatched means claimed for a process, before the model starts the input.
 	InboxDispatched InboxStatus = "dispatched"
-	// Nothing is left to send: the model started on the input, the notice went out, or the core did not accept the event.
-	// noctiluca does not send a started input again, because chat posts are not idempotent.
-	// Only a crash before this status is stored can repeat one input.
+	// InboxDone means the model started the input, the notice was sent, or the event was rejected.
+	// Started inputs are never re-sent because chat posts are not idempotent.
 	InboxDone InboxStatus = "done"
-	// The row failed for good.
 	InboxDead InboxStatus = "dead"
 )
 
@@ -77,8 +73,7 @@ func NewOwnerNotice(source, text string) InboxItem {
 	}
 }
 
-// Each method commits all of its writes in one transaction: an event with its row,
-// a schedule's next run with its row, a delivery with its session state.
+// InboxRepository commits all writes of each method in a single transaction.
 type InboxRepository interface {
 	Delivered(ctx context.Context, id int64, session Session) error
 	Reject(ctx context.Context, id int64, reason string) error

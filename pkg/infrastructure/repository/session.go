@@ -81,7 +81,6 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 			return err
 		}
 	}
-	// A dispatched row never started. It returns to pending with attempts unchanged, because the row did not fail.
 	if _, err := tx.ExecContext(ctx, `UPDATE inbox SET status='pending' WHERE status='dispatched' AND session_key NOT GLOB ?`, domain.NoticeSessionPrefix+"*"); err != nil {
 		return err
 	}
@@ -104,7 +103,6 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 	if err := saveModel(ctx, tx, domain.ModelRecord{SessionKey: key, RecordedAt: now, Event: domain.ModelEvent{Kind: domain.ModelEventError, Text: note, Err: errors.New(note)}}); err != nil {
 		return err
 	}
-	// A started input is not sent again. The continuation asks the model to finish it instead.
 	if openingInputStarted && turn.Continuations < maxContinuations {
 		source := fmt.Sprintf("interrupted:%s:%d", key, now.UnixNano())
 		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + continuationInstructions}}}

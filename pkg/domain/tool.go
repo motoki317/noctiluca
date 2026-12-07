@@ -8,10 +8,10 @@ import (
 
 type Tool struct {
 	ReadOnly bool
-	// MainSessionOnly marks a tool that writes to chat, that delivers its result to the main session as a later input, or that compacts or closes the main session.
-	// Subagents share that session's tool endpoint, so model adapters withhold these tools from subagents, or forbid them where the CLI cannot withhold a tool.
+	// MainSessionOnly marks a tool that writes to chat, reports to the main session later, or compacts or closes the main session.
+	// Subagents share the main session's tool endpoint, so model adapters withhold these tools from subagents or forbid them.
 	MainSessionOnly bool
-	// OnDemand lets the model CLI load the schema when needed. Other tools carry the hub's always-offered metadata.
+	// OnDemand omits the hub's always-offered metadata so the CLI can defer loading the schema.
 	OnDemand    bool
 	Name        string
 	Description string

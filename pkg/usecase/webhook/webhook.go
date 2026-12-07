@@ -37,8 +37,7 @@ func New(listen, token string, inbox domain.InboxRepository, notify func()) (dom
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /events/{name}", s.receive)
 	s.http = &http.Server{
-		Handler: mux,
-		// Senders post a complete body. A stalled upload must end before the shutdown deadline.
+		Handler:     mux,
 		ReadTimeout: 3 * time.Second,
 	}
 	return s, nil
@@ -62,7 +61,7 @@ func (s *server) Start(ctx context.Context) error {
 }
 
 func (s *server) Shutdown(ctx context.Context) error {
-	// http.Server.Shutdown closes only a listener that Serve registered. This closes ours if Start never ran.
+	// net/http.Server.Shutdown only closes listeners registered by Serve. Close ours if Start never ran.
 	defer s.listener.Close()
 	if err := s.http.Shutdown(ctx); err != nil {
 		return errors.Join(err, s.http.Close())
