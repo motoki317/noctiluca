@@ -145,7 +145,7 @@ func TestRunAssemblyReplyAndShutdown(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(slackEntry+`    slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {env: TEST_BOT_TOKEN}
-model: {executable: ./claude}
+model: {command: [./claude]}
 heartbeat: {enabled: true}
 cron:
   - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks}

@@ -44,7 +44,7 @@ func TestRunMultipleMessagingInstances(t *testing.T) {
       bot_token: {env: slack_BOT}
     trust: {groups: [S_SHARED], bots: [U_ALERT]}
     conversations: [{id: DDIRECT, ignore: true}]
-model: {executable: ./claude}
+model: {command: [./claude]}
 heartbeat: {enabled: false}
 `), 0600))
 	sockets := map[string]chan *websocket.Conn{"support": make(chan *websocket.Conn, 1), "slack": make(chan *websocket.Conn, 1)}

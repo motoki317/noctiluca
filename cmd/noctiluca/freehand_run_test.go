@@ -96,7 +96,7 @@ func TestRunFreehandReply(t *testing.T) {
     slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {env: TEST_BOT_TOKEN}
-model: {type: freehand, executable: ./freehand, name: test-model, reasoning_effort: low}
+model: {type: freehand, command: [./freehand], name: test-model, reasoning_effort: low}
 heartbeat: {enabled: false}
 `), 0600))
 	config, err := loadConfig(path)

@@ -146,11 +146,11 @@ type Config struct {
 	} `mapstructure:"rest"`
 	Messaging []messagingConfig `mapstructure:"messaging"`
 	Model     struct {
-		Type            string `mapstructure:"type"`
-		Workdir         string `mapstructure:"workdir"`
-		Executable      string `mapstructure:"executable"`
-		Name            string `mapstructure:"name"`
-		ReasoningEffort string `mapstructure:"reasoning_effort"`
+		Type            string   `mapstructure:"type"`
+		Workdir         string   `mapstructure:"workdir"`
+		Command         []string `mapstructure:"command"`
+		Name            string   `mapstructure:"name"`
+		ReasoningEffort string   `mapstructure:"reasoning_effort"`
 	} `mapstructure:"model"`
 	Memory struct {
 		Dir string `mapstructure:"dir"`
@@ -236,16 +236,15 @@ func loadConfig(path string) (Config, error) {
 		}
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
-	switch modelType := v.GetString("model.type"); modelType {
-	case "claude", "freehand":
-		v.SetDefault("model.executable", modelType)
-	default:
+	modelType := v.GetString("model.type")
+	if modelType != "claude" && modelType != "freehand" {
 		return Config{}, errors.New("model.type must be claude or freehand")
 	}
 	entries, err := validateConfigShape(v)
 	if err != nil {
 		return Config{}, err
 	}
+	v.SetDefault("model.command", []string{modelType})
 	v.SetDefault("model.reasoning_effort", "")
 	var config Config
 	if err := v.UnmarshalExact(&config); err != nil {
@@ -305,8 +304,8 @@ func loadConfig(path string) (Config, error) {
 			return Config{}, fmt.Errorf("invalid config: MCP server entry %d: client_secret requires client_id", i+1)
 		}
 	}
-	if strings.ContainsRune(config.Model.Executable, filepath.Separator) {
-		config.Model.Executable = absolute(config.Model.Executable)
+	if strings.ContainsRune(config.Model.Command[0], filepath.Separator) {
+		config.Model.Command[0] = absolute(config.Model.Command[0])
 	}
 	for i := range config.Cron {
 		config.Cron[i].Workdir = absolute(config.Cron[i].Workdir)
@@ -320,6 +319,31 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 	for _, key := range []string{"owner", "slack", "conversations"} {
 		if v.InConfig(key) || slices.Contains(keys, key) {
 			return nil, errors.New("invalid config: move owner, slack, and conversations into messaging entries")
+		}
+	}
+	if _, set := os.LookupEnv("NOCTILUCA_MODEL_EXECUTABLE"); set {
+		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list such as [claude, --strict-mcp-config] in the config file")
+	}
+	if v.InConfig("model.executable") || slices.Contains(keys, "model.executable") {
+		return nil, errors.New("replace model.executable with model.command, a list such as [claude, --strict-mcp-config]")
+	}
+	if _, set := os.LookupEnv("NOCTILUCA_MODEL_COMMAND"); set {
+		return nil, errors.New("unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
+	}
+	if raw := v.Get("model.command"); raw != nil || slices.Contains(keys, "model.command") {
+		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as [claude, --strict-mcp-config]")
+		command, ok := raw.([]any)
+		if !ok || len(command) == 0 {
+			return nil, invalid
+		}
+		for i, arg := range command {
+			value, ok := arg.(string)
+			if !ok {
+				return nil, fmt.Errorf("model.command[%d] must be a string; quote it", i)
+			}
+			if i == 0 && value == "" {
+				return nil, invalid
+			}
 		}
 	}
 	_, effortEnv := os.LookupEnv("NOCTILUCA_MODEL_REASONING_EFFORT")
@@ -379,8 +403,8 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 			return nil, 0, fmt.Errorf("messaging.%s.owner is required", instance.Name)
 		}
 	}
-	if c.Memory.Dir == "" || c.Database.Path == "" || c.Model.Executable == "" {
-		return nil, 0, errors.New("memory.dir, database.path, and model.executable are required")
+	if c.Memory.Dir == "" || c.Database.Path == "" {
+		return nil, 0, errors.New("memory.dir and database.path are required")
 	}
 	if c.Heartbeat.Interval <= 0 {
 		return nil, 0, errors.New("heartbeat.interval must be positive")
