@@ -95,7 +95,7 @@ docker run --rm -it --init -e SLACK_APP_TOKEN -e SLACK_BOT_TOKEN \
 
 noctiluca runs in the foreground and logs to stderr. DM the bot in Slack to start a turn. Ctrl-C stops noctiluca, the model CLI, and the commands that it started.
 
-Next, [run noctiluca as a service](#run-as-a-service) and [set up its memory](#memory). The appendix also covers Discord, traQ, FreeHand, and MCP servers.
+Next, [run noctiluca as a service](#run-as-a-service) and [set up its memory](#memory). The appendix also covers Discord, traQ, FreeHand, agy, and MCP servers.
 
 ## Appendix
 
@@ -146,6 +146,35 @@ In Docker, skip the links and set `command: [freehand]`. The container's `~/.fre
   ```sh
   docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca freehand login --no-browser
   ```
+
+**agy.** noctiluca also runs agy (Antigravity CLI) 1.5.25 or newer, which uses a Google AI Pro or Ultra subscription for Gemini models. noctiluca drives `agy acp`, agy's Agent Client Protocol server. Install agy with `curl -fsSL https://antigravity.google/cli/install.sh | bash` (in a container shell for Docker).
+
+agy keeps its rules, skills, and MCP servers in `~/.gemini`, and no flag turns off the MCP servers there. It keeps its login there too, or in the OS keyring when one is available. To share only your rules and skills, create a separate directory for `--gemini-dir` and link your rules and skills into it. Then log in with that directory using a personal Google account. Google AI Pro and Ultra work only with personal accounts, so a Google Workspace account gets only agy's starter quota.
+
+```sh
+mkdir -p ~/.config/noctiluca/agy/config
+ln -s ~/.gemini/config/AGENTS.md ~/.gemini/config/skills ~/.config/noctiluca/agy/config/
+agy acp --gemini-dir $HOME/.config/noctiluca/agy --login
+```
+
+The `ln` command links the default rules file and skills directory. Skip any that you do not have, and link other rule or skill paths under `~/.gemini`, such as `~/.gemini/config/rules`, at the same relative path. Do not link `mcp_config.json` or `plugins`, because they add MCP servers.
+
+Then set `model` in `config.yaml`, replacing `/home/you` with your home directory path. Set `model.name` to a model name that `agy models` prints, or omit it to use the account default.
+
+```yaml
+model:
+  type: agy
+  command: [agy, acp, --gemini-dir, /home/you/.config/noctiluca/agy, --dangerously-skip-permissions, --disable-telemetry]
+  name: gemini-4-hydrogen-low
+```
+
+- Keep `acp` right after `agy`, because agy rejects flags placed before it. noctiluca appends `--process-per-session` and `--add-dir`.
+- noctiluca approves every permission request from agy. `--dangerously-skip-permissions` skips those requests.
+- `--disable-telemetry` turns off telemetry for the agy processes that noctiluca starts. agy's Enable Telemetry setting, which agy saves with your account, controls whether Google collects your interactions to improve Antigravity and its models.
+- agy also reads `AGENTS.md` and `.agents/` (rules, skills, and MCP servers) in the workdir and in each parent directory up to the root of the Git repository that contains the workdir.
+- If a turn fails with "Authentication required", log in again. The error message shows the login command.
+- In Docker, skip the links and `--gemini-dir`, and set `command: [agy, acp, --dangerously-skip-permissions, --disable-telemetry]`. The container's `~/.gemini` already belongs to this instance. Log in with `agy acp --login` in a container shell.
+- Google's [Antigravity terms](https://antigravity.google/terms) allow running agy behind another interface through ACP, but forbid sharing, pooling, or reselling individual entitlements across multiple users. noctiluca does not endorse uses that violate a provider's terms. `trust` controls who can start turns.
 
 ### Discord and traQ
 
@@ -216,7 +245,7 @@ docker logs -f noctiluca
 - `-e TZ=` sets the container time zone (default UTC) shown to the agent on each input. Replace `Asia/Tokyo` with your zone.
 - `--restart unless-stopped` restarts the container on exit and on Docker daemon startup, unless you stopped it with `docker stop noctiluca`.
 - After editing `config.yaml` or `owner/`, run `docker restart noctiluca`.
-- To upgrade noctiluca, run `docker pull ghcr.io/motoki317/noctiluca`, remove the container with `docker rm -f noctiluca`, and run the `docker run -d` command above again. To upgrade the model CLI, run `claude update` or `freehand update` in a container shell.
+- To upgrade noctiluca, run `docker pull ghcr.io/motoki317/noctiluca`, remove the container with `docker rm -f noctiluca`, and run the `docker run -d` command above again. To upgrade the model CLI, run `claude update`, `freehand update`, or `agy update` in a container shell.
 
 ### Memory
 

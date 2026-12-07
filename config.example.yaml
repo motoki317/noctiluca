@@ -55,10 +55,10 @@ messaging:
   #   trust: {groups: [TRAQ_GROUP_UUID]}
 
 model:
-  # claude or freehand. Changing type normally starts a fresh session.
+  # claude, freehand, or agy. Changing type normally starts a fresh session.
   type: claude
   # The CLI and your flags. noctiluca runs the command without a shell and appends its own arguments.
-  # Defaults to [<type>]. Update command when you change type.
+  # Defaults to [<type>], or [agy, acp] for agy. Update command when you change type.
   # A first element containing / resolves against this file. See docs/running.md#model-cli for setups.
   command: [claude, --strict-mcp-config]
   name: haiku  # CLI model name. Omit for the CLI default.

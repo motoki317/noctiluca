@@ -44,6 +44,12 @@ Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), version 0.1
 
 The adapter in `pkg/infrastructure/freehand/` follows FreeHand's headless JSON event format and MCP configuration commands. The reference files are `freehand/cli.py`, `freehand/ui.py`, `freehand/runtime/agent.py`, and `freehand/mcp.py`. The adapter uses the CLI protocol without incorporating FreeHand source code.
 
+## Agent Client Protocol
+
+Source: [agentclientprotocol/agent-client-protocol](https://github.com/agentclientprotocol/agent-client-protocol), protocol version 1. License: Apache-2.0.
+
+The adapter in `pkg/infrastructure/agy/` is an independent Go implementation of the client side of the Agent Client Protocol (JSON-RPC over stdio), written from the specification at [agentclientprotocol.com](https://agentclientprotocol.com/). It copies no code from the specification repository or its SDKs. The `_meta.antigravity` fields and the `--process-per-session` and `--add-dir` flags follow the Antigravity CLI documentation and help output, measured on agy 1.5.25.
+
 ## traPtitech/NeoShowcase
 
 Source: [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase/tree/06fa2e6c52e74f760f09a84ac36cab12b3f4e947), commit `06fa2e6c52e74f760f09a84ac36cab12b3f4e947`. License: MIT.

@@ -4,7 +4,7 @@
 
 1. A messaging adapter receives a chat event from Slack, Discord, or traQ.
 2. The core checks whether the sender can start a turn ([Trust](#trust)) and stores the event in the SQLite inbox. Where the platform expects an acknowledgement, the adapter sends it only after the core stores the row.
-3. The reconciler feeds inbox rows, in arrival order, to the single model session, which the model adapter runs via the `claude` or `freehand` CLI.
+3. The reconciler feeds inbox rows, in arrival order, to the single model session, which the model adapter runs via the `claude`, `freehand`, or `agy` CLI.
 4. The model processes the input (a turn) using the CLI's tools and noctiluca's MCP tools.
 5. The model replies by calling a messaging adapter's send tool.
 
@@ -14,15 +14,15 @@ Scheduled tasks, delayed notes from `wake_at`, background command results from `
 
 - **One agent per instance.** Run multiple agents as separate instances that talk to each other in chat.
 - **One session for everything.** One model session sees every conversation and task.
-- **A turn never waits.** Because turns run one at a time, waiting blocks every conversation. Long work runs via `watch` or (with Claude Code) a background subagent, and its result arrives as a new input.
+- **A turn never waits.** Because turns run one at a time, waiting blocks every conversation. Long work runs via `watch` or a background subagent (with Claude Code or agy), and the model gets its result when the work finishes. With agy, the turn stays open while a subagent works, and new inputs join that turn.
 - **Only tools post.** noctiluca never posts the model's final text. The model posts through a send tool, so a turn with nothing to say stays silent.
-- **Claude Code subagents draft, and only the main session posts.** Subagents lack send tools, so the main session decides which content goes to which conversation.
+- **Subagents draft, and the main session posts.** The main session receives each subagent's result and decides which content goes to which conversation. Claude Code subagents lack send tools. agy subagents keep them, and noctiluca tells the main session to post their results itself.
 - **No resend once a turn starts.** Re-sending an input can post duplicate chat messages. noctiluca retries pre-start failures up to three times before notifying you, and notifies you directly on post-start turn failures. Only a crash before noctiluca records the start can repeat an input.
-- **The model CLI does the agent's work.** noctiluca drives Claude Code or FreeHand on your subscription. Each CLI supplies a shell. Claude Code also supplies subagents and on-demand context compaction.
+- **The model CLI does the agent's work.** noctiluca drives Claude Code, FreeHand, or agy (Antigravity CLI) on your subscription. Each CLI supplies a shell. Claude Code and agy also supply subagents and on-demand context compaction.
 - **Memory is Markdown in Git.** The model edits and commits memory with the CLI's tools, so noctiluca needs no memory API and Git tracks every diff and revert.
 - **Memory has three tiers.** Short-term memory (`short-term.md`) tracks open work. Long-term memory holds general rules, and its index `core.md` loads into every system prompt. External memory holds theme-specific facts that the model reads on demand from other files or connected tools, keeping the system prompt small as memory grows.
 - **The agent rests.** The optional nightly `rest` procedure saves session-only context, distills your corrections into general rules, restructures memory, and restarts with an empty context.
-- **The model chooses when to compact.** With Claude Code, noctiluca includes the context size on each main-session input once it reaches 200k tokens, and the model calls `compact` at a break. With FreeHand, the model prunes its own transcript at a break.
+- **The model chooses when to compact.** With Claude Code or agy, noctiluca includes the context size on each main-session input once it reaches 200k tokens, and the model calls `compact` at a break. With FreeHand, the model prunes its own transcript at a break.
 
 ## Trust
 
