@@ -9,21 +9,24 @@ import (
 func TestModelConfigSelection(t *testing.T) {
 	for _, tc := range []struct {
 		body, kind string
+		command    []string
 	}{
-		{body: "{}", kind: "claude"},
-		{body: "model: {type: claude}", kind: "claude"},
-		{body: "model: {type: freehand}", kind: "freehand"},
+		{body: "{}", kind: "claude", command: []string{"claude"}},
+		{body: "model: {type: claude}", kind: "claude", command: []string{"claude"}},
+		{body: "model: {type: freehand}", kind: "freehand", command: []string{"freehand"}},
+		{body: "model: {type: agy}", kind: "agy", command: []string{"agy", "acp"}},
+		{body: "model: {type: agy, command: [agy, acp, --gemini-dir, /instance]}", kind: "agy", command: []string{"agy", "acp", "--gemini-dir", "/instance"}},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
 			path := writeConfig(t, tc.body)
 			config, err := loadConfig(path)
 			require.NoError(t, err)
 			require.Equal(t, tc.kind, config.Model.Type)
-			require.Equal(t, []string{tc.kind}, config.Model.Command)
+			require.Equal(t, tc.command, config.Model.Command)
 		})
 	}
 	_, err := loadConfig(writeConfig(t, "model: {type: unknown}"))
-	require.ErrorContains(t, err, "model.type must be claude or freehand")
+	require.ErrorContains(t, err, "model.type must be claude, freehand, or agy")
 }
 
 func TestModelConfigEnvironment(t *testing.T) {
@@ -42,9 +45,10 @@ func TestFreehandReasoningEffort(t *testing.T) {
 	require.Equal(t, "xhigh", config.Model.ReasoningEffort)
 }
 
-func TestClaudeRejectsReasoningEffort(t *testing.T) {
+func TestOtherModelsRejectReasoningEffort(t *testing.T) {
 	for _, body := range []string{
 		"model: {reasoning_effort: low}",
+		"model: {type: agy, reasoning_effort: low}",
 		"model: {type: claude, reasoning_effort: null}",
 		"model: {type: claude, reasoning_effort: {}}",
 	} {
