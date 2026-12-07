@@ -78,40 +78,10 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	var app *application
 	var socket *websocket.Conn
 	var stop func()
-	start := func() {
-		app, err = newApplication(t.Context(), config, nil, sdk.OptionAPIURL(slack.URL+"/"))
-		require.NoError(t, err)
-		ctx, cancel := context.WithCancel(t.Context())
-		done := make(chan error, 1)
-		go func() { done <- app.Start(ctx) }()
-		var once sync.Once
-		stop = func() {
-			once.Do(func() {
-				cancel()
-				select {
-				case err := <-done:
-					require.NoError(t, err)
-				case <-time.After(15 * time.Second):
-					t.Error("assembly shutdown timed out")
-				}
-			})
-		}
-		t.Cleanup(stop)
-		socket = liveTake(t, slack.connections)
-	}
-	sequence := 0
+	start := func() { app, socket, stop = startLiveApp(t, config, slack) }
 	send := func(t *testing.T, channel, thread, text string) string {
 		t.Helper()
-		sequence++
-		id := fmt.Sprintf("live-%d", sequence)
-		ts := fmt.Sprintf("%d.%06d", time.Now().Unix(), time.Now().Nanosecond()/1000)
-		event := map[string]any{"type": "message", "channel": channel, "user": "U_OWNER", "text": text, "ts": ts}
-		if thread != "" {
-			event["thread_ts"] = thread
-		}
-		require.NoError(t, socket.WriteJSON(map[string]any{"type": "events_api", "envelope_id": id, "payload": map[string]any{"type": "event_callback", "event_id": id, "event": event}}))
-		require.Equal(t, id, liveTake(t, slack.acks))
-		return "slack:m:" + channel + ":" + ts
+		return sendLiveMessage(t, socket, slack, channel, thread, text)
 	}
 	reply := func(t *testing.T, channel, thread, word string) {
 		t.Helper()
@@ -120,16 +90,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Equal(t, thread, post.Get("thread_ts"))
 		require.Contains(t, post.Get("markdown_text"), word)
 	}
-	idle := func(t *testing.T) domain.Session {
-		t.Helper()
-		var saved domain.Session
-		require.Eventually(t, func() bool {
-			var err error
-			saved, err = repository.NewSessionRepository(app.db).Get(t.Context(), domain.MainSessionKey)
-			return err == nil && saved.Turn == nil && saved.ResumeToken != ""
-		}, 90*time.Second, 20*time.Millisecond)
-		return saved
-	}
+	idle := func(t *testing.T) domain.Session { t.Helper(); return idleLiveSession(t, app) }
 	run := func(name string, fn func(*testing.T)) {
 		if !t.Run(name, func(t *testing.T) {
 			started := time.Now()
@@ -367,7 +328,7 @@ func liveNoProcesses(t *testing.T, dir string) {
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		pid, err := strconv.Atoi(strings.Fields(line)[0])
 		require.NoError(t, err)
-		require.Eventually(t, func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH }, 5*time.Second, 20*time.Millisecond, "claude process %d survived shutdown", pid)
+		require.Eventually(t, func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH }, 5*time.Second, 20*time.Millisecond, "model process %d survived shutdown", pid)
 	}
 }
 
@@ -375,4 +336,52 @@ func (s *runSlack) historyRequests(channel string) int {
 	s.historyMu.Lock()
 	defer s.historyMu.Unlock()
 	return s.history[channel]
+}
+
+func startLiveApp(t *testing.T, config Config, slack *runSlack) (*application, *websocket.Conn, func()) {
+	t.Helper()
+	app, err := newApplication(t.Context(), config, nil, sdk.OptionAPIURL(slack.URL+"/"))
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- app.Start(ctx) }()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case err := <-done:
+				require.NoError(t, err)
+			case <-time.After(15 * time.Second):
+				t.Error("assembly shutdown timed out")
+			}
+		})
+	}
+	t.Cleanup(stop)
+	return app, liveTake(t, slack.connections), stop
+}
+
+func sendLiveMessage(t *testing.T, socket *websocket.Conn, slack *runSlack, channel, thread, text string) string {
+	t.Helper()
+	now := time.Now()
+	ts := fmt.Sprintf("%d.%06d", now.Unix(), now.Nanosecond()/1000)
+	id := "live-" + ts
+	event := map[string]any{"type": "message", "channel": channel, "user": "U_OWNER", "text": text, "ts": ts}
+	if thread != "" {
+		event["thread_ts"] = thread
+	}
+	require.NoError(t, socket.WriteJSON(map[string]any{"type": "events_api", "envelope_id": id, "payload": map[string]any{"type": "event_callback", "event_id": id, "event": event}}))
+	require.Equal(t, id, liveTake(t, slack.acks))
+	return "slack:m:" + channel + ":" + ts
+}
+
+func idleLiveSession(t *testing.T, app *application) domain.Session {
+	t.Helper()
+	var saved domain.Session
+	require.Eventually(t, func() bool {
+		var err error
+		saved, err = repository.NewSessionRepository(app.db).Get(t.Context(), domain.MainSessionKey)
+		return err == nil && saved.Turn == nil && saved.ResumeToken != ""
+	}, 90*time.Second, 20*time.Millisecond)
+	return saved
 }
