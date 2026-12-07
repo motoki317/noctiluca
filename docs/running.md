@@ -60,7 +60,20 @@ Copy [config.example.yaml](../config.example.yaml) to `config.yaml` and edit it.
 noctiluca --config config.yaml run
 ```
 
-To run noctiluca as a systemd user service, put these in place:
+noctiluca runs in the foreground and writes its log to stderr. Ctrl-C or SIGTERM stops it. Before it exits, it stops the model CLI and the commands that it started.
+
+The shell or the service manager that starts noctiluca must provide these:
+
+- Git and the model CLI on `PATH`. To run a model CLI that is not on `PATH`, set `model.executable` to its path.
+- An environment variable for each token that the config writes as `{env: NAME}`. noctiluca reads a token written as `{file: path}` from that file, so that token needs no environment variable.
+
+Relative paths in the config resolve against the config file, not against the current directory.
+
+A service manager can start noctiluca when you log in and restart it when it fails. The example below is for reference.
+
+### systemd user service (Linux)
+
+To run noctiluca as a systemd user service, put these files in place:
 
 | What | Where |
 |---|---|
@@ -69,7 +82,11 @@ To run noctiluca as a systemd user service, put these in place:
 | [contrib/noctiluca.service](../contrib/noctiluca.service) | `~/.config/systemd/user/noctiluca.service` |
 | an environment file, mode 0600, with a `NAME=value` line for each token that the config reads from the environment | `~/.config/noctiluca/environment` |
 
-Relative paths in the config resolve against the config file, so the database, the memory directory, and the model's working directory land in `~/.config/noctiluca/` too.
+If you keep the paths from `config.example.yaml`, the database, the memory directory, and the model's working directory also land in `~/.config/noctiluca/`.
+
+A user unit does not read the `PATH` of your login shell. If Git or the model CLI is in a directory that is missing from the `PATH` line of the unit, add that directory to the line.
+
+Then reload the unit files, enable and start the service, and follow its log:
 
 ```sh
 systemctl --user daemon-reload
