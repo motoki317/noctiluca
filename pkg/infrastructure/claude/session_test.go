@@ -738,7 +738,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 }
 
 func TestWorkerDisallowsMainSessionTools(t *testing.T) {
-	for _, names := range [][]string{nil, {"compact", "entry_send", "other_upload_file", "rest", "wake_at", "watch"}} {
+	for _, names := range [][]string{nil, {"compact", "entry_send", "other_edit", "rest", "wake_at", "watch"}} {
 		t.Run(fmt.Sprint(names), func(t *testing.T) {
 			path, dir := fakeCLI(t, "echo")
 			s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{

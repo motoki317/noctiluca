@@ -21,15 +21,20 @@ func invoke(t *testing.T, a *adapter, name string, args any) json.RawMessage {
 	t.Helper()
 	data, err := json.Marshal(args)
 	require.NoError(t, err)
+	result, err := namedTool(t, a, name).Handler(t.Context(), data)
+	require.NoError(t, err)
+	return result
+}
+
+func namedTool(t *testing.T, a *adapter, name string) domain.Tool {
+	t.Helper()
 	for _, tool := range a.Tools() {
 		if tool.Name == name {
-			result, err := tool.Handler(t.Context(), data)
-			require.NoError(t, err)
-			return result
+			return tool
 		}
 	}
 	t.Fatal("tool not found", name)
-	return nil
+	return domain.Tool{}
 }
 
 func TestReadTools(t *testing.T) {
@@ -65,10 +70,10 @@ func TestReadTools(t *testing.T) {
 			t.Errorf("unexpected API %s", r.URL.Path)
 		}
 	}, true)
-	result := invoke(t, a, "slack_read_thread", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "cursor": "next"})
+	result := invoke(t, a, "slack_read", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "cursor": "next"})
 	require.Contains(t, string(result), `"next_cursor":"later"`)
 	require.Contains(t, string(result), `"text":"Incident report\nService unavailable\n*Critical*\nStarted at 12:00\nAwaiting response"`)
-	require.Contains(t, string(invoke(t, a, "slack_read_history", map[string]string{"channel": "CTEST"})), `"text":"history"`)
+	require.Contains(t, string(invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})), `"text":"history"`)
 	result = invoke(t, a, "slack_search", map[string]any{"query": "query", "page": 2})
 	require.Contains(t, string(result), `"text":"match"`)
 	require.Contains(t, string(result), `"text":"Block-only match"`)
@@ -102,7 +107,7 @@ func TestReadThreadFiltersTimeBounds(t *testing.T) {
 			if tc.latest != "" {
 				args["latest"] = tc.latest
 			}
-			result := invoke(t, a, "slack_read_thread", args)
+			result := invoke(t, a, "slack_read", args)
 			var response struct {
 				Messages   []struct{ TS string }
 				HasMore    bool   `json:"has_more"`
@@ -121,25 +126,41 @@ func TestReadThreadFiltersTimeBounds(t *testing.T) {
 	}
 }
 
-func TestReadToolsTimeBoundsSchema(t *testing.T) {
-	a := &adapter{name: "slack"}
-	schemas := map[string]json.RawMessage{}
-	for _, tool := range a.Tools() {
-		schemas[tool.Name] = tool.InputSchema
-	}
-	for _, name := range []string{"slack_read_thread", "slack_read_history"} {
-		t.Run(name, func(t *testing.T) {
-			var schema struct {
-				Properties map[string]json.RawMessage `json:"properties"`
-				Required   []string                   `json:"required"`
-			}
-			require.NoError(t, json.Unmarshal(schemas[name], &schema))
-			require.JSONEq(t, `{"type":"string","minLength":1,"description":"Read only messages after this message ts."}`, string(schema.Properties["oldest"]))
-			require.JSONEq(t, `{"type":"string","minLength":1,"description":"Read only messages before this message ts."}`, string(schema.Properties["latest"]))
-			require.NotContains(t, schema.Required, "oldest")
-			require.NotContains(t, schema.Required, "latest")
-			require.NotContains(t, schema.Properties, "inclusive")
+func TestMergedToolSchemas(t *testing.T) {
+	str := map[string]any{"type": "string", "minLength": 1}
+	boolean := map[string]any{"type": "boolean"}
+	for _, tc := range []struct {
+		name       string
+		properties map[string]any
+		required   []string
+	}{
+		{"slack_read", map[string]any{"channel": str, "thread_ts": str, "cursor": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
+			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
+			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
+		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
+		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean}, []string{"channel"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
+			require.NoError(t, err)
+			require.JSONEq(t, string(want), string(namedTool(t, &adapter{name: "slack"}, tc.name).InputSchema))
 		})
+	}
+}
+
+func TestSendRejectsInvalidInput(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("invalid input called Slack API %s", r.URL.Path)
+		w.WriteHeader(http.StatusBadRequest)
+	}, false)
+	send := namedTool(t, a, "slack_send")
+	for _, tc := range []struct{ args, want string }{
+		{`{"channel":"CTEST"}`, "send requires text or path"},
+		{`{"channel":"CTEST","text":"caption","title":"file"}`, "title requires path"},
+	} {
+		result, err := send.Handler(t.Context(), json.RawMessage(tc.args))
+		require.EqualError(t, err, tc.want)
+		require.Nil(t, result)
 	}
 }
 
@@ -152,11 +173,11 @@ func TestReadToolsTables(t *testing.T) {
 		name, path string
 		args       map[string]string
 	}{
-		{"slack_read_thread", "/conversations.replies", map[string]string{"channel": "CTEST", "thread_ts": "123.000001"}},
-		{"slack_read_history", "/conversations.history", map[string]string{"channel": "CTEST"}},
+		{"slack_read", "/conversations.replies", map[string]string{"channel": "CTEST", "thread_ts": "123.000001"}},
+		{"slack_read", "/conversations.history", map[string]string{"channel": "CTEST"}},
 		{"slack_search", "/search.messages", map[string]string{"query": "report"}},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		t.Run(tc.path[1:], func(t *testing.T) {
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				require.Equal(t, tc.path, r.URL.Path)
 				messages := "[" + message + "]"
@@ -186,7 +207,7 @@ func TestReadToolsReactions(t *testing.T) {
 			{"text":"empty reactions","ts":"125.000001","reactions":[]}
 		]}`))
 	}, false)
-	result := invoke(t, a, "slack_read_history", map[string]string{"channel": "CTEST"})
+	result := invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})
 	require.JSONEq(t, `{"has_more":false,"next_cursor":"","messages":[
 		{"text":"reacted","ts":"123.000001","reactions":[{"name":"white_check_mark","count":3},{"name":"eyes","count":1}]},
 		{"text":"unreacted","ts":"124.000001"},
@@ -201,11 +222,11 @@ func TestReadToolsAttachments(t *testing.T) {
 		key  string
 		args map[string]string
 	}{
-		{name: "slack_read_thread", path: "/conversations.replies", key: "messages", args: map[string]string{"channel": "CTEST", "thread_ts": "123.000001"}},
-		{name: "slack_read_history", path: "/conversations.history", key: "messages", args: map[string]string{"channel": "CTEST"}},
+		{name: "slack_read", path: "/conversations.replies", key: "messages", args: map[string]string{"channel": "CTEST", "thread_ts": "123.000001"}},
+		{name: "slack_read", path: "/conversations.history", key: "messages", args: map[string]string{"channel": "CTEST"}},
 		{name: "slack_search", path: "/search.messages", key: "matches", args: map[string]string{"query": "alert"}},
 	} {
-		t.Run(tool.name, func(t *testing.T) {
+		t.Run(tool.path[1:], func(t *testing.T) {
 			for _, tc := range []struct {
 				name        string
 				attachments string
@@ -305,7 +326,7 @@ func TestDownloadRawBytes(t *testing.T) {
 	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestUploadBroadcastReactionAndHistory(t *testing.T) {
+func TestSendUploadAndHistory(t *testing.T) {
 	const name = "support_2"
 	body := []byte{0, 255, 'p', 'i', 'c'}
 	path := filepath.Join(t.TempDir(), "image.png")
@@ -330,18 +351,14 @@ func TestUploadBroadcastReactionAndHistory(t *testing.T) {
 		}
 		switch r.URL.Path {
 		case "/files.getUploadURLExternal":
-			require.Equal(t, "5", r.Form.Get("length"))
+			require.Equal(t, url.Values{"token": {"xoxb-test"}, "filename": {"image.png"}, "length": {"5"}}, r.PostForm)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file_id": "FTEST", "upload_url": "http://" + r.Host + "/upload"})
 		case "/files.completeUploadExternal":
-			require.Equal(t, "CTEST", r.Form.Get("channel_id"))
-			require.Equal(t, "123.000001", r.Form.Get("thread_ts"))
-			if missingInfo {
-				require.NotContains(t, r.Form, "blocks")
-			} else {
-				require.JSONEq(t, `[{"type":"markdown","text":"**photo**"}]`, r.Form.Get("blocks"))
+			want := url.Values{"token": {"xoxb-test"}, "channel_id": {"CTEST"}, "thread_ts": {"123.000001"}, "files": {`[{"id":"FTEST","title":"Photo"}]`}}
+			if !missingInfo {
+				want.Set("blocks", `[{"type":"markdown","text":"**photo**"}]`)
 			}
-			require.NotContains(t, r.Form, "initial_comment")
-			require.Empty(t, r.Form.Get("reply_broadcast"))
+			require.Equal(t, want, r.PostForm)
 			_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"FTEST","title":"Photo"}]}`))
 		case "/files.info":
 			if !botReadScope && r.Form.Get("token") == "xoxb-test" {
@@ -354,35 +371,28 @@ func TestUploadBroadcastReactionAndHistory(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file"}}`))
 		case "/chat.postMessage":
-			require.Equal(t, "true", r.Form.Get("reply_broadcast"))
-			require.Equal(t, "123.000001", r.Form.Get("thread_ts"))
-			require.Equal(t, "[Photo](https://example.test/file)", r.Form.Get("markdown_text"))
-			require.NotContains(t, r.Form, "text")
+			require.Equal(t, url.Values{"token": {"xoxb-test"}, "channel": {"CTEST"}, "thread_ts": {"123.000001"}, "reply_broadcast": {"true"}, "markdown_text": {"[Photo](https://example.test/file)"}}, r.PostForm)
 			_, _ = w.Write([]byte(`{"ok":true,"ts":"124.000001"}`))
-		case "/reactions.add":
-			require.Equal(t, "CTEST", r.Form.Get("channel"))
-			require.Equal(t, "eyes", r.Form.Get("name"))
-			_, _ = w.Write([]byte(`{"ok":true}`))
 		default:
 			t.Errorf("unexpected API %s", r.URL.Path)
 		}
 	}, true)
-	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "text": "**photo**"}
-	result := invoke(t, a, name+"_upload_file", args)
-	require.Contains(t, string(result), `"permalink":"https://example.test/file"`)
-	invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
-	invoke(t, a, name+"_react", map[string]string{"channel": "CTEST", "timestamp": "124.000001", "emoji": ":eyes:"})
+	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": "**photo**"}
+	result := invoke(t, a, name+"_send", args)
+	require.JSONEq(t, `{"id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
+	require.JSONEq(t, `{"id":"124.000001"}`, string(result))
 	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
 	require.Equal(t, "FTEST", sends[1].Message.Attachments[0].Ref)
 	botReadScope = false
-	result = invoke(t, a, name+"_upload_file", args)
-	require.Contains(t, string(result), `"permalink":"https://example.test/file"`)
+	result = invoke(t, a, name+"_send", args)
+	require.JSONEq(t, `{"id":"FTEST","permalink":"https://example.test/file"}`, string(result))
 	missingInfo = true
 	delete(args, "text")
-	result = invoke(t, a, name+"_upload_file", args)
-	require.Contains(t, string(result), `"warning"`)
+	result = invoke(t, a, name+"_send", args)
+	require.JSONEq(t, `{"id":"FTEST","warning":"Uploaded, but could not read the permalink."}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
@@ -391,21 +401,23 @@ func TestUploadBroadcastReactionAndHistory(t *testing.T) {
 	require.NoError(t, a.record(ctx, "already-posted", Conversation(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
 }
 
-func TestUnreact(t *testing.T) {
+func TestReact(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		emoji string
 		code  string
+		path  string
 	}{
-		{name: "colons", emoji: "::eyes::"},
-		{name: "absent", emoji: ":eyes:", code: "no_reaction"},
+		{name: "add", emoji: ":eyes:", path: "/reactions.add"},
+		{name: "remove", emoji: "::eyes::", path: "/reactions.remove"},
+		{name: "absent", emoji: ":eyes:", path: "/reactions.remove", code: "no_reaction"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var calls atomic.Int32
 			a := apiInstance(t, "support_2", func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				require.Equal(t, http.MethodPost, r.Method)
-				require.Equal(t, "/reactions.remove", r.URL.Path)
+				require.Equal(t, tt.path, r.URL.Path)
 				require.NoError(t, r.ParseForm())
 				require.Equal(t, url.Values{
 					"token":     {"xoxb-test"},
@@ -415,14 +427,12 @@ func TestUnreact(t *testing.T) {
 				}, r.PostForm)
 				_ = json.NewEncoder(w).Encode(map[string]any{"ok": tt.code == "", "error": tt.code})
 			}, true)
-			var tool domain.Tool
-			for _, candidate := range a.Tools() {
-				if candidate.Name == "support_2_unreact" {
-					tool = candidate
-				}
+			tool := namedTool(t, a, "support_2_react")
+			input := map[string]any{"channel": "CTEST", "timestamp": "124.000001", "emoji": tt.emoji}
+			if tt.path == "/reactions.remove" {
+				input["remove"] = true
 			}
-			require.NotNil(t, tool.Handler)
-			args, err := json.Marshal(map[string]string{"channel": "CTEST", "timestamp": "124.000001", "emoji": tt.emoji})
+			args, err := json.Marshal(input)
 			require.NoError(t, err)
 			result, err := tool.Handler(t.Context(), args)
 			if tt.code == "" {
@@ -543,16 +553,19 @@ func TestSetStatus(t *testing.T) {
 }
 
 func TestHistoryTokenFallbackAndErrors(t *testing.T) {
-	for _, method := range []string{"slack_read_history", "slack_read_thread"} {
+	for _, path := range []string{"/conversations.history", "/conversations.replies"} {
 		for _, code := range []string{"not_in_channel", "channel_not_found", "missing_scope"} {
-			t.Run(method+"/"+code, func(t *testing.T) {
+			t.Run(path[1:]+"/"+code, func(t *testing.T) {
 				var tokens []string
 				a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 					require.NoError(t, r.ParseForm())
-					assert.Equal(t, "123.000002", r.PostForm.Get("oldest"))
-					assert.Equal(t, "124.000001", r.PostForm.Get("latest"))
-					assert.Equal(t, "next", r.PostForm.Get("cursor"))
+					assert.Equal(t, path, r.URL.Path)
 					token := r.Form.Get("token")
+					want := url.Values{"channel": {"DTEST"}, "oldest": {"123.000002"}, "latest": {"124.000001"}, "cursor": {"next"}, "limit": {"37"}, "token": {token}, "inclusive": {"0"}, "include_all_metadata": {"0"}}
+					if path == "/conversations.replies" {
+						want.Set("ts", "123.000001")
+					}
+					assert.Equal(t, want, r.PostForm)
 					tokens = append(tokens, token)
 					if token == "xoxb-test" {
 						_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": code})
@@ -560,17 +573,17 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 					}
 					_, _ = w.Write([]byte(`{"ok":true,"messages":[]}`))
 				}, true)
-				for _, tool := range a.Tools() {
-					if tool.Name == method {
-						_, err := tool.Handler(t.Context(), json.RawMessage(`{
-							"channel":"DTEST","thread_ts":"123.000001","oldest":"123.000002","latest":"124.000001","cursor":"next"
-						}`))
-						if code == "missing_scope" {
-							require.ErrorContains(t, err, code)
-						} else {
-							require.NoError(t, err)
-						}
-					}
+				args := map[string]any{"channel": "DTEST", "oldest": "123.000002", "latest": "124.000001", "cursor": "next", "limit": 37}
+				if path == "/conversations.replies" {
+					args["thread_ts"] = "123.000001"
+				}
+				raw, err := json.Marshal(args)
+				require.NoError(t, err)
+				_, err = namedTool(t, a, "slack_read").Handler(t.Context(), raw)
+				if code == "missing_scope" {
+					require.ErrorContains(t, err, code)
+				} else {
+					require.NoError(t, err)
 				}
 				expected := []string{"xoxb-test"}
 				if code == "not_in_channel" || code == "channel_not_found" {
@@ -582,22 +595,19 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 	}
 }
 
-func TestMainSessionOnlyTools(t *testing.T) {
-	a := &adapter{name: "entry"}
-	mainSessionOnly := map[string]bool{}
-	for _, tool := range a.Tools() {
-		mainSessionOnly[tool.Name] = tool.MainSessionOnly
+func TestToolPermissions(t *testing.T) {
+	type permissions struct{ mainSessionOnly, readOnly bool }
+	got := map[string]permissions{}
+	for _, tool := range (&adapter{name: "entry"}).Tools() {
+		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
 	}
-	require.Equal(t, map[string]bool{
-		"entry_read_thread":   false,
-		"entry_read_history":  false,
-		"entry_search":        false,
-		"entry_download_file": false,
-		"entry_upload_file":   true,
-		"entry_react":         true,
-		"entry_unreact":       true,
-		"entry_set_status":    true,
-		"entry_send":          true,
-		"entry_edit":          true,
-	}, mainSessionOnly)
+	require.Equal(t, map[string]permissions{
+		"entry_read":          {readOnly: true},
+		"entry_search":        {readOnly: true},
+		"entry_download_file": {},
+		"entry_send":          {mainSessionOnly: true},
+		"entry_edit":          {mainSessionOnly: true},
+		"entry_set_status":    {mainSessionOnly: true},
+		"entry_react":         {mainSessionOnly: true},
+	}, got)
 }

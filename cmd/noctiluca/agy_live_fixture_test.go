@@ -211,7 +211,7 @@ func checkWorkerTools(calls []domain.ToolCall, url string) error {
 		switch {
 		case call.Name == "invoke_subagent":
 			delegated = true
-		case liveToolNamed(call.Name, "slack_read_history") || call.Name == "run_command" && bytes.Contains(call.Input, []byte(url)):
+		case liveToolNamed(call.Name, "slack_read") || call.Name == "run_command" && bytes.Contains(call.Input, []byte(url)):
 			return fmt.Errorf("main session performed worker read with %s", call.Name)
 		}
 	}
@@ -231,7 +231,7 @@ func TestAgyLiveToolEvidence(t *testing.T) {
 	delegate := domain.ToolCall{Name: "invoke_subagent"}
 	const url = "http://127.0.0.1:9999"
 	require.NoError(t, checkWorkerTools([]domain.ToolCall{delegate, send}, url))
-	for _, read := range []domain.ToolCall{{Name: "mcp_noctiluca_slack_read_history"}, {Name: "run_command", Input: json.RawMessage(`{"command":"curl http://127.0.0.1:9999/"}`)}} {
+	for _, read := range []domain.ToolCall{{Name: "mcp_noctiluca_slack_read"}, {Name: "run_command", Input: json.RawMessage(`{"command":"curl http://127.0.0.1:9999/"}`)}} {
 		require.Error(t, checkWorkerTools([]domain.ToolCall{delegate, read, send}, url))
 	}
 }
