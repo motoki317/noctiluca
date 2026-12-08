@@ -64,7 +64,7 @@ func (a *adapter) Tools() []domain.Tool {
 	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	makeTool := func(name, description string, props map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
 		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false})
-		return domain.Tool{MainSessionOnly: name == "send" || name == "upload_file" || name == "react", Name: a.name + "_" + name, Description: description, ReadOnly: name == "read_history" || name == "read_thread" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		return domain.Tool{MainSessionOnly: name == "send" || name == "react", Name: a.name + "_" + name, Description: description, ReadOnly: name == "read" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &fields); err != nil {
 				return nil, err
@@ -105,13 +105,24 @@ func (a *adapter) Tools() []domain.Tool {
 		}}
 	}
 	return []domain.Tool{
-		makeTool("send", domain.PostingGuidance+" Send a message to channel. With thread, post in that thread, or start a thread from the message with that ID.", map[string]any{"channel": str, "thread": str, "text": str}, []string{"channel", "text"}, a.sendTool),
-		makeTool("read_history", "Read recent channel messages, newest first. Paginate with before.", map[string]any{"channel": str, "before": str, "limit": limit}, []string{"channel"}, a.readHistory),
-		makeTool("read_thread", "Read a thread's starter and replies, newest first. Paginate replies with before.", map[string]any{"channel": str, "thread": str, "before": str, "limit": limit}, []string{"channel", "thread"}, a.readThread),
+		makeTool("send", domain.PostingGuidance+" Send text or a local file at path, with text as its caption. With thread, post in that thread or start one from the message with that ID.", map[string]any{"channel": str, "thread": str, "text": str, "path": str}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Path != "" {
+				return a.upload(ctx, in)
+			}
+			if in.Text == "" {
+				return nil, errors.New("send requires text or path")
+			}
+			return a.sendTool(ctx, in)
+		}),
+		makeTool("read", "With thread, read its starter and replies. Otherwise read recent channel messages. Messages are newest first. Paginate with before.", map[string]any{"channel": str, "thread": str, "before": str, "limit": limit}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Thread != "" {
+				return a.readThread(ctx, in)
+			}
+			return a.readHistory(ctx, in)
+		}),
 		makeTool("search", "Search messages in the guild that contains channel. DM channels cannot be searched.", map[string]any{"channel": str, "query": str, "offset": map[string]any{"type": "integer", "minimum": 0, "maximum": 9975}, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 25}}, []string{"channel", "query"}, a.search),
 		makeTool("react", "Add a Unicode emoji or a custom emoji in name:id form.", map[string]any{"channel": str, "message": str, "emoji": str}, []string{"channel", "message", "emoji"}, a.react),
 		makeTool("download_file", "Download an attachment to a new local file using its file_ref.", map[string]any{"file_ref": str, "path": str}, []string{"file_ref", "path"}, a.download),
-		makeTool("upload_file", "Upload a local file to a channel or thread.", map[string]any{"channel": str, "thread": str, "path": str, "text": str}, []string{"channel", "path"}, a.upload),
 	}
 }
 
