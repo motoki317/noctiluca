@@ -438,12 +438,23 @@ func TestUnreact(t *testing.T) {
 }
 
 func TestEdit(t *testing.T) {
-	for _, tc := range []struct{ name, code string }{
-		{name: "own message"},
-		{name: "other message", code: "cant_update_message"},
+	const markdown = "**Corrected**\n- [Details](https://example.test) & notes"
+	const invalid = "set exactly one of text or broadcast: true"
+	for _, tc := range []struct {
+		name                        string
+		args                        map[string]any
+		field, value, code, wantErr string
+	}{
+		{name: "own message", args: map[string]any{"text": markdown}, field: "markdown_text", value: markdown},
+		{name: "other message", args: map[string]any{"text": markdown}, field: "markdown_text", value: markdown, code: "cant_update_message", wantErr: "edit Slack message failed: cant_update_message"},
+		{name: "broadcast reply", args: map[string]any{"broadcast": true}, field: "reply_broadcast", value: "true"},
+		{name: "cannot broadcast", args: map[string]any{"broadcast": true}, field: "reply_broadcast", value: "true", code: "cant_broadcast_message", wantErr: "edit Slack message failed: cant_broadcast_message"},
+		{name: "both", args: map[string]any{"text": markdown, "broadcast": true}, wantErr: invalid},
+		{name: "neither", args: map[string]any{}, wantErr: invalid},
+		{name: "broadcast false alone", args: map[string]any{"broadcast": false}, wantErr: invalid},
+		{name: "broadcast false with text", args: map[string]any{"broadcast": false, "text": markdown}, field: "markdown_text", value: markdown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			const markdown = "**Corrected**\n- [Details](https://example.test) & notes"
 			var calls atomic.Int32
 			a := apiInstance(t, "support_2", func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
@@ -452,10 +463,10 @@ func TestEdit(t *testing.T) {
 				require.Empty(t, r.URL.RawQuery)
 				require.NoError(t, r.ParseForm())
 				require.Equal(t, url.Values{
-					"token":         {"xoxb-test"},
-					"channel":       {"CTEST"},
-					"ts":            {"124.000001"},
-					"markdown_text": {markdown},
+					"token":   {"xoxb-test"},
+					"channel": {"CTEST"},
+					"ts":      {"124.000001"},
+					tc.field:  {tc.value},
 				}, r.PostForm)
 				if tc.code == "" {
 					_, _ = io.WriteString(w, `{"ok":true}`)
@@ -470,17 +481,23 @@ func TestEdit(t *testing.T) {
 				}
 			}
 			require.NotNil(t, tool.Handler)
-			args, err := json.Marshal(map[string]string{"channel": "CTEST", "timestamp": "124.000001", "text": markdown})
+			tc.args["channel"] = "CTEST"
+			tc.args["timestamp"] = "124.000001"
+			args, err := json.Marshal(tc.args)
 			require.NoError(t, err)
 			result, err := tool.Handler(t.Context(), args)
-			if tc.code == "" {
+			if tc.wantErr == "" {
 				require.NoError(t, err)
 				require.JSONEq(t, `{"ok":true}`, string(result))
 			} else {
-				require.EqualError(t, err, "edit Slack message failed: cant_update_message")
+				require.EqualError(t, err, tc.wantErr)
 				require.Nil(t, result)
 			}
-			require.EqualValues(t, 1, calls.Load())
+			if tc.field == "" {
+				require.Zero(t, calls.Load())
+			} else {
+				require.EqualValues(t, 1, calls.Load())
+			}
 		})
 	}
 }

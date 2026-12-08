@@ -123,7 +123,7 @@ func (a *adapter) Tools() []domain.Tool {
 		tool("unreact", "Remove your own emoji reaction from a message.", reactionProperties, reactionRequired, a.unreact),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast on a thread reply to also show it in the channel.", map[string]any{"channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "text"}, a.sendTool),
-		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed.`, map[string]any{"channel": str, "timestamp": str, "text": str}, []string{"channel", "timestamp", "text"}, a.edit),
+		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
 
@@ -411,7 +411,14 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
-	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, sdk.MsgOptionMarkdownText(in.Text)); err != nil {
+	if (in.Text != "") == in.Broadcast {
+		return nil, errors.New("set exactly one of text or broadcast: true")
+	}
+	option := sdk.MsgOptionMarkdownText(in.Text)
+	if in.Broadcast {
+		option = sdk.MsgOptionBroadcast()
+	}
+	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, option); err != nil {
 		return nil, slackError("edit Slack message failed", err)
 	}
 	return map[string]bool{"ok": true}, nil
