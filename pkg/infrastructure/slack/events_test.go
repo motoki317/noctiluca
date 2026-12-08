@@ -363,8 +363,8 @@ func TestUnreactParentUnfollowsThread(t *testing.T) {
 			}
 			require.True(t, reply("2"))
 			for _, tool := range a.Tools() {
-				if tool.Name == "slack_unreact" {
-					_, _ = tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","timestamp":"1","emoji":"eyes"}`))
+				if tool.Name == "slack_react" {
+					_, _ = tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","timestamp":"1","emoji":"eyes","remove":true}`))
 				}
 			}
 			require.False(t, reply("3"))

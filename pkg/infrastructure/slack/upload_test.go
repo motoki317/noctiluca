@@ -151,7 +151,7 @@ func TestBroadcastUpload(t *testing.T) {
 				}
 				var upload domain.Tool
 				for _, tool := range a.Tools() {
-					if tool.Name == "slack_upload_file" {
+					if tool.Name == "slack_send" {
 						upload = tool
 					}
 				}

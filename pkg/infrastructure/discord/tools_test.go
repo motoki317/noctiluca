@@ -130,10 +130,15 @@ func TestSendCreatesAndReusesThread(t *testing.T) {
 	}
 }
 
+const userMentions = `"allowed_mentions":{"parse":["users"],"roles":null,"users":null,"replied_user":false}`
+
 func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	var paths []string
 	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
 		paths = append(paths, r.URL.EscapedPath())
+		if r.Method == http.MethodGet {
+			assert.Equal(t, http.NoBody, r.Body)
+		}
 		switch {
 		case strings.Contains(r.URL.Path, "/reactions/"):
 			assert.Equal(t, "PUT", r.Method)
@@ -146,32 +151,44 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 			writeJSON(t, w, map[string]any{"total_results": 1, "messages": [][]sdk.Message{{message(600, 400)}}})
 			return true
 		case r.URL.Path == "/channels/400/messages" && r.Method == "POST":
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"content":"hello",`+userMentions+`}`, string(body))
 			writeJSON(t, w, message(800, 400))
 			return true
-		case r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages":
-			assert.Equal(t, "2", r.URL.Query().Get("limit"))
-			assert.Equal(t, "700", r.URL.Query().Get("before"))
+		case r.Method == http.MethodGet && (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages"):
+			assert.Equal(t, url.Values{"limit": {"2"}, "before": {"700"}}, r.URL.Query())
 			writeJSON(t, w, []sdk.Message{message(602, 400), message(601, 400)})
 			return true
-		case r.URL.Path == "/channels/400/messages/300":
+		case r.Method == http.MethodGet && r.URL.Path == "/channels/400/messages/300":
 			writeJSON(t, w, message(300, 400))
 			return true
-		case r.URL.Path == "/channels/300":
+		case r.Method == http.MethodGet && r.URL.Path == "/channels/300":
 			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400"})
 			return true
 		}
 		return false
 	})
-	for _, name := range []string{"read_history", "read_thread"} {
-		in := map[string]any{"channel": "400", "limit": 2, "before": "700"}
-		if name == "read_thread" {
-			in["thread"] = "300"
+	for _, tc := range []struct {
+		thread string
+		paths  []string
+	}{
+		{"", []string{"/channels/400/messages"}},
+		{"300", []string{"/channels/400/messages/300", "/channels/300", "/channels/300/messages"}},
+	} {
+		args := map[string]any{"channel": "400", "limit": 2, "before": "700"}
+		if tc.thread != "" {
+			args["thread"] = tc.thread
 		}
-		raw, err := callTool(t, a, name, in)
+		start := len(paths)
+		raw, err := callTool(t, a, "read", args)
 		require.NoError(t, err)
+		assert.Equal(t, tc.paths, paths[start:])
 		assert.Contains(t, string(raw), `"next_before":"601"`)
-		if name == "read_thread" {
-			assert.Contains(t, string(raw), `"starter"`)
+		if tc.thread != "" {
+			assert.Contains(t, string(raw), `"starter":[{"id":"300"`)
+		} else {
+			assert.NotContains(t, string(raw), `"starter"`)
 		}
 	}
 	raw, err := callTool(t, a, "search", map[string]any{"channel": "400", "query": "needle", "limit": 25, "offset": 25})
@@ -182,8 +199,13 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "/channels/400/messages/600/reactions/"+url.PathEscape(emoji)+"/@me", paths[len(paths)-1])
 	}
-	_, err = callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
+	raw, err = callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
 	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"800"}`, string(raw))
+	before := len(paths)
+	_, err = callTool(t, a, "send", map[string]string{"channel": "400"})
+	require.EqualError(t, err, "send requires text or path")
+	require.Len(t, paths, before)
 	sent, err := a.history.ListOutbound(t.Context(), "chat:400:", 10)
 	require.NoError(t, err)
 	require.Len(t, sent, 1)
@@ -196,8 +218,8 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		{"search", map[string]any{"query": "x"}},
 		{"search", map[string]any{"channel": "400", "query": "x", "limit": 26}},
 		{"react", map[string]any{"channel": "400", "message": "600", "emoji": "x:invalid"}},
-		{"read_history", map[string]any{"channel": "bad"}},
-		{"read_history", map[string]any{"channel": "400", "limit": 101}},
+		{"read", map[string]any{"channel": "bad"}},
+		{"read", map[string]any{"channel": "400", "limit": 101}},
 	} {
 		before := len(paths)
 		_, err = callTool(t, a, tc.name, tc.in)
@@ -308,23 +330,31 @@ func TestFiles(t *testing.T) {
 			writeJSON(t, w, m)
 			return true
 		}
-		if r.URL.Path == "/channels/400/messages" && r.Method == "POST" {
+		if r.URL.Path == "/channels/300" && r.Method == http.MethodGet {
+			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400"})
+			return true
+		}
+		if (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages") && r.Method == http.MethodPost {
 			require.NoError(t, r.ParseMultipartForm(1<<20))
 			defer r.MultipartForm.RemoveAll()
-			var payload sdk.MessageCreate
-			require.NoError(t, json.Unmarshal([]byte(r.FormValue("payload_json")), &payload))
-			require.NotNil(t, payload.AllowedMentions)
-			assert.Equal(t, []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}, payload.AllowedMentions.Parse)
-			require.Len(t, r.MultipartForm.File, 1)
-			for _, files := range r.MultipartForm.File {
-				file, err := files[0].Open()
-				require.NoError(t, err)
-				data, err := io.ReadAll(file)
-				require.NoError(t, err)
-				require.NoError(t, file.Close())
-				assert.Equal(t, bytes, data)
+			want := `{` + userMentions + `}`
+			channel := snowflake.ID(400)
+			if r.URL.Path == "/channels/300/messages" {
+				channel = 300
+				want = `{"content":"caption",` + userMentions + `}`
 			}
-			m := message(800, 400)
+			assert.JSONEq(t, want, r.FormValue("payload_json"))
+			require.Len(t, r.MultipartForm.Value, 1)
+			require.Len(t, r.MultipartForm.File, 1)
+			require.Len(t, r.MultipartForm.File["files[0]"], 1)
+			file, header, err := r.FormFile("files[0]")
+			require.NoError(t, err)
+			defer file.Close()
+			assert.Equal(t, "binary.dat", header.Filename)
+			data, err := io.ReadAll(file)
+			require.NoError(t, err)
+			assert.Equal(t, bytes, data)
+			m := message(800, channel)
 			m.Attachments = []sdk.Attachment{{ID: 701, Filename: "binary.dat"}}
 			writeJSON(t, w, m)
 			return true
@@ -362,14 +392,25 @@ func TestFiles(t *testing.T) {
 	in["file_ref"] = "other:400:600:700"
 	_, err = callTool(t, a, "download_file", in)
 	require.Error(t, err)
-	raw, err := callTool(t, a, "upload_file", map[string]string{"channel": "400", "path": path, "text": "caption"})
-	require.NoError(t, err)
-	assert.Contains(t, string(raw), "chat:400:800:701")
-	sent, err := a.history.ListOutbound(t.Context(), "chat:400:", 1)
-	require.NoError(t, err)
-	require.Len(t, sent, 1)
-	assert.Equal(t, "chat:400:800:701", sent[0].Message.Attachments[0].Ref)
-	_, err = callTool(t, a, "upload_file", map[string]string{"channel": "400", "path": t.TempDir()})
+	for _, tc := range []struct {
+		args       map[string]string
+		ref        string
+		attachment string
+	}{
+		{map[string]string{"channel": "400", "path": path}, "chat:400:", "chat:400:800:701"},
+		{map[string]string{"channel": "400", "thread": "300", "path": path, "text": "caption"}, "chat:400:300", "chat:300:800:701"},
+	} {
+		raw, err := callTool(t, a, "send", tc.args)
+		require.NoError(t, err)
+		assert.JSONEq(t, fmt.Sprintf(`{"id":"800","attachments":[{"Ref":%q,"Name":"binary.dat","MIMEType":""}]}`, tc.attachment), string(raw))
+		sent, err := a.history.ListOutbound(t.Context(), domain.ConversationRef(tc.ref), 1)
+		require.NoError(t, err)
+		require.Len(t, sent, 1)
+		require.Len(t, sent[0].Message.Attachments, 1)
+		assert.Equal(t, tc.attachment, sent[0].Message.Attachments[0].Ref)
+		assert.Equal(t, tc.args["text"], sent[0].Message.Text)
+	}
+	_, err = callTool(t, a, "send", map[string]string{"channel": "400", "path": t.TempDir()})
 	require.ErrorContains(t, err, "regular file")
 }
 
@@ -388,19 +429,33 @@ func TestPermissionAndCancellationErrors(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-func TestMainSessionOnlyTools(t *testing.T) {
-	a := &adapter{name: "entry"}
-	mainSessionOnly := map[string]bool{}
-	for _, tool := range a.Tools() {
-		mainSessionOnly[tool.Name] = tool.MainSessionOnly
+func TestToolPermissionsAndSchemas(t *testing.T) {
+	type permissions struct{ mainSessionOnly, readOnly bool }
+	tools := (&adapter{name: "entry"}).Tools()
+	require.Len(t, tools, 5)
+	got := map[string]permissions{}
+	str := map[string]any{"type": "string", "minLength": 1}
+	for _, tool := range tools {
+		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
+		var props map[string]any
+		switch tool.Name {
+		case "entry_send":
+			require.True(t, strings.HasPrefix(tool.Description, domain.PostingGuidance))
+			props = map[string]any{"channel": str, "thread": str, "text": str, "path": str}
+		case "entry_read":
+			props = map[string]any{"channel": str, "thread": str, "before": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100}}
+		default:
+			continue
+		}
+		want, err := json.Marshal(map[string]any{"type": "object", "properties": props, "required": []string{"channel"}, "additionalProperties": false})
+		require.NoError(t, err)
+		assert.JSONEq(t, string(want), string(tool.InputSchema), tool.Name)
 	}
-	require.Equal(t, map[string]bool{
-		"entry_send":          true,
-		"entry_read_history":  false,
-		"entry_read_thread":   false,
-		"entry_search":        false,
-		"entry_react":         true,
-		"entry_download_file": false,
-		"entry_upload_file":   true,
-	}, mainSessionOnly)
+	require.Equal(t, map[string]permissions{
+		"entry_send":          {mainSessionOnly: true},
+		"entry_read":          {readOnly: true},
+		"entry_search":        {readOnly: true},
+		"entry_react":         {mainSessionOnly: true},
+		"entry_download_file": {},
+	}, got)
 }

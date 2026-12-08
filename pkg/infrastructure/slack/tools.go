@@ -37,6 +37,7 @@ type toolInput struct {
 	FileID    string `json:"file_id"`
 	Path      string `json:"path"`
 	Title     string `json:"title"`
+	Remove    bool   `json:"remove"`
 	Emoji     string `json:"emoji"`
 }
 
@@ -44,7 +45,7 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 	notes := fmt.Sprintf(`Use bare Slack channel IDs. The input's channel, thread_ts, and timestamp identify the channel, thread, and message.
 For a top-level input, omit thread_ts for chat and quick answers. For work, set thread_ts to timestamp to start a thread.
 For an existing thread, copy thread_ts. In a DM, reply in the conversation where the input arrived.
-Write %[1]s_send and %[1]s_edit text and %[1]s_upload_file captions in Markdown, not in the Slack mrkdwn that inputs and read tools show:
+Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
 - Bold takes two asterisks, because one makes italics.
 - Start each list item with "- " or "1. ", because "•" stays plain text.
 - Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
@@ -84,7 +85,7 @@ func (a *adapter) Tools() []domain.Tool {
 	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
 	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
 		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
-		return domain.Tool{MainSessionOnly: name == "send" || name == "edit" || name == "upload_file" || name == "react" || name == "unreact" || name == "set_status", Name: a.name + "_" + name, ReadOnly: name == "read_thread" || name == "read_history" || name == "search", Description: description, InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		return domain.Tool{MainSessionOnly: name == "send" || name == "edit" || name == "react" || name == "set_status", Name: a.name + "_" + name, ReadOnly: name == "read" || name == "search", Description: description, InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var input toolInput
 			if err := json.Unmarshal(raw, &input); err != nil {
 				return nil, err
@@ -105,24 +106,38 @@ func (a *adapter) Tools() []domain.Tool {
 			return json.Marshal(result)
 		}}
 	}
-	reactionProperties := map[string]any{"channel": str, "timestamp": str, "emoji": str}
-	reactionRequired := []string{"channel", "timestamp", "emoji"}
 	// setStatus also sends the text as a loading message, and Slack rejects one over 50 characters.
 	status := map[string]any{"type": "string", "minLength": 1, "maxLength": 50}
 	return []domain.Tool{
-		tool("read_thread", "Read a thread. Returns messages and the next cursor.", map[string]any{
+		tool("read", "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.", map[string]any{
 			"channel": str, "thread_ts": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
-		}, []string{"channel", "thread_ts"}, a.readThread),
-		tool("read_history", "Read recent channel messages. Returns messages and the next cursor.", map[string]any{
-			"channel": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
-		}, []string{"channel"}, a.readHistory),
+		}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Thread != "" {
+				return a.readThread(ctx, in)
+			}
+			return a.readHistory(ctx, in)
+		}),
 		tool("search", "Search Slack messages.", map[string]any{"query": str, "limit": limit, "page": map[string]any{"type": "integer", "minimum": 1}}, []string{"query"}, a.search),
 		tool("download_file", "Download a file to a new local path as raw bytes.", map[string]any{"file_id": str, "path": str}, []string{"file_id", "path"}, a.download),
-		tool("upload_file", "Upload a local file. Omit thread_ts for a top-level post. Set broadcast with thread_ts to show a PNG, JPEG, or GIF image in the channel too. Read tools show no files on a broadcast image.", map[string]any{"channel": str, "thread_ts": str, "path": str, "title": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "path"}, a.upload),
-		tool("react", "Add an emoji reaction to a message. A reaction on a channel's top-level message makes you receive the replies in its thread.", reactionProperties, reactionRequired, a.react),
-		tool("unreact", "Remove your own emoji reaction from a message.", reactionProperties, reactionRequired, a.unreact),
+		tool("react", "Add an emoji reaction, or set remove to delete your own. React to a channel's top-level message to receive its thread replies.", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp", "emoji"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Remove {
+				return a.unreact(ctx, in)
+			}
+			return a.react(ctx, in)
+		}),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
-		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast on a thread reply to also show it in the channel.", map[string]any{"channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "text"}, a.sendTool),
+		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Path != "" {
+				return a.upload(ctx, in)
+			}
+			if in.Title != "" {
+				return nil, errors.New("title requires path")
+			}
+			if in.Text == "" {
+				return nil, errors.New("send requires text or path")
+			}
+			return a.sendTool(ctx, in)
+		}),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }

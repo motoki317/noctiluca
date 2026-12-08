@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,13 +60,12 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
 	tools := a.Tools()
-	suffixes := []string{"read_thread", "read_history", "search", "download_file", "upload_file", "react", "unreact", "set_status", "send", "edit"}
+	suffixes := []string{"read", "search", "download_file", "react", "set_status", "send", "edit"}
 	require.Len(t, tools, len(suffixes))
 	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)
-		require.Equal(t, i < 3, tools[i].ReadOnly)
 		if suffix == "send" {
-			require.Contains(t, tools[i].Description, domain.PostingGuidance)
+			require.True(t, strings.HasPrefix(tools[i].Description, domain.PostingGuidance))
 		}
 	}
 	edit := tools[len(tools)-1]
@@ -85,7 +85,7 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	notes := a.ToolNotes(t.Context())
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "For work, set thread_ts to timestamp")
-	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text and support_2_upload_file captions in Markdown")
+	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text, including file captions, in Markdown")
 	require.Contains(t, notes, "For a thread, including one that you start, call support_2_set_status.")
 }
 

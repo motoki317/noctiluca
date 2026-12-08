@@ -65,7 +65,7 @@ func (a *adapter) Tools() []domain.Tool {
 	offset := map[string]any{"type": "integer", "minimum": 0, "maximum": 2147483547}
 	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
 		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
-		return domain.Tool{MainSessionOnly: name == "send" || name == "upload_file" || name == "react", Name: a.name + "_" + name, Description: description, ReadOnly: name == "read_message" || name == "read_history" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		return domain.Tool{MainSessionOnly: name == "send" || name == "react", Name: a.name + "_" + name, Description: description, ReadOnly: name == "read_message" || name == "read_history" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var in toolInput
 			decoder := json.NewDecoder(strings.NewReader(string(raw)))
 			decoder.DisallowUnknownFields()
@@ -83,7 +83,7 @@ func (a *adapter) Tools() []domain.Tool {
 			if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || in.Offset > 2147483547 {
 				return nil, errors.New("limit must be 1..100 and offset 0..2147483547")
 			}
-			values := map[string]string{"channel": in.Channel, "message_id": in.Message, "text": in.Text, "query": in.Query, "file_id": in.File, "path": in.Path, "stamp": in.Stamp}
+			values := map[string]string{"channel": in.Channel, "message_id": in.Message, "query": in.Query, "file_id": in.File, "path": in.Path, "stamp": in.Stamp}
 			for _, key := range required {
 				if strings.TrimSpace(values[key]) == "" {
 					return nil, fmt.Errorf("%s is required", key)
@@ -97,12 +97,22 @@ func (a *adapter) Tools() []domain.Tool {
 		}}
 	}
 	return []domain.Tool{
-		tool("send", domain.PostingGuidance+" Post Markdown in a channel.", map[string]any{"channel": id, "text": str, "quote_message_id": id}, []string{"channel", "text"}, a.sendTool),
+		tool("send", domain.PostingGuidance+" Post Markdown in a channel. With path, upload the local file and include its URL in the post.", map[string]any{"channel": id, "text": str, "path": str, "quote_message_id": id}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+			if in.Path != "" {
+				if strings.TrimSpace(in.Path) == "" {
+					return nil, errors.New("path is required")
+				}
+				return a.upload(ctx, in)
+			}
+			if strings.TrimSpace(in.Text) == "" {
+				return nil, errors.New("send requires text or path")
+			}
+			return a.sendTool(ctx, in)
+		}),
 		tool("read_history", "Read channel messages, newest first. Continue with next_offset.", map[string]any{"channel": id, "limit": limit, "offset": offset}, []string{"channel"}, a.readHistory),
 		tool("read_message", "Read one message by ID.", map[string]any{"message_id": id}, []string{"message_id"}, a.readMessage),
 		tool("search", "Search traQ messages by words, optionally within a channel.", map[string]any{"query": str, "channel": id, "limit": limit, "offset": offset}, []string{"query"}, a.search),
 		tool("download_file", "Download a file as raw bytes to a new local path.", map[string]any{"file_id": id, "path": str}, []string{"file_id", "path"}, a.download),
-		tool("upload_file", "Upload a local file and post its URL.", map[string]any{"channel": id, "path": str, "text": str, "quote_message_id": id}, []string{"channel", "path"}, a.upload),
 		tool("react", "Add a stamp to a message by stamp name.", map[string]any{"message_id": id, "stamp": str}, []string{"message_id", "stamp"}, a.react),
 	}
 }

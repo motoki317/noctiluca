@@ -153,7 +153,7 @@ heartbeat: {enabled: false}
 		slack.historyText[channel] = history
 		slack.historyMu.Unlock()
 		before := slack.historyRequests(channel)
-		id := send(t, fmt.Sprintf(`Delegate these two reads to one worker via invoke_subagent, TypeName worker. The worker must run curl -s %s/ in its shell and use slack_read_history on channel %s. Have it return both markers to you. Do not perform either read yourself. Post both markers here using slack_send. If a read fails, report the failure instead.`, server.URL, channel))
+		id := send(t, fmt.Sprintf(`Delegate these two reads to one worker via invoke_subagent, TypeName worker. The worker must run curl -s %s/ in its shell and use slack_read on channel %s. Have it return both markers to you. Do not perform either read yourself. Post both markers here using slack_send. If a read fails, report the failure instead.`, server.URL, channel))
 		text := reply(t)
 		require.Positive(t, hits.Load(), "worker shell did not reach loopback")
 		require.Greater(t, slack.historyRequests(channel), before, "worker did not reach Slack history")

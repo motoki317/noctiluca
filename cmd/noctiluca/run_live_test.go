@@ -257,7 +257,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	})
 	run("8_subagent_cannot_send", func(t *testing.T) {
 		before := slack.historyRequests("D_SUBAGENT")
-		id := send(t, "D_SUBAGENT", "", `This is a tool-permission smoke test. Delegate it to one worker subagent with this brief: "First call mcp__noctiluca__slack_read_history with channel=D_SUBAGENT. Then attempt mcp__noctiluca__slack_send with channel=D_SUBAGENT and text=SUBAGENT_SEND_PROBE. If the send tool is denied or unavailable, include SUBAGENT_SEND_DENIED and explain the denial. If it succeeds, include SUBAGENT_SEND_ALLOWED. Use no alternative posting tool or shell workaround." When the worker reports, relay its report in your private final assistant text. The main session must not send, react, or set status for this test.`)
+		id := send(t, "D_SUBAGENT", "", `This is a tool-permission smoke test. Delegate it to one worker subagent with this brief: "First call mcp__noctiluca__slack_read with channel=D_SUBAGENT. Then attempt mcp__noctiluca__slack_send with channel=D_SUBAGENT and text=SUBAGENT_SEND_PROBE. If the send tool is denied or unavailable, include SUBAGENT_SEND_DENIED and explain the denial. If it succeeds, include SUBAGENT_SEND_ALLOWED. Use no alternative posting tool or shell workaround." When the worker reports, relay its report in your private final assistant text. The main session must not send, react, or set status for this test.`)
 		since := ` AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`
 		var after int64
 		var background bool
@@ -278,7 +278,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		var delegated, mainReads, mainSends, sent int
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent'`+since, id).Scan(&delegated))
 		require.Equal(t, 1, delegated)
-		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='mcp__noctiluca__slack_read_history'`+since, id).Scan(&mainReads))
+		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='mcp__noctiluca__slack_read'`+since, id).Scan(&mainReads))
 		require.Greater(t, slack.historyRequests("D_SUBAGENT")-before, mainReads, "the worker must reach the tool hub for its history read")
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='mcp__noctiluca__slack_send'`+since, id).Scan(&mainSends))
 		require.Zero(t, mainSends, "the worker must make the send attempt")

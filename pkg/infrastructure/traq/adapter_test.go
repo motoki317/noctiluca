@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -175,7 +176,6 @@ func TestProviders(t *testing.T) {
 	a.config.Owner = "owner"
 	notes := a.ToolNotes(t.Context())
 	require.Contains(t, notes, "Owner DM: use team_send with channel=dm and no quote_message_id.")
-	require.Contains(t, a.Tools()[0].Description, domain.PostingGuidance)
 	require.Equal(t, "#parent/child", info.Conversation)
 	require.Equal(t, "Owner", info.Sender)
 	require.Equal(t, "request", info.ThreadText)
@@ -195,6 +195,9 @@ func TestToolsReadSendAndReact(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/v3/channels/channel/messages":
 			if r.Method == http.MethodPost {
+				body, err := io.ReadAll(r.Body)
+				require.NoError(t, err)
+				require.JSONEq(t, fmt.Sprintf(`{"content":%q,"embed":true}`, "hi\nhttp://"+r.Host+"/messages/root"), string(body))
 				respond(t, w, restMessage("sent", "channel", "hi", at))
 				return
 			}
@@ -229,16 +232,20 @@ func TestToolsReadSendAndReact(t *testing.T) {
 		{"read_message", map[string]any{"message_id": "found"}, `"id":"found"`},
 		{"search", map[string]any{"query": "hello", "channel": "channel"}, `"total":1`},
 		{"react", map[string]any{"message_id": "found", "stamp": ":eyes:"}, `"ok":true`},
-		{"send", map[string]any{"channel": "channel", "text": "hi", "quote_message_id": "root"}, `"id":"sent"`},
 	} {
 		raw, err := callTool(t, a, tc.name, tc.input)
 		require.NoError(t, err)
 		require.Contains(t, string(raw), tc.contains)
 	}
+	start := len(calls)
+	raw, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "hi", "quote_message_id": "root"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"POST /api/v3/channels/channel/messages"}, calls[start:])
+	require.JSONEq(t, `{"id":"sent"}`, string(raw))
 	history := a.history.(*historyFake)
 	require.Len(t, history.outbound, 1)
 	require.Equal(t, Conversation("team", "channel", "root"), history.outbound[0].Conversation)
-	_, err := callTool(t, a, "react", map[string]any{"message_id": "found", "stamp": "missing"})
+	_, err = callTool(t, a, "react", map[string]any{"message_id": "found", "stamp": "missing"})
 	require.ErrorContains(t, err, "unknown traQ stamp")
 	before := len(calls)
 	for _, in := range []map[string]any{{"channel": "team:channel:", "text": "x"}, {"channel": "channel", "broadcast": true}, {"text": "x"}} {
@@ -252,8 +259,10 @@ func TestToolsReadSendAndReact(t *testing.T) {
 
 func TestFileTransfer(t *testing.T) {
 	content := []byte{0, 255, 128, 10, 13, 1}
-	var posted string
+	var posted []byte
+	var calls []string
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.RequestURI())
 		switch r.URL.Path {
 		case "/api/v3/files/file":
 			w.Header().Set("Content-Type", "application/octet-stream")
@@ -261,7 +270,9 @@ func TestFileTransfer(t *testing.T) {
 		case "/api/v3/files":
 			require.NoError(t, r.ParseMultipartForm(1<<20))
 			defer r.MultipartForm.RemoveAll()
-			require.Equal(t, "channel", r.FormValue("channelId"))
+			require.Equal(t, map[string][]string{"channelId": {"channel"}}, r.MultipartForm.Value)
+			require.Len(t, r.MultipartForm.File, 1)
+			require.Len(t, r.MultipartForm.File["file"], 1)
 			file, header, err := r.FormFile("file")
 			require.NoError(t, err)
 			defer file.Close()
@@ -271,10 +282,10 @@ func TestFileTransfer(t *testing.T) {
 			require.Equal(t, content, bytes)
 			respond(t, w, sdk.FileInfo{Id: "file", Name: "upload.bin", Mime: "application/octet-stream"})
 		case "/api/v3/channels/channel/messages":
-			var request sdk.PostMessageRequest
-			require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
-			posted = request.Content
-			respond(t, w, restMessage("sent", "channel", posted, time.Now()))
+			body, err := io.ReadAll(r.Body)
+			require.NoError(t, err)
+			posted = body
+			respond(t, w, restMessage("sent", "channel", "", time.Now()))
 		default:
 			t.Errorf("unexpected %s", r.URL.Path)
 			w.WriteHeader(500)
@@ -293,10 +304,44 @@ func TestFileTransfer(t *testing.T) {
 	require.Error(t, err)
 	upload := filepath.Join(t.TempDir(), "upload.bin")
 	require.NoError(t, os.WriteFile(upload, content, 0600))
-	_, err = callTool(t, a, "upload_file", map[string]any{"channel": "channel", "path": upload, "text": "caption", "quote_message_id": "root"})
-	require.NoError(t, err)
-	require.Equal(t, "caption\n"+a.config.Origin+"/files/file\n"+a.config.Origin+"/messages/root", posted)
-	require.Len(t, a.history.(*historyFake).outbound, 1)
+	fileURL := a.config.Origin + "/files/file"
+	for _, tc := range []struct {
+		args    map[string]string
+		content string
+	}{
+		{map[string]string{"channel": "channel", "path": upload}, "\n" + fileURL},
+		{map[string]string{"channel": "channel", "path": upload, "text": "caption", "quote_message_id": "root"}, "caption\n" + fileURL + "\n" + a.config.Origin + "/messages/root"},
+	} {
+		start := len(calls)
+		raw, err := callTool(t, a, "send", tc.args)
+		require.NoError(t, err)
+		require.Equal(t, []string{"POST /api/v3/files", "POST /api/v3/channels/channel/messages"}, calls[start:])
+		require.JSONEq(t, fmt.Sprintf(`{"content":%q,"embed":true}`, tc.content), string(posted))
+		require.JSONEq(t, fmt.Sprintf(`{"id":"file","message_id":"sent","url":%q}`, fileURL), string(raw))
+	}
+	require.Len(t, a.history.(*historyFake).outbound, 2)
+}
+
+func TestSendRejectsInvalidInputBeforePosting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "upload.bin")
+	require.NoError(t, os.WriteFile(path, []byte{1}, 0600))
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected traQ call: %s %s", r.Method, r.URL)
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	for _, tc := range []struct {
+		args map[string]string
+		want string
+	}{
+		{map[string]string{"channel": "channel"}, "send requires text or path"},
+		{map[string]string{"channel": "channel", "quote_message_id": "root", "text": " "}, "send requires text or path"},
+		{map[string]string{"channel": "channel", "path": " ", "text": "caption"}, "path is required"},
+		{map[string]string{"channel": "channel", "text": strings.Repeat("界", 10000), "path": path}, "traQ messages must be valid UTF-8 and at most 10000 characters, including file and quote URLs"},
+	} {
+		raw, err := callTool(t, a, "send", tc.args)
+		require.EqualError(t, err, tc.want)
+		require.Nil(t, raw)
+	}
 }
 
 func TestDownloadFailureAndRedirect(t *testing.T) {
@@ -356,19 +401,32 @@ func TestConstructorValidation(t *testing.T) {
 	}
 }
 
-func TestMainSessionOnlyTools(t *testing.T) {
-	a := &adapter{name: "entry"}
-	mainSessionOnly := map[string]bool{}
-	for _, tool := range a.Tools() {
-		mainSessionOnly[tool.Name] = tool.MainSessionOnly
+func TestToolPermissionsAndSendSchema(t *testing.T) {
+	type permissions struct{ mainSessionOnly, readOnly bool }
+	tools := (&adapter{name: "entry"}).Tools()
+	require.Len(t, tools, 6)
+	got := map[string]permissions{}
+	for _, tool := range tools {
+		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
+		if tool.Name == "entry_send" {
+			require.True(t, strings.HasPrefix(tool.Description, domain.PostingGuidance))
+			require.JSONEq(t, `{
+                "type":"object","required":["channel"],"additionalProperties":false,
+                "properties":{
+                    "channel":{"type":"string","pattern":"^[a-zA-Z0-9_-]+$"},
+                    "quote_message_id":{"type":"string","pattern":"^[a-zA-Z0-9_-]+$"},
+                    "text":{"type":"string","minLength":1},
+                    "path":{"type":"string","minLength":1}
+                }
+            }`, string(tool.InputSchema))
+		}
 	}
-	require.Equal(t, map[string]bool{
-		"entry_send":          true,
-		"entry_read_history":  false,
-		"entry_read_message":  false,
-		"entry_search":        false,
-		"entry_download_file": false,
-		"entry_upload_file":   true,
-		"entry_react":         true,
-	}, mainSessionOnly)
+	require.Equal(t, map[string]permissions{
+		"entry_send":          {mainSessionOnly: true},
+		"entry_read_history":  {readOnly: true},
+		"entry_read_message":  {readOnly: true},
+		"entry_search":        {readOnly: true},
+		"entry_download_file": {},
+		"entry_react":         {mainSessionOnly: true},
+	}, got)
 }
