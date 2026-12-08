@@ -69,15 +69,16 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 		}
 	}
 	edit := tools[len(tools)-1]
-	require.Equal(t, `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed.`, edit.Description)
+	require.Equal(t, `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, edit.Description)
 	require.JSONEq(t, `{
 		"type":"object",
 		"properties":{
 			"channel":{"type":"string","minLength":1},
 			"timestamp":{"type":"string","minLength":1},
-			"text":{"type":"string","minLength":1}
+			"text":{"type":"string","minLength":1},
+			"broadcast":{"type":"boolean"}
 		},
-		"required":["channel","timestamp","text"],
+		"required":["channel","timestamp"],
 		"additionalProperties":false
 	}`, string(edit.InputSchema))
 	a.owner = "U1"
