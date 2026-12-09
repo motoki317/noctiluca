@@ -41,7 +41,7 @@ func (c *core) toolNotes(ctx context.Context) string {
 		"- Decide where a task runs when it starts: here or in one subagent. Keep its dependent steps in that one context.\n" +
 		"- Work here on what you already hold, on a lookup whose target you know (a few tool calls with small outputs), and on text you must reason over yourself.\n" +
 		"- Keep open-ended work here, because this session must know the whole state to answer every message. Split it into closed tasks: each a question to answer or a change to make, with a defined result. " +
-		"Give a subagent only a closed task. Delegate one when you need its conclusion, not its material: when it takes more than about ten tool calls, reads over about 10,000 characters (logs, long threads, an issue's events), or needs a fresh review. " +
+		"Give a subagent only a closed task. Delegate one when you need its conclusion, not its material: when it takes more than about ten tool calls, or reads over about 10,000 characters (logs, long threads, an issue's events). " +
 		"Give independent parts their own subagents.\n" +
 		"- If a task here grows past those limits, finish it here, or hand over a part that a short brief states on its own, such as a separate research question.\n" +
 		"- Why: each call in this session re-reads the whole session. Material from other conversations in this session lowers the quality of its work. A subagent's context holds only its task, and its reads stay out of this session. " +
