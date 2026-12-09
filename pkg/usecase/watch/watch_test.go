@@ -90,6 +90,21 @@ func TestWakeupPersistsWithoutDelivery(t *testing.T) {
 	require.NoError(t, take(t, done))
 }
 
+const cutMarker = "(earlier output cut; last 4096 bytes follow)\n"
+
+func TestTailMarksOnlyDroppedBytes(t *testing.T) {
+	var short tail
+	_, _ = short.Write([]byte("ok"))
+	require.Equal(t, "ok", short.String())
+
+	var output tail
+	full := strings.Repeat("x", tailBytes)
+	_, _ = output.Write([]byte(full))
+	require.Equal(t, full, output.String())
+	_, _ = output.Write([]byte("!"))
+	require.Equal(t, cutMarker+full[1:]+"!", output.String())
+}
+
 func TestWatchTailAndShutdownGroup(t *testing.T) {
 	watches, inbox, factory := setup(t)
 	w := factory()
@@ -103,9 +118,9 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	}
 	call("printf '%05000d' 0; printf stderr >&2; exit 7")
 	note := nextNote(t, inbox, 1)
-	prefix := "watch \"printf '%05000d' 0; printf stderr >&2; exit 7\" exited with code 7\n"
+	prefix := "watch \"printf '%05000d' 0; printf stderr >&2; exit 7\" exited with code 7\n" + cutMarker
 	require.True(t, strings.HasPrefix(note, prefix))
-	require.Len(t, note, len(prefix)+4096)
+	require.Len(t, note, len(prefix)+tailBytes)
 	require.True(t, strings.HasSuffix(note, "stderr"))
 	call("sleep 30 & child=$!; echo $child > child.pid; wait")
 	var pid int
