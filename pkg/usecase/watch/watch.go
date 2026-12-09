@@ -179,12 +179,16 @@ const tailBytes = 4096
 type tail struct {
 	mu   sync.Mutex
 	data []byte
+	cut  bool
 }
 
 func (t *tail) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	n := len(p)
+	if n > tailBytes-len(t.data) {
+		t.cut = true
+	}
 	if len(p) >= tailBytes {
 		t.data = append(t.data[:0], p[len(p)-tailBytes:]...)
 	} else {
@@ -199,6 +203,9 @@ func (t *tail) Write(p []byte) (int, error) {
 func (t *tail) String() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.cut {
+		return fmt.Sprintf("(earlier output cut; last %d bytes follow)\n%s", tailBytes, t.data)
+	}
 	return string(t.data)
 }
 
