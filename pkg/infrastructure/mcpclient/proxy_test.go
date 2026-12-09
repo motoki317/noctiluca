@@ -1,16 +1,19 @@
 package mcpclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -213,3 +216,47 @@ func TestShutdownDuringConnect(t *testing.T) {
 }
 
 type unusedInbox struct{ domain.InboxRepository }
+
+func TestProxyCallErrors(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.mcp.AddTool(&mcp.Tool{Name: "send", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return nil, &jsonrpc.Error{Code: -32021, Message: "missing client capability"}
+	})
+	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "oauth.db")})
+	require.NoError(t, err)
+	defer db.Close()
+	repo := repository.NewOAuthTokenRepository(db)
+	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
+	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	hub, err := toolhub.New(toolhub.Config{})
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() { done <- hub.Start(t.Context()) }()
+	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-done) }()
+	var logs bytes.Buffer
+	m, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, slog.New(slog.NewTextHandler(&logs, nil)))
+	require.NoError(t, err)
+	require.NoError(t, m.Connect(t.Context()))
+	defer m.Shutdown(t.Context())
+	client := hubClient(t, hub, "owner")
+	t.Run("server error", func(t *testing.T) {
+		text := elicitationCall(t, client, "tracker_send", `{}`, true)
+		assert.Contains(t, text, "-32021")
+		assert.Contains(t, text, "missing client capability")
+		assert.Contains(t, logs.String(), "missing client capability")
+	})
+	for _, status := range []int{http.StatusBadGateway, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			f.runtimeStatus.Store(int32(status))
+			defer f.runtimeStatus.Store(0)
+			text := elicitationCall(t, client, "tracker_send", `{}`, true)
+			assert.Contains(t, text, "may have run")
+			assert.Contains(t, text, "Check its effect before calling again")
+			assert.NotContains(t, text, "-32005")
+			assert.NotContains(t, text, "rejected")
+			assert.NotContains(t, text, http.StatusText(status))
+			assert.NotContains(t, text, f.server.URL)
+			assert.Contains(t, logs.String(), http.StatusText(status))
+		})
+	}
+}

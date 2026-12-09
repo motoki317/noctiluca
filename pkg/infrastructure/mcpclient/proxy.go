@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
@@ -257,8 +258,14 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 				if authErr := r.tokens.err(); authErr != nil {
 					return nil, authErr
 				}
-				r.logger.WarnContext(ctx, "MCP tool call failed", "server", r.config.Name, "tool", name)
-				return nil, errors.New("external MCP call failed")
+				r.logger.WarnContext(ctx, "MCP tool call failed", "server", r.config.Name, "tool", name, "error", err)
+				var rpcErr *jsonrpc.Error
+				// The SDK uses its private ErrRejected sentinel when no JSON-RPC reply arrives.
+				if errors.As(err, &rpcErr) && (rpcErr.Code != -32005 || rpcErr.Message != "rejected by transport") {
+					return nil, fmt.Errorf("MCP error %d: %s", rpcErr.Code, rpcErr.Message)
+				}
+				// Transport errors can contain private endpoint URLs.
+				return nil, errors.New("MCP server returned no result, so the call may have run. Check its effect before calling again")
 			}
 			if result.NeedsInput() {
 				return inputRequiredResult(name, result, retryEnabled)
