@@ -323,6 +323,35 @@ func TestBufferedStartSurvivesShutdown(t *testing.T) {
 	})
 }
 
+func TestCanceledDeliveryResultBeforeRetirement(t *testing.T) {
+	f := newDeliveryRig(t, Config{})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	f.model.send = func(ctx context.Context, _ domain.UserInput) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	f.runner = New(f.config, f.inbox, repository.NewScheduleRepository(f.db), f.sessions, repository.NewEventRepository(f.db), f.model, &hubFake{closed: make(chan domain.SessionKey, 1)})
+	id := f.enqueue(t, "room", "blocked")
+	_, err := f.runner.pass(ctx)
+	require.NoError(t, err)
+	opened := take(t, f.runner.results)
+	require.Equal(t, modelOpened, opened.kind)
+	require.NoError(t, f.runner.handle(ctx, opened))
+	cancel()
+	// Start can select the delivery result before it selects shutdown and retires the process.
+	out := take(t, f.runner.results)
+	require.Equal(t, inputDeliveryFinished, out.kind)
+	require.NoError(t, f.runner.handle(ctx, out))
+	f.runner.retire(out.process, reconcilerShuttingDown)
+	exit := take(t, f.runner.results)
+	require.Equal(t, pumpExited, exit.kind)
+	require.NoError(t, f.runner.handle(ctx, exit))
+	var attempts int
+	require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
+	require.Zero(t, attempts)
+}
+
 func TestLateInputStartDoesNotRecreateTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newDeliveryRig(t, Config{})

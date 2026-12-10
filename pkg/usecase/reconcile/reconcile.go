@@ -376,9 +376,9 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 
 const handleWriteTimeout = 30 * time.Second
 
-func (r *Reconciler) handle(ctx context.Context, out result) error {
+func (r *Reconciler) handle(runCtx context.Context, out result) error {
 	// Record the delivery even after shutdown cancels ctx, or recovery sends the row again.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), handleWriteTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(runCtx), handleWriteTimeout)
 	defer cancel()
 	p := out.process
 	if out.kind != sessionActionRequested && r.live[p.key] != p {
@@ -392,7 +392,7 @@ func (r *Reconciler) handle(ctx context.Context, out result) error {
 	case noticeDeliveryFinished, preparationFailed, inputDeliveryFinished:
 		item := p.delivering
 		p.delivering = nil
-		if out.err != nil && p.closing {
+		if out.err != nil && (p.closing || runCtx.Err() != nil) {
 			return nil
 		}
 		switch out.kind {
