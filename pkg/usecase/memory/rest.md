@@ -12,7 +12,7 @@ Read `short-term.md` in full. Add what it lacks:
 - Open work, each in an entry as the memory notes describe.
 - Pending `watch` commands and `wake_at` notes, and what each is for.
 
-Save the facts learned across conversations, tasks, and background results under their theme in external memory.
+Save the facts learned across conversations, tasks, and background results under their theme: where the people you work with read them if they can use them, as the memory notes describe, and otherwise in external memory.
 Skip what memory already holds.
 
 ## Learn general principles
@@ -32,7 +32,7 @@ Take each short-term entry:
 
 - Keep open work in short-term memory.
 - Put a general rule in long-term memory. Put a principle that every turn needs in `core.md`.
-- Put a specific fact or procedure in external memory under its theme. This includes specific facts that the owner taught or corrected.
+- Put a specific fact or procedure under its theme, where the memory notes say it belongs. This includes specific facts that the owner taught or corrected.
 - Delete finished work, logs of past reports, and superseded facts.
 
 Read the destination file or page in full first.
@@ -41,6 +41,7 @@ Then add the item, update the entry that covers it, delete entries that it makes
 ## Restructure
 
 - Organize external memory by theme, so that anyone can find a fact by its topic.
+- Move what others can use out of external memory to where they read it, and leave a link.
 - Give a theme with several pages a hub page that links them. Merge duplicate pages.
 - Merge another person's page with yours only when the two obviously duplicate each other. Propose other changes to their pages.
 - Merge rules that say the same thing. Move a rule that only one procedure needs into that procedure. Delete obsolete rules.

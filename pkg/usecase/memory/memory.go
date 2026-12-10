@@ -32,7 +32,7 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"Delete an entry when its done condition holds.\n"+
 				"  - Long-term, core.md and long-term/: rules generalized from repeated experience, with few specific facts. core.md holds what every turn needs and an index of long-term/. "+
 				"It also points to at most ten theme hubs. A theme hub is a page that links the pages of one external theme.\n"+
-				"  - External: specific facts and procedures, organized by theme. If the owner connected a knowledge system, put the shareable ones there. Put all others under external/. "+
+				"  - External: specific facts and procedures, organized by theme. Work out loud: put what the people you work with can use, such as how their systems work, procedures, and decisions, where they read it: a knowledge system the owner connected, or the docs of the repository it concerns. Link to it from your memory instead of copying it. Keep under external/ only what concerns you and the owner, and what may not be shared. "+
 				"procedures/ holds procedures. The heartbeat and rest schedules send procedures built into noctiluca. procedures/heartbeat.md and procedures/rest.md hold this instance's own steps for them.\n"+
 				"- Keep your memory as small as you can, so that it stays easy to read and follow. Keep each file under 8 KB. "+
 				"Where a conversation, a file, or a ticket holds the details, link to it instead of copying them. "+
