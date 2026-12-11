@@ -437,7 +437,7 @@ func TestDynamicLoginWithOpenHandshake(t *testing.T) {
 
 	err := Login(t.Context(), config, "", repo, browser(t), nil)
 	require.ErrorContains(t, err, "MCP server did not request OAuth authorization")
-	assert.Contains(t, err.Error(), "needs client_id and authorization_server (docs/running.md#mcp-servers)")
+	assert.Contains(t, err.Error(), "needs client_id and authorization_server (https://noctiluca.toki317.dev/mcp-servers.html)")
 	assert.EqualValues(t, 1, f.initializations.Load())
 	assert.Zero(t, f.registrations.Load())
 	assert.Zero(t, f.authorizations.Load())
