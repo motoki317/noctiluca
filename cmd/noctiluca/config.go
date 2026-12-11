@@ -184,7 +184,7 @@ type labeledTokenRef struct {
 func (c *Config) tokenRefs() []labeledTokenRef {
 	var refs []labeledTokenRef
 	for i := range c.Messaging {
-		formatError := fmt.Sprintf("invalid config: messaging entry %d: write each token as {env: NAME} or {file: path}", i+1)
+		formatError := fmt.Sprintf("invalid config: messaging entry %d: write each token as a map with one key: env (an environment variable name) or file (a path)", i+1)
 		for _, ref := range c.Messaging[i].tokenRefs() {
 			refs = append(refs, labeledTokenRef{ref: ref, formatError: formatError})
 		}
@@ -192,12 +192,12 @@ func (c *Config) tokenRefs() []labeledTokenRef {
 	for i := range c.MCPServers {
 		refs = append(refs, labeledTokenRef{
 			ref:         &c.MCPServers[i].ClientSecretRef,
-			formatError: fmt.Sprintf("invalid config: MCP server entry %d: write client_secret as {env: NAME} or {file: path}", i+1),
+			formatError: fmt.Sprintf("invalid config: MCP server entry %d: write client_secret as a map with one key: env (an environment variable name) or file (a path)", i+1),
 		})
 	}
 	return append(refs, labeledTokenRef{
 		ref:         &c.Events.Token,
-		formatError: "invalid config: write events.token as {env: NAME} or {file: path}",
+		formatError: "invalid config: write events.token as a map with one key: env (an environment variable name) or file (a path)",
 	})
 }
 
@@ -318,6 +318,12 @@ func loadConfig(path string) (Config, error) {
 	return config, mcpclient.Validate(config.mcpServerConfigs())
 }
 
+// Block style, like the docs, so users can paste it into the config.
+const modelCommandExample = `model:
+  command:
+    - claude
+    - --strict-mcp-config`
+
 func validateConfigShape(v *viper.Viper) ([]any, error) {
 	// Viper's UnmarshalExact ignores unknown keys with null or empty-map values, so check presence.
 	keys := v.AllKeys()
@@ -327,16 +333,16 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 		}
 	}
 	if _, set := os.LookupEnv("NOCTILUCA_MODEL_EXECUTABLE"); set {
-		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list such as [claude, --strict-mcp-config] in the config file")
+		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n" + modelCommandExample)
 	}
 	if v.InConfig("model.executable") || slices.Contains(keys, "model.executable") {
-		return nil, errors.New("replace model.executable with model.command, a list such as [claude, --strict-mcp-config]")
+		return nil, errors.New("replace model.executable with model.command, a list such as:\n" + modelCommandExample)
 	}
 	if _, set := os.LookupEnv("NOCTILUCA_MODEL_COMMAND"); set {
 		return nil, errors.New("unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
 	}
 	if raw := v.Get("model.command"); raw != nil || slices.Contains(keys, "model.command") {
-		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as [claude, --strict-mcp-config]")
+		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" + modelCommandExample)
 		command, ok := raw.([]any)
 		if !ok || len(command) == 0 {
 			return nil, invalid
