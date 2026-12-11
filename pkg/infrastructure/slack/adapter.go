@@ -37,7 +37,8 @@ type adapter struct {
 	ownerDM            string
 	name               string
 	owner              string
-	names              sync.Map
+	users              sync.Map
+	channelNames       sync.Map
 	joinedThreads      sync.Map
 	acceptConversation func(domain.ConversationRef) bool
 	life               lifecycle.Group

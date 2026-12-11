@@ -158,13 +158,13 @@ type attachmentView struct {
 	Fallback string `json:"fallback,omitempty"`
 }
 
-func attachmentsView(attachments []sdk.Attachment) []attachmentView {
+func (a *adapter) attachmentsView(ctx context.Context, attachments []sdk.Attachment) []attachmentView {
 	var result []attachmentView
-	for _, a := range attachments {
-		if text := blockText(a.Blocks); text != "" {
-			result = append(result, attachmentView{Text: text})
-		} else if a.Title != "" || a.Text != "" || a.Fallback != "" {
-			result = append(result, attachmentView{Title: a.Title, Text: a.Text, Fallback: a.Fallback})
+	for _, att := range attachments {
+		if text := blockText(att.Blocks); text != "" {
+			result = append(result, attachmentView{Text: a.RenderText(ctx, text)})
+		} else if att.Title != "" || att.Text != "" || att.Fallback != "" {
+			result = append(result, attachmentView{Title: a.RenderText(ctx, att.Title), Text: a.RenderText(ctx, att.Text), Fallback: a.RenderText(ctx, att.Fallback)})
 		}
 	}
 	return result
@@ -175,11 +175,11 @@ type reactionView struct {
 	Count int    `json:"count"`
 }
 
-func messagesView(messages []sdk.Message) []messageView {
+func (a *adapter) messagesView(ctx context.Context, messages []sdk.Message) []messageView {
 	result := make([]messageView, 0, len(messages))
 	for _, m := range messages {
-		v := messageView{User: m.User, Text: messageBodyText(m.Text, m.Blocks), Timestamp: m.Timestamp, Thread: m.ThreadTimestamp}
-		v.Attachments = attachmentsView(m.Attachments)
+		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), Timestamp: m.Timestamp, Thread: m.ThreadTimestamp}
+		v.Attachments = a.attachmentsView(ctx, m.Attachments)
 		for _, f := range m.Files {
 			v.Files = append(v.Files, domain.Attachment{Ref: f.ID, Name: f.Name, MIMEType: f.Mimetype})
 		}
@@ -204,6 +204,30 @@ func (a *adapter) needsUserToken(err error) bool {
 	return a.reader != a.bot && errors.As(err, &response) && (response.Err == "not_in_channel" || response.Err == "channel_not_found")
 }
 
+func (a *adapter) replies(ctx context.Context, params *sdk.GetConversationRepliesParameters) ([]sdk.Message, bool, string, error) {
+	messages, more, cursor, err := a.bot.GetConversationRepliesContext(ctx, params)
+	if a.needsUserToken(err) {
+		return a.reader.GetConversationRepliesContext(ctx, params)
+	}
+	return messages, more, cursor, err
+}
+
+func (a *adapter) resultContext(ctx context.Context, in toolInput, page []sdk.Message) map[string]any {
+	result := map[string]any{"channel": a.channelName(ctx, in.Channel, "")}
+	if in.Thread != "" {
+		root := a.rootText(ctx, in.Channel, in.Thread, page)
+		line, _, _ := strings.Cut(root, "\n")
+		chars := []rune(a.RenderText(ctx, strings.TrimSpace(line)))
+		if len(chars) > 80 {
+			chars = append(chars[:80], '…')
+		}
+		if len(chars) > 0 {
+			result["thread"] = string(chars)
+		}
+	}
+	return result
+}
+
 func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 	params := &sdk.GetConversationRepliesParameters{
 		ChannelID: in.Channel,
@@ -213,13 +237,11 @@ func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 		Oldest:    in.Oldest,
 		Latest:    in.Latest,
 	}
-	messages, more, cursor, err := a.bot.GetConversationRepliesContext(ctx, params)
-	if a.needsUserToken(err) {
-		messages, more, cursor, err = a.reader.GetConversationRepliesContext(ctx, params)
-	}
+	messages, more, cursor, err := a.replies(ctx, params)
 	if err != nil {
 		return nil, slackError("read Slack thread failed", err)
 	}
+	result := a.resultContext(ctx, in, messages)
 	// Slack can return the thread parent outside the requested time range.
 	if in.Oldest != "" || in.Latest != "" {
 		oldest, latest := timestamp(in.Oldest), timestamp(in.Latest)
@@ -228,7 +250,10 @@ func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 			return (in.Oldest != "" && !at.After(oldest)) || (in.Latest != "" && !at.Before(latest))
 		})
 	}
-	return map[string]any{"messages": messagesView(messages), "has_more": more, "next_cursor": cursor}, nil
+	result["messages"] = a.messagesView(ctx, messages)
+	result["has_more"] = more
+	result["next_cursor"] = cursor
+	return result, nil
 }
 
 func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
@@ -246,7 +271,11 @@ func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, slackError("read Slack history failed", err)
 	}
-	return map[string]any{"messages": messagesView(result.Messages), "has_more": result.HasMore, "next_cursor": result.ResponseMetaData.NextCursor}, nil
+	response := a.resultContext(ctx, in, nil)
+	response["messages"] = a.messagesView(ctx, result.Messages)
+	response["has_more"] = result.HasMore
+	response["next_cursor"] = result.ResponseMetaData.NextCursor
+	return response, nil
 }
 
 func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
@@ -256,8 +285,8 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	}
 	matches := make([]map[string]any, 0, len(result.Matches))
 	for _, m := range result.Matches {
-		match := map[string]any{"channel": m.Channel.ID, "user": m.User, "text": messageBodyText(m.Text, m.Blocks), "ts": m.Timestamp, "permalink": m.Permalink}
-		if attachments := attachmentsView(m.Attachments); len(attachments) > 0 {
+		match := map[string]any{"channel": m.Channel.ID, "user": a.mention(ctx, m.User), "text": a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), "ts": m.Timestamp, "permalink": m.Permalink}
+		if attachments := a.attachmentsView(ctx, m.Attachments); len(attachments) > 0 {
 			match["attachments"] = attachments
 		}
 		matches = append(matches, match)
@@ -346,14 +375,18 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
 	}
 	// The user token may lack access to files the bot uploads.
 	info, _, _, err := a.bot.GetFileInfoContext(ctx, result.ID, 0, 0)
-	var response sdk.SlackErrorResponse
-	if a.reader != a.bot && errors.As(err, &response) && response.Err == "missing_scope" {
+	var sdkErr sdk.SlackErrorResponse
+	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
 		info, _, _, err = a.reader.GetFileInfoContext(ctx, result.ID, 0, 0)
 	}
+	response := a.resultContext(ctx, in, nil)
+	response["id"] = result.ID
 	if err != nil {
-		return map[string]string{"id": result.ID, "warning": "Uploaded, but could not read the permalink."}, nil
+		response["warning"] = "Uploaded, but could not read the permalink."
+	} else {
+		response["permalink"] = info.Permalink
 	}
-	return map[string]string{"id": result.ID, "permalink": info.Permalink}, nil
+	return response, nil
 }
 
 func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, filename string) (string, error) {
@@ -422,7 +455,9 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	if err := a.record(ctx, id, ref, message); err != nil {
 		return nil, err
 	}
-	return map[string]string{"id": id}, nil
+	result := a.resultContext(ctx, in, nil)
+	result["id"] = id
+	return result, nil
 }
 
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
