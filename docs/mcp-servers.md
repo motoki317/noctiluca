@@ -16,7 +16,7 @@ By default, `mcp-login` registers noctiluca with the authorization server by its
 
 Register the client as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port. Open the login URL in a browser that can reach that address, typically on the same machine.
 
-In Docker, run `mcp-login` with [host networking](docker.md#host-networking). Add `--env-file` if `client_secret` uses `{env: NAME}`:
+In Docker, run `mcp-login` with [host networking](docker.md#host-networking). Add `--env-file` if the config reads `client_secret` with `env`:
 
 ```sh
 docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca \
@@ -31,9 +31,11 @@ Google's MCP servers require a client that you register ([Google's guide](https:
 mcp_servers:
   - name: gmail
     url: https://gmailmcp.googleapis.com/mcp/v1
-    scopes: [SCOPE]  # the scopes that you need, from Google's guide
+    scopes:
+      - SCOPE  # the scopes that you need, from Google's guide
     client_id: CLIENT_ID
-    client_secret: {file: gmail-client-secret}
+    client_secret:
+      file: gmail-client-secret
     authorization_server: https://accounts.google.com
 ```
 

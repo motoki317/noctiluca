@@ -29,5 +29,5 @@
 - Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side in a code group. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
 - The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in `docs/docker.md`.
 - Put details by topic in their own pages (services, model CLIs, platforms, memory, MCP servers, Docker), not in the quick start.
-- Write `model.command` in examples as a YAML block list, one `- item` per line, so readers see that it is a list.
+- Write YAML in docs and examples in block style, one key or `- item` per line, never `{k: v}` or `[a, b]`. The one exception is `trust: {}`: YAML has no block form for an empty mapping, and omitting `trust` lets anyone start turns. For any other empty map or list, omit the key.
 - After a docs change, run `npm ci && npm run build` in `docs/`. The build fails on dead links.

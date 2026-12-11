@@ -6,7 +6,7 @@ noctiluca reads one YAML file. Every key below is optional unless it says **Requ
 |---|---|
 | [`messaging`](#messaging) | none. **Required**, at least one entry |
 | [`model.type`](#model-type) | `claude` |
-| [`model.command`](#model-command) | `[<model.type>]`, or `[agy, acp]` for agy |
+| [`model.command`](#model-command) | the CLI that `model.type` names, or `agy acp` |
 | [`model.name`](#model-name) | the CLI's default model |
 | [`model.reasoning_effort`](#model-reasoning-effort) | the CLI's default effort |
 | [`model.workdir`](#model-workdir) | `work` beside `database.path` |
@@ -16,8 +16,8 @@ noctiluca reads one YAML file. Every key below is optional unless it says **Requ
 | [`events`](#events) | off |
 | [`heartbeat`](#heartbeat) | on, every `1h` |
 | [`rest`](#rest) | off, at `0 4 * * *` UTC when on |
-| [`cron`](#cron) | `[]` |
-| [`mcp_servers`](#mcp-servers) | `[]` |
+| [`cron`](#cron) | none |
+| [`mcp_servers`](#mcp-servers) | none |
 | [`log.level`](#log-level) | `INFO` |
 
 ## Config file
@@ -35,8 +35,13 @@ noctiluca --config ~/.config/noctiluca/config.yaml run
 Write each token or secret as one of these:
 
 ```yaml
-bot_token: {env: SLACK_BOT_TOKEN}   # read from environment variable SLACK_BOT_TOKEN
-bot_token: {file: slack-bot-token}  # read from this file
+bot_token:
+  env: SLACK_BOT_TOKEN   # read from environment variable SLACK_BOT_TOKEN
+```
+
+```yaml
+bot_token:
+  file: slack-bot-token  # read from this file
 ```
 
 noctiluca trims surrounding whitespace and stops at startup if the value is empty or contains whitespace. Use either `env` or `file`, not both.
@@ -59,8 +64,10 @@ messaging:
     type: slack
     owner: U0123ABCD
     slack:
-      app_token: {file: slack-app-token}
-      bot_token: {file: slack-bot-token}
+      app_token:
+        file: slack-app-token
+      bot_token:
+        file: slack-bot-token
     trust: {}
 ```
 
@@ -112,7 +119,17 @@ Who can start turns. Every turn can run shell commands, so read [Trust](design.m
 |---|---|
 | omitted | Anyone who can reach the bot |
 | `trust: {}` | Only the owner |
-| `trust: {users: [...], groups: [...], bots: [...]}` | The owner and the listed senders |
+| `trust` with `users`, `groups`, or `bots` | The owner and the listed senders |
+
+`trust: {}` uses `{}` because YAML has no block form for an empty mapping, and omitting `trust` lets anyone start turns. To list senders:
+
+```yaml
+    trust:
+      users:
+        - U0123FRIEND
+      groups:
+        - S0123TEAM
+```
 
 - `users`: user IDs.
 - `groups`: Slack user group IDs (`S…`), Discord role IDs, or traQ group UUIDs. Discord needs the Server Members intent for this.
@@ -133,7 +150,11 @@ Overrides for single channels or DMs. Each override also covers the threads in t
       - id: C0123SUPPORT
         require_mention: true
       - id: C0123ALERTS
-        trust: {groups: [S0123ONCALL], bots: [U0123ALERTBOT]}
+        trust:
+          groups:
+            - S0123ONCALL
+          bots:
+            - U0123ALERTBOT
 ```
 
 | Key | Description |
@@ -250,8 +271,10 @@ External MCP servers whose tools the agent can use. Log in to each once with `no
 mcp_servers:
   - name: tracker
     url: https://tracker.example/mcp
-    scopes: [read]
-    tools: [search]
+    scopes:
+      - read
+    tools:
+      - search
 ```
 
 | Key | Description |

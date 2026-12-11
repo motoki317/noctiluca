@@ -5,9 +5,11 @@ messaging:
     type: slack
     owner: U_OWNER_ID  # your Slack member ID
     slack:
-      app_token: {file: slack-app-token}
-      bot_token: {file: slack-bot-token}
-    trust: {}  # only the owner starts turns
+      app_token:
+        file: slack-app-token
+      bot_token:
+        file: slack-bot-token
+    trust: {}  # only the owner starts turns. Omitting trust lets anyone.
 model:
   command:
     - claude

@@ -1,6 +1,6 @@
 # Run as a service
 
-The service manager must put Git and the model CLI on `PATH`, or you can put the model CLI's absolute path first in [`model.command`](configuration.md#model-command). If the config reads a token with `{env: NAME}`, the service manager must also provide `NAME`. Tokens in `{file: path}` work everywhere.
+The service manager must put Git and the model CLI on `PATH`, or you can put the model CLI's absolute path first in [`model.command`](configuration.md#model-command). If the config reads a token with `env`, the service manager must also provide that variable. Tokens read with `file` work everywhere.
 
 ## systemd (Linux)
 
@@ -14,7 +14,7 @@ journalctl --user -u noctiluca.service -f
 
 - The unit runs `~/.local/bin/noctiluca` with `~/.config/noctiluca/config.yaml`.
 - A user unit does not read your login shell's `PATH`. Add any missing directory for Git or the model CLI to the `PATH` line in the unit.
-- For `{env: NAME}` tokens, write an unquoted `NAME=value` line for each in `~/.config/noctiluca/environment` (mode 0600).
+- For tokens read with `env`, write an unquoted `NAME=value` line for each in `~/.config/noctiluca/environment` (mode 0600).
 
 ## launchd (macOS)
 
@@ -26,7 +26,7 @@ tail -f ~/Library/Logs/noctiluca.log
 launchctl kickstart -k gui/$(id -u)/noctiluca  # restart
 ```
 
-- launchd has no environment file, so write every token as `{file: path}` with mode 0600.
+- launchd has no environment file, so read every token with `file`, from a file with mode 0600.
 - launchd does not read your login shell's `PATH` either. Add any missing directory for Git or the model CLI to the `PATH` in the plist.
 - If noctiluca crashes under launchd, the model CLI and the commands it started can keep running. noctiluca starts each in its own process group, and launchd cleans up only noctiluca's group.
 
@@ -40,7 +40,7 @@ docker logs -f noctiluca
 
 - `-e TZ=` sets the time zone (default UTC) that the agent sees on each input.
 - `--restart unless-stopped` restarts the container when it exits and when the Docker daemon starts, unless you stopped it with `docker stop noctiluca`.
-- For `{env: NAME}` tokens, write the environment file as for systemd and add `--env-file ~/.config/noctiluca/environment`.
+- For tokens read with `env`, write the environment file as for systemd and add `--env-file ~/.config/noctiluca/environment`.
 - After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`.
 
 To upgrade noctiluca, pull the image and recreate the container:

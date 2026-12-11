@@ -19,7 +19,8 @@ messaging:
     type: discord
     owner: "123456789012345678"  # your Discord user ID
     discord:
-      token: {file: discord-bot-token}
+      token:
+        file: discord-bot-token
     trust: {}
 ```
 
@@ -40,6 +41,7 @@ messaging:
     owner: 01234567-89ab-cdef-0123-456789abcdef  # your traQ user UUID
     traq:
       origin: https://q.example.com
-      access_token: {file: traq-bot-token}
+      access_token:
+        file: traq-bot-token
     trust: {}
 ```

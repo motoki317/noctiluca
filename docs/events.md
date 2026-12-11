@@ -13,7 +13,8 @@ Create the token that every sender presents, add [`events`](configuration.md#eve
 ```yaml
 events:
   listen: 127.0.0.1:8790
-  token: {file: events-token}
+  token:
+    file: events-token
 ```
 
 ## Send an event
