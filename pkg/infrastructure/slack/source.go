@@ -38,23 +38,39 @@ type userIdentity struct {
 
 func (u userIdentity) name() string { return cmp.Or(u.display, u.real, u.handle) }
 
+func identity(user sdk.User) userIdentity {
+	return userIdentity{handle: user.Name, display: user.Profile.DisplayName, real: user.RealName, deleted: user.Deleted, bot: user.IsBot}
+}
+
+func (a *adapter) fetchUser(ctx context.Context, id string) (userIdentity, error) {
+	user, err := a.bot.GetUserInfoContext(ctx, id)
+	if err != nil {
+		return userIdentity{}, err
+	}
+	u := identity(*user)
+	if u.name() != "" {
+		a.usersMu.Lock()
+		defer a.usersMu.Unlock()
+		if a.users == nil {
+			a.users = make(map[string]userIdentity)
+		}
+		a.users[id] = u
+	}
+	return u, nil
+}
+
 func (a *adapter) lookupName(ctx context.Context, id string) string {
 	if id == "" {
 		return ""
 	}
-	if cached, ok := a.users.Load(id); ok {
-		return cached.(userIdentity).name()
+	a.usersMu.RLock()
+	u, ok := a.users[id]
+	a.usersMu.RUnlock()
+	if ok {
+		return u.name()
 	}
-	user, err := a.bot.GetUserInfoContext(ctx, id)
-	if err != nil {
-		return ""
-	}
-	identity := userIdentity{handle: user.Name, display: user.Profile.DisplayName, real: user.RealName, deleted: user.Deleted, bot: user.IsBot}
-	name := identity.name()
-	if name != "" {
-		a.users.Store(id, identity)
-	}
-	return name
+	u, _ = a.fetchUser(ctx, id)
+	return u.name()
 }
 
 func (a *adapter) userName(ctx context.Context, id string) string {

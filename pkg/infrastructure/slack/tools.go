@@ -49,7 +49,7 @@ Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not 
 - Bold takes two asterisks, because one makes italics.
 - Start each list item with "- " or "1. ", because "•" stays plain text.
 - Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
-- Mentions such as <@U…> and <#C…> work as in mrkdwn.
+- Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
 If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
 For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.
@@ -126,18 +126,7 @@ func (a *adapter) Tools() []domain.Tool {
 			return a.react(ctx, in)
 		}),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
-		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
-			if in.Path != "" {
-				return a.upload(ctx, in)
-			}
-			if in.Title != "" {
-				return nil, errors.New("title requires path")
-			}
-			if in.Text == "" {
-				return nil, errors.New("send requires text or path")
-			}
-			return a.sendTool(ctx, in)
-		}),
+		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
@@ -322,7 +311,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	return map[string]string{"path": in.Path, "id": file.ID}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
+func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, error) {
 	if in.Broadcast && in.Thread == "" {
 		return nil, errors.New("broadcast requires thread_ts")
 	}
@@ -446,6 +435,26 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
+	if in.Path == "" {
+		if in.Title != "" {
+			return nil, errors.New("title requires path")
+		}
+		if in.Text == "" {
+			return nil, errors.New("send requires text or path")
+		}
+	}
+	text, ms, err := a.resolveText(ctx, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	in.Text = text
+	if in.Path != "" {
+		r, err := a.upload(ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		return ms.report(r), nil
+	}
 	ref := Conversation(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	id, err := a.post(ctx, ref, message, in.Broadcast)
@@ -457,21 +466,25 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	}
 	result := a.resultContext(ctx, in, nil)
 	result["id"] = id
-	return result, nil
+	return ms.report(result), nil
 }
 
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if (in.Text != "") == in.Broadcast {
 		return nil, errors.New("set exactly one of text or broadcast: true")
 	}
-	option := sdk.MsgOptionMarkdownText(in.Text)
+	text, ms, err := a.resolveText(ctx, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	option := sdk.MsgOptionMarkdownText(text)
 	if in.Broadcast {
 		option = sdk.MsgOptionBroadcast()
 	}
 	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, option); err != nil {
 		return nil, slackError("edit Slack message failed", err)
 	}
-	return map[string]bool{"ok": true}, nil
+	return ms.report(map[string]any{"ok": true}), nil
 }
 
 func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {

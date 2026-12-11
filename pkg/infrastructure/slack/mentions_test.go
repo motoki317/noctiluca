@@ -1,0 +1,258 @@
+package slack
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+const peerJSON = `{"id":"U_PEER","name":"peer","real_name":"Peer Reader","profile":{"display_name":"P|Q > R"}}`
+const membersJSON = `{"ok":true,"members":[` + peerJSON + `,{"id":"U_BOT","name":"robot","real_name":"Shared","is_bot":true},{"id":"U_OTHER","name":"other","real_name":"Shared"},{"id":"U_OLD","name":"former","deleted":true},{"id":"U_TYPES","name":"types"},{"id":"U_NEW","name":"new","profile":{"display_name":"New User"},"real_name":"New Person"},{"id":"U_OWNER","name":"owner"}]}`
+
+func TestBoundaryValidNames(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users.list" {
+			t.Errorf("unexpected %s", r.URL.Path)
+			http.Error(w, "unexpected request", 500)
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"members":[{"id":"U_ONE","name":"peer","profile":{"display_name":"Peer T"}},{"id":"U_TWO","name":"two","profile":{"display_name":"Peer A"}}]}`)
+	}, false)
+	for _, tc := range []struct{ text, want string }{
+		{"@peer thanks", "<@U_ONE> thanks"},
+		{"@peer another question", "<@U_ONE> another question"},
+		{"@peer t here", "<@U_ONE> here"},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			got, _, err := a.resolveText(t.Context(), tc.text)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+	_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Text: "@peer a quick question"})
+	require.ErrorContains(t, err, "ambiguous @peer a: U_ONE (Peer T / peer), U_TWO (Peer A / two)")
+	require.ErrorContains(t, err, "Nothing was posted")
+}
+
+func TestInlineCodeParagraphBoundary(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users.info" {
+			t.Errorf("unexpected %s", r.URL.Path)
+			http.Error(w, "unexpected request", 500)
+			return
+		}
+		fmt.Fprint(w, `{"ok":true,"user":`+peerJSON+`}`)
+	}, false)
+	for _, sep := range []string{"\n\n", "\r\n \t\r\n", "\r\r"} {
+		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Text: "Press ` to open." + sep + "Ask <@U_PEER|wrong> about `help`."})
+		require.ErrorContains(t, err, "does not match U_PEER")
+	}
+	const span = "`first line\r\n<@U_PEER|wrong>`"
+	got, ms, err := a.resolveText(t.Context(), span)
+	require.NoError(t, err)
+	require.Equal(t, span, got)
+	require.Empty(t, ms)
+}
+
+func TestMentionLookupFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		retry      bool
+	}{
+		{"missing", `{"ok":false,"error":"user_not_found"}`, 200, false},
+		{"deleted", `{"ok":true,"user":{"name":"former","deleted":true}}`, 200, false},
+		{"rate limited", "", 429, true}, {"unavailable", "", 503, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/users.info" {
+					t.Errorf("unexpected %s", r.URL.Path)
+					http.Error(w, "unexpected request", 500)
+					return
+				}
+				w.Header().Set("Retry-After", "1")
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}, false)
+			_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Text: "<@U_PEER|peer>"})
+			require.ErrorContains(t, err, "<@U_PEER|peer>")
+			require.ErrorContains(t, err, "Nothing was posted")
+			if tc.retry {
+				require.ErrorContains(t, err, "lookup failed")
+				require.ErrorContains(t, err, "retry")
+				require.NotContains(t, err.Error(), "copy")
+			} else {
+				require.ErrorContains(t, err, "cannot identify")
+			}
+		})
+	}
+}
+
+func TestOutgoingMentions(t *testing.T) {
+	var payloads []string
+	lists := 0
+	renamed := false
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/users.info":
+			if r.FormValue("user") == "U_PEER" {
+				if renamed {
+					fmt.Fprint(w, `{"ok":true,"user":{"name":"new-handle"}}`)
+				} else {
+					fmt.Fprint(w, `{"ok":true,"user":`+peerJSON+`}`)
+				}
+			} else {
+				fmt.Fprint(w, `{"ok":false,"error":"user_not_found"}`)
+			}
+		case "/users.list":
+			lists++
+			require.Equal(t, "200", r.FormValue("limit"))
+			require.Equal(t, "xoxb-test", r.FormValue("token"))
+			fmt.Fprint(w, membersJSON)
+		case "/chat.postMessage", "/chat.update":
+			payloads = append(payloads, r.FormValue("markdown_text"))
+			fmt.Fprint(w, `{"ok":true,"ts":"2.0"}`)
+		case "/conversations.info":
+			fmt.Fprint(w, `{"ok":true,"channel":{"name":"test"}}`)
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+		}
+	}, false)
+	copied := a.RenderText(t.Context(), "<@U_PEER>")
+	row := a.RenderText(t.Context(), "| <@U_PEER> | 3 |")
+	tableToken := strings.TrimSuffix(strings.TrimPrefix(row, "| "), " | 3 |")
+	var result struct{ Mentions []string }
+	for _, token := range []string{copied, tableToken} {
+		got := invoke(t, a, "slack_send", map[string]string{"text": token, "channel": "C_TEST"})
+		require.Equal(t, "<@U_PEER>", payloads[len(payloads)-1])
+		require.NoError(t, json.Unmarshal(got, &result))
+		require.Equal(t, []string{token + " → U_PEER (P|Q > R / Peer Reader)"}, result.Mentions)
+	}
+	require.Zero(t, lists)
+	t.Run("escaped delimiter", func(t *testing.T) {
+		text, _, err := a.resolveText(t.Context(), "\\` @unknown `")
+		require.ErrorContains(t, err, "@unknown")
+		require.Empty(t, text)
+	})
+	t.Run("unmatched link end", func(t *testing.T) {
+		_, _, err := a.resolveText(t.Context(), "[ok](url) then ](<@U_MISSING>)")
+		require.ErrorContains(t, err, "<@U_MISSING>")
+	})
+	const literal = `https://x.test/@peer [docs](https://x.test/@missing "Title") user:@peer ` + "name@peer 3@peer .@peer _@peer -@peer `@peer` `` `@peer` ``\n```go\n@peer\n```\n~~~go\n@peer\n~~~~\n<https://example.test/@peer|@peer> [label](https://example.test/(x)/@peer) @here @channel @everyone"
+	for _, tool := range []string{"slack_send", "slack_edit"} {
+		got := invoke(t, a, tool, map[string]string{"channel": "C_TEST", "timestamp": "1.0", "text": literal + " [@PeEr](url) @Peer Reader 担当は@peerさんです @peer. <@U_PEER> @robot"})
+		require.Equal(t, literal+" [<@U_PEER>](url) <@U_PEER> 担当は<@U_PEER>さんです <@U_PEER>. <@U_PEER> <@U_BOT>", payloads[len(payloads)-1])
+		require.NoError(t, json.Unmarshal(got, &result))
+		require.Equal(t, []string{"@PeEr → U_PEER (P|Q > R / Peer Reader)", "@Peer Reader → U_PEER (P|Q > R / Peer Reader)", "@peer → U_PEER (P|Q > R / Peer Reader)", "@peer → U_PEER (P|Q > R / Peer Reader)", "<@U_PEER> → U_PEER (P|Q > R / Peer Reader)", "@robot → U_BOT (Shared)"}, result.Mentions)
+	}
+	require.Equal(t, 1, lists)
+	path := filepath.Join(t.TempDir(), "file.gif")
+	require.NoError(t, os.WriteFile(path, []byte("GIF89a"), 0600))
+	for _, mode := range []string{"send", "edit", "upload", "broadcast image"} {
+		t.Run(mode, func(t *testing.T) {
+			in := map[string]any{"channel": "C_TEST", "text": "@former @peerx @peer_2 @peer-2 @peer2 @peer.id @types/node @Shared <@U_PEER|wrong> <@U_MISSING>", "thread_ts": "1.0"}
+			tool := "slack_send"
+			switch mode {
+			case "edit":
+				tool = "slack_edit"
+				in["timestamp"] = "1.0"
+			case "upload", "broadcast image":
+				in["path"] = path
+				in["broadcast"] = mode == "broadcast image"
+			}
+			args, _ := json.Marshal(in)
+			_, err := namedTool(t, a, tool).Handler(t.Context(), args)
+			for _, msg := range []string{"unknown @former", "unknown @peerx", "unknown @peer_2", "unknown @peer-2", "unknown @peer2", "@peer.id", "@types/node", "ambiguous @Shared", "U_BOT (Shared / robot)", "U_OTHER (Shared / other)", "<@U_PEER|wrong>", "U_PEER (P|Q > R / Peer Reader / peer)", "<@U_MISSING>", "backticks", "handle", "<@U…|name>"} {
+				require.ErrorContains(t, err, msg)
+			}
+			require.Len(t, payloads, 4)
+		})
+	}
+	for _, broadcast := range []bool{false, true} {
+		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Thread: "1", Path: path, Broadcast: broadcast, Text: strings.Repeat("界", 11994) + " @peer"})
+		require.ErrorContains(t, err, "12000")
+	}
+	renamed = true
+	_, err := a.sendTool(t.Context(), toolInput{Channel: "C", Text: copied})
+	require.ErrorContains(t, err, "U_PEER (new-handle)")
+	require.Len(t, payloads, 4)
+}
+
+func TestMentionDirectoryRefresh(t *testing.T) {
+	var pages []string
+	name := "first"
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/users.list", r.URL.Path)
+		c := r.FormValue("cursor")
+		pages = append(pages, c)
+		if c == "" {
+			fmt.Fprint(w, `{"ok":true,"members":[],"response_metadata":{"next_cursor":"next"}}`)
+		} else {
+			fmt.Fprintf(w, `{"ok":true,"members":[{"id":"U_PEER","name":%q}]}`, name)
+		}
+	}, false)
+	resolve := func(text string) error { _, _, err := a.resolveText(t.Context(), text); return err }
+	require.NoError(t, resolve("@first"))
+	name = "second"
+	require.ErrorContains(t, resolve("@second"), "unknown")
+	a.listedAt = a.listedAt.Add(-2 * time.Minute)
+	require.NoError(t, resolve("@first"))
+	require.NoError(t, resolve("@second"))
+	require.ErrorContains(t, resolve("@first"), "unknown")
+	name = "third"
+	a.listedAt = a.listedAt.Add(-11 * time.Minute)
+	require.ErrorContains(t, resolve("@second"), "unknown")
+	require.NoError(t, resolve("@third"))
+	require.Equal(t, []string{"", "next", "", "next", "", "next"}, pages)
+}
+
+func TestMentionCaptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.gif")
+	require.NoError(t, os.WriteFile(path, []byte("GIF89a"), 0600))
+	for _, broadcast := range []bool{false, true} {
+		t.Run(fmt.Sprintf("broadcast=%t", broadcast), func(t *testing.T) {
+			var writes []string
+			var caption string
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/users.list":
+					fmt.Fprint(w, membersJSON)
+				case "/conversations.replies":
+					fmt.Fprint(w, `{"ok":true,"messages":[]}`)
+				case "/conversations.info", "/files.info":
+					fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
+				default:
+					writes = append(writes, r.URL.Path)
+					switch r.URL.Path {
+					case "/files.getUploadURLExternal":
+						fmt.Fprintf(w, `{"ok":true,"file_id":"F_TEST","upload_url":"http://%s/upload"}`, r.Host)
+					case "/upload":
+						fmt.Fprint(w, "ok")
+					case "/files.completeUploadExternal", "/chat.postMessage":
+						if b := r.FormValue("blocks"); b != "" {
+							var blocks []struct{ Text string }
+							require.NoError(t, json.Unmarshal([]byte(b), &blocks))
+							caption = blocks[0].Text
+						}
+						fmt.Fprint(w, `{"ok":true,"files":[{"id":"F_TEST"}],"ts":"2"}`)
+					default:
+						t.Errorf("unexpected %s", r.URL.Path)
+					}
+				}
+			}, false)
+			in := map[string]any{"channel": "C_TEST", "thread_ts": "1", "path": path, "text": "@peer", "broadcast": broadcast}
+			var result struct{ Mentions []string }
+			require.NoError(t, json.Unmarshal(invoke(t, a, "slack_send", in), &result))
+			require.Equal(t, []string{"@peer → U_PEER (P|Q > R / Peer Reader)"}, result.Mentions)
+			require.Equal(t, "<@U_PEER>", caption)
+		})
+	}
+}

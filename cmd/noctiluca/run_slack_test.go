@@ -30,12 +30,24 @@ type runSlack struct {
 func newRunSlack(t *testing.T, beforePost func(context.Context, url.Values)) *runSlack {
 	t.Helper()
 	s := &runSlack{connections: make(chan *websocket.Conn, 4), posts: make(chan url.Values, 32), acks: make(chan string, 32), history: make(map[string]int), historyText: make(map[string]string)}
+	members := []map[string]any{}
+	for _, name := range []string{"Owner", "Bot", "Colleague"} {
+		members = append(members, map[string]any{"id": "U_" + strings.ToUpper(name), "name": strings.ToLower(name), "real_name": name, "is_bot": name == "Bot", "profile": map[string]string{"display_name": name}})
+	}
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "https://api.slack.com" }}
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/users.info":
-			fmt.Fprint(w, `{"ok":true,"user":{"profile":{"display_name":"Owner"}}}`)
+			for _, u := range members {
+				if u["id"] == r.FormValue("user") {
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": u})
+					return
+				}
+			}
+			fmt.Fprint(w, `{"ok":false,"error":"user_not_found"}`)
+		case "/users.list":
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "members": members})
 		case "/conversations.info":
 			require.NoError(t, r.ParseForm())
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "channel": map[string]any{"name": "test-room", "is_im": strings.HasPrefix(r.Form.Get("channel"), "D"), "user": "U_OWNER"}})

@@ -83,6 +83,8 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	}`, string(edit.InputSchema))
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
+	require.Contains(t, notes, "Never type a user ID from memory")
+	require.Contains(t, notes, "@handle or copy <@U…|name>")
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "For work, set thread_ts to timestamp")
 	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text, including file captions, in Markdown")
