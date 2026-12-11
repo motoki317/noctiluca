@@ -23,9 +23,11 @@
 
 ## Docs
 
-- `docs/running.md` holds the only quick start. README.md says what noctiluca is and links there.
-- Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
-- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in the appendix.
-- Put platform-specific details (services, OAuth clients, Docker limits, building from source) in the appendix at the bottom of `docs/running.md`.
-- Keep the main part of `docs/running.md` readable in 1 to 3 minutes. Cut anything a reader does not need to get noctiluca running.
+- `docs/` is the source of the site at https://noctiluca.toki317.dev (VitePress, `docs/.vitepress/config.mts`). README.md says what noctiluca is and links to the site.
+- `docs/quickstart.md` holds the only quick start: one worked example (Slack, Claude Code, every other setting at its default), commands first, readable in 3 minutes. Cut anything a reader does not need to get noctiluca running. `config.example.yaml` is its config, and `TestExampleConfig` checks it.
+- `docs/configuration.md` is the only reference for config keys: one section per key or group, with type, default, and effect. Other pages link to it instead of restating a key.
+- Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side in a code group. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
+- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in `docs/docker.md`.
+- Put details by topic in their own pages (services, model CLIs, platforms, memory, MCP servers, Docker), not in the quick start.
 - Write `model.command` in examples as a YAML block list, one `- item` per line, so readers see that it is a list.
+- After a docs change, run `npm ci && npm run build` in `docs/`. The build fails on dead links.

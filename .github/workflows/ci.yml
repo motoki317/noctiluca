@@ -43,3 +43,15 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build .
+
+  docs:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # The build fails on dead links.
+      - run: npm ci && npm run build
