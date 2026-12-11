@@ -1,17 +1,12 @@
 # Discord and traQ
 
-Follow the [Quickstart](quickstart.md), but create the bot below instead of the Slack app, and use one of these `messaging` entries ([reference](configuration.md#messaging)).
-
-Use each bot token in only one `messaging` entry of one running noctiluca instance. Both platforms send each event to every connection of a token, so a second connection answers every message again.
+Follow the [Quickstart](quickstart.md), but create the bot below instead of the Slack app, and replace the `messaging` entry in the config. [Chat platform reference](reference/platforms.md) lists what each bot needs.
 
 ## Discord
 
-Create an application with a bot and keep its token:
-
-- Enable the Message Content intent. Also enable the Server Members intent if you list Discord roles in `trust.groups`.
-- Disable Public Bot so that others cannot add the bot to their servers.
-- Invite the bot with the `bot` scope and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Read Message History, Add Reactions, Attach Files, and Embed Links.
-- After inviting the bot, allow View Channels only in the channels where it works, because a message in any channel it can see can start a turn.
+1. Create an application with a bot, and keep its token in `~/.config/noctiluca/discord-bot-token`.
+2. Turn on the [intents](reference/platforms.md#discord-intents) and turn off [Public Bot](reference/platforms.md#public-bot).
+3. Invite the bot with the [permissions](reference/platforms.md#discord-permissions), then [limit the channels it can see](reference/platforms.md#discord-channel-visibility).
 
 ```yaml
 messaging:
@@ -26,13 +21,7 @@ messaging:
 
 ## traQ
 
-Create a bot in WebSocket mode, keep its access token, and subscribe it to these events:
-
-```
-MESSAGE_CREATED  MENTION_MESSAGE_CREATED  MESSAGE_UPDATED  MESSAGE_DELETED
-DIRECT_MESSAGE_CREATED  DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
-BOT_MESSAGE_STAMPS_UPDATED
-```
+Create a bot in WebSocket mode, subscribe it to the [events](reference/platforms.md#traq-events), and keep its access token in `~/.config/noctiluca/traq-bot-token`.
 
 ```yaml
 messaging:

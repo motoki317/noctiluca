@@ -1,6 +1,6 @@
 # Run as a service
 
-The service manager must put Git and the model CLI on `PATH`, or you can put the model CLI's absolute path first in [`model.command`](configuration.md#model-command). If the config reads a token with `env`, the service manager must also provide that variable. Tokens read with `file` work everywhere.
+Keep noctiluca running after you log out and after reboots. Before you start, check the [`PATH`](reference/service.md#path) and [tokens](reference/service.md#tokens-in-a-service) that the service needs.
 
 ## systemd (Linux)
 
@@ -12,23 +12,15 @@ systemctl --user enable --now noctiluca.service
 journalctl --user -u noctiluca.service -f
 ```
 
-- The unit runs `~/.local/bin/noctiluca` with `~/.config/noctiluca/config.yaml`.
-- A user unit does not read your login shell's `PATH`. Add any missing directory for Git or the model CLI to the `PATH` line in the unit.
-- For tokens read with `env`, write an unquoted `NAME=value` line for each in `~/.config/noctiluca/environment` (mode 0600).
-
 ## launchd (macOS)
 
-Put the binary at `~/.local/bin/noctiluca` and [contrib/noctiluca.plist](https://github.com/motoki317/noctiluca/blob/main/contrib/noctiluca.plist) at `~/Library/LaunchAgents/noctiluca.plist`, replacing each `/Users/you` with your home directory. Then:
+Save [contrib/noctiluca.plist](https://github.com/motoki317/noctiluca/blob/main/contrib/noctiluca.plist) as `~/Library/LaunchAgents/noctiluca.plist`, replace each `/Users/you` with your home directory, and load it:
 
 ```sh
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/noctiluca.plist
 tail -f ~/Library/Logs/noctiluca.log
 launchctl kickstart -k gui/$(id -u)/noctiluca  # restart
 ```
-
-- launchd has no environment file, so read every token with `file`, from a file with mode 0600.
-- launchd does not read your login shell's `PATH` either. Add any missing directory for Git or the model CLI to the `PATH` in the plist.
-- If noctiluca crashes under launchd, the model CLI and the commands it started can keep running. noctiluca starts each in its own process group, and launchd cleans up only noctiluca's group.
 
 ## Docker
 
@@ -38,10 +30,7 @@ docker run -d --name noctiluca --init --restart unless-stopped -e TZ=Asia/Tokyo 
 docker logs -f noctiluca
 ```
 
-- `-e TZ=` sets the time zone (default UTC) that the agent sees on each input.
-- `--restart unless-stopped` restarts the container when it exits and when the Docker daemon starts, unless you stopped it with `docker stop noctiluca`.
-- For tokens read with `env`, write the environment file as for systemd and add `--env-file ~/.config/noctiluca/environment`.
-- After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`.
+After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`. [Docker image reference](reference/docker.md) explains each flag.
 
 To upgrade noctiluca, pull the image and recreate the container:
 

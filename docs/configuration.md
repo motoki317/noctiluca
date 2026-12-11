@@ -22,11 +22,8 @@ noctiluca reads one YAML file. Every key below is optional unless it says **Requ
 
 ## Config file
 
-```sh
-noctiluca --config ~/.config/noctiluca/config.yaml run
-```
+noctiluca reads the file that [`--config`](reference/cli.md#config) names.
 
-- Without `--config` (`-c`), noctiluca reads `config.yaml` in the current directory if it exists.
 - Relative paths in the file resolve against the directory of the config file.
 - A duration, such as `heartbeat.interval`, is a number with a unit: `30m`, `1h`, `1h30m`.
 
@@ -89,10 +86,10 @@ messaging:
 |---|---|
 | `app_token` | **Required.** App-level token (`xapp-…`) with the `connections:write` scope. |
 | `bot_token` | **Required.** Bot User OAuth Token (`xoxb-…`). All posts use this token. |
-| `user_token` | A user token (`xoxp-…`). With it, the agent can read the public channels that the token's user joined and search the workspace. The user scopes are listed, commented out, in [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml). |
+| `user_token` | A user token (`xoxp-…`). With it, the agent can read the public channels that the token's user joined and search the workspace. It needs the [user scopes](reference/platforms.md#slack-user-token-scopes). |
 | `group_refresh_interval` | How often noctiluca refreshes the members of Slack user groups in `trust.groups`. Default `1h`. |
 
-To create the app, see [Quickstart](quickstart.md#_2-create-the-slack-app).
+To create the app, see the [Quickstart](quickstart.md#_2-create-the-slack-app).
 
 ### discord
 
@@ -132,7 +129,7 @@ Who can start turns. Every turn can run shell commands, so read [Trust](design.m
 ```
 
 - `users`: user IDs.
-- `groups`: Slack user group IDs (`S…`), Discord role IDs, or traQ group UUIDs. Discord needs the Server Members intent for this.
+- `groups`: Slack user group IDs (`S…`), Discord role IDs, or traQ group UUIDs. Discord roles need the [Server Members intent](reference/platforms.md#discord-intents).
 - `bots`: bot sender IDs. A Slack post without a user ID, such as an incoming webhook post, carries only its bot ID (`B…`). If unsure, list both the bot's user ID and bot ID.
 
 noctiluca trusts a bot in `bots` in every channel. If people you do not trust can make a bot post, list that bot only in a [conversation override](#conversations).
@@ -201,7 +198,7 @@ The directory where the model runs. Default `work` in the directory of `database
 
 ## memory.dir
 
-The agent's memory, a Git repository that noctiluca creates on the first run. Default `memory`. See [Memory](memory.md).
+The agent's memory, a Git repository that noctiluca creates on the first run. Default `memory`. See [Memory directory](reference/memory.md).
 
 ## database.path
 
@@ -213,7 +210,7 @@ The local address where noctiluca serves its tools to the model CLI. Default `12
 
 ## events
 
-An HTTP endpoint for local programs that push events. Off unless `listen` is set. See [Events](events.md).
+An HTTP endpoint for local programs that push events. Off unless `listen` is set. See [Events](events.md) and the [Events API](reference/events.md).
 
 | Key | Description |
 |---|---|
@@ -229,11 +226,11 @@ The heartbeat makes the agent check its open work regularly.
 | `enabled` | Default `true`. |
 | `interval` | Time between heartbeats. Default `1h`. |
 
-To add steps, see [Memory](memory.md#add-your-own-steps).
+To add steps, write [`procedures/heartbeat.md`](reference/memory.md#procedures-heartbeat-md).
 
 ## rest
 
-The nightly rest saves session context, turns your corrections into rules, tidies memory, and starts a fresh session.
+The nightly rest saves session context, turns your corrections into rules, tidies memory, and starts a fresh session. To add steps, write [`procedures/rest.md`](reference/memory.md#procedures-rest-md).
 
 | Key | Description |
 |---|---|
@@ -265,7 +262,7 @@ The agent can also add and remove tasks with its `schedule_add` and `schedule_re
 
 ## mcp_servers
 
-External MCP servers whose tools the agent can use. Log in to each once with `noctiluca mcp-login <name>` ([MCP servers](mcp-servers.md)).
+External MCP servers whose tools the agent can use. Log in to each once with [`mcp-login`](reference/cli.md#mcp-login). [MCP servers](mcp-servers.md) shows the setup.
 
 ```yaml
 mcp_servers:
@@ -283,10 +280,10 @@ mcp_servers:
 | `url` | **Required.** HTTPS URL, or HTTP on a loopback host. No credentials or fragment. |
 | `scopes` | OAuth scopes that `mcp-login` requests. Omit to request every scope the server lists. |
 | `tools` | Tools to load. Omit to load all. |
-| `client_id` | Your own OAuth client, for a server that does not allow dynamic client registration. |
+| `client_id` | [Your own OAuth client](reference/mcp-servers.md#your-own-oauth-client), for a server that does not allow dynamic client registration. |
 | `client_secret` | The client's [secret](#tokens). Requires `client_id`. Omit it if the client has none. |
 | `authorization_server` | **Required** with `client_id`. Issuer URL of the authorization server. `mcp-login` stops if the server reports a different issuer. |
 
 ## log.level
 
-`DEBUG`, `INFO`, `WARN`, or `ERROR`. Default `INFO`. noctiluca logs to stderr.
+`DEBUG`, `INFO`, `WARN`, or `ERROR`. Default `INFO`.
