@@ -4,17 +4,17 @@ A local program can push an event to the agent by sending an HTTP POST to noctil
 
 ## Configure
 
-Add this to `config.yaml` and restart noctiluca:
+Create the token that every sender presents, add [`events`](configuration.md#events) to `config.yaml`, and restart noctiluca:
+
+```sh
+(umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)
+```
 
 ```yaml
 events:
   listen: 127.0.0.1:8790
   token: {file: events-token}
 ```
-
-- `listen` must be `127.0.0.1:<port>`.
-- `token` is the shared secret every sender presents. Create the file beside the config: `(umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)`.
-- `{env: NAME}` also works, except with the name `NOCTILUCA_EVENTS_TOKEN`. noctiluca maps every `NOCTILUCA_` variable to a config key, so that variable overrides `events.token` and startup fails with `events.token: token source is missing or empty`.
 
 ## Send an event
 
@@ -27,7 +27,7 @@ curl -fsS --data-binary 'nightly build failed' \
 The `-H @<(…)` form (requiring bash) keeps the token out of the process list, where other Unix users can read it.
 
 - **Path:** `/events/<name>`. `<name>` must start with a lowercase letter and contain only lowercase letters, digits, and `_`.
-- **Body:** UTF-8 text or JSON, passed as received. noctiluca keeps the first 16 KiB of a longer body and tells the agent that the body was cut.
+- **Body:** UTF-8 text or JSON, which noctiluca passes as received. If a body is longer than 16 KiB, noctiluca keeps the first 16 KiB and tells the agent that it cut the body.
 - **Timeout:** noctiluca must receive the full request within 3 seconds. Send a complete body, not a stream.
 - **Status codes:** `202` means saved. Fix the sender on `401` (missing or wrong token), `400` (invalid name or malformed request), `404`, or `405` (wrong path or method). Retry later on any other status, such as `408` (request timed out).
 - **Idempotency:** Senders that retry must send an `Idempotency-Key` header. A repeated POST to the same event name with the same key saves nothing and still returns `202`. noctiluca keeps every key permanently, so use an identifier unique to one event (such as a message ID), not a date.
@@ -42,7 +42,7 @@ Event build | external | 09:12:03 JST
 nightly build failed
 ```
 
-The prompt also tells the agent that nobody waits for a reply. Describe how to handle each event name in a file under `owner/` in the memory directory ([Running](running.md#memory)).
+The prompt also tells the agent that nobody waits for a reply. Describe how to handle each event name in a file under `owner/` in the memory directory ([Memory](memory.md)).
 
 ## Example: Gmail with gog
 

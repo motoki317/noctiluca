@@ -116,10 +116,14 @@ func TestRunValidationBeforeResources(t *testing.T) {
 }
 
 func TestExampleConfig(t *testing.T) {
-	c, err := loadConfig("../../config.example.yaml")
+	example, err := os.ReadFile("../../config.example.yaml")
 	require.NoError(t, err)
-	t.Setenv("SLACK_APP_TOKEN", "app-example")
-	t.Setenv("SLACK_BOT_TOKEN", "bot-example")
+	path := writeConfig(t, string(example))
+	for _, name := range []string{"slack-app-token", "slack-bot-token"} {
+		require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), name), []byte("example\n"), 0600))
+	}
+	c, err := loadConfig(path)
+	require.NoError(t, err)
 	_, _, err = c.validateRun()
 	require.NoError(t, err)
 }
