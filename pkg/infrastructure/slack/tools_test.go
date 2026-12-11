@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -48,9 +49,18 @@ func TestReadTools(t *testing.T) {
 			assert.NotContains(t, r.PostForm, "latest")
 		}
 		switch r.URL.Path {
+		case "/users.info":
+			_, _ = io.WriteString(w, `{"ok":true,"user":{"name":"member"}}`)
+		case "/conversations.info":
+			_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"general"}}`)
 		case "/conversations.replies":
 			require.Equal(t, "CTEST", r.Form.Get("channel"))
 			require.Equal(t, "123.000001", r.Form.Get("ts"))
+			if r.Form.Get("limit") == "1" {
+				require.Empty(t, r.Form.Get("cursor"))
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": []any{map[string]string{"ts": "123.000001", "text": strings.Repeat("界", 81) + "\nmore"}}})
+				return
+			}
 			require.Equal(t, "next", r.Form.Get("cursor"))
 			_, _ = w.Write([]byte(`{"ok":true,"messages":[{"user":"UMEMBER","text":"thread summary","ts":"124.000001","blocks":[
 				{"type":"header","text":{"type":"plain_text","text":"Incident report"}},
@@ -71,6 +81,8 @@ func TestReadTools(t *testing.T) {
 		}
 	}, true)
 	result := invoke(t, a, "slack_read", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "cursor": "next"})
+	require.Contains(t, string(result), `"channel":"#general"`)
+	require.Contains(t, string(result), `"thread":"`+strings.Repeat("界", 80)+`…"`)
 	require.Contains(t, string(result), `"next_cursor":"later"`)
 	require.Contains(t, string(result), `"text":"Incident report\nService unavailable\n*Critical*\nStarted at 12:00\nAwaiting response"`)
 	require.Contains(t, string(invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})), `"text":"history"`)
@@ -81,6 +93,11 @@ func TestReadTools(t *testing.T) {
 
 func TestReadThreadFiltersTimeBounds(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/conversations.info" {
+			_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+			return
+		}
+		assert.NotEqual(t, "1", r.FormValue("limit"))
 		assert.Equal(t, "/conversations.replies", r.URL.Path)
 		_, _ = io.WriteString(w, `{"ok":true,"messages":[
 			{"text":"parent","ts":"9.000001"},
@@ -109,11 +126,13 @@ func TestReadThreadFiltersTimeBounds(t *testing.T) {
 			}
 			result := invoke(t, a, "slack_read", args)
 			var response struct {
+				Thread     string
 				Messages   []struct{ TS string }
 				HasMore    bool   `json:"has_more"`
 				NextCursor string `json:"next_cursor"`
 			}
 			require.NoError(t, json.Unmarshal(result, &response))
+			require.Equal(t, "parent", response.Thread)
 			require.NotNil(t, response.Messages)
 			timestamps := make([]string, 0, len(response.Messages))
 			for _, message := range response.Messages {
@@ -138,7 +157,7 @@ func TestMergedToolSchemas(t *testing.T) {
 			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
-		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean}, []string{"channel"}},
+		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
@@ -165,10 +184,17 @@ func TestSendRejectsInvalidInput(t *testing.T) {
 }
 
 func TestReadToolsTables(t *testing.T) {
-	const message = `{"text":"Report","ts":"123.000001","blocks":[{"type":"table","rows":[
-		[{"type":"raw_text","text":"Count"}],[{"type":"raw_number","value":3}]
+	const message = `{"text":"Report <@U_PEER>","ts":"123.000001","blocks":[{"type":"table","rows":[
+		[{"type":"raw_text","text":"Person"},{"type":"raw_text","text":"Count"}],
+        [{"type":"raw_text","text":"<@U_PEER>"},{"type":"raw_number","value":3}],
+        [{"type":"raw_text","text":"<@U_PEER|old>"},{"type":"raw_number","value":1}]
 	]}]}`
-	const want = "Report\n\n| Count |\n| --- |\n| 3 |"
+	const want = `Report <@U_PEER|A|B &gt; C>
+
+| Person | Count |
+| --- | --- |
+| <@U_PEER\|A\|B &gt; C> | 3 |
+| <@U_PEER\|A\|B &gt; C> | 1 |`
 	for _, tc := range []struct {
 		name, path string
 		args       map[string]string
@@ -179,6 +205,15 @@ func TestReadToolsTables(t *testing.T) {
 	} {
 		t.Run(tc.path[1:], func(t *testing.T) {
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/users.info" {
+					require.Equal(t, "U_PEER", r.FormValue("user"))
+					_, _ = io.WriteString(w, `{"ok":true,"user":{"profile":{"display_name":"A|B > C"}}}`)
+					return
+				}
+				if r.URL.Path == "/conversations.info" {
+					_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+					return
+				}
 				require.Equal(t, tc.path, r.URL.Path)
 				messages := "[" + message + "]"
 				if tc.path == "/search.messages" {
@@ -200,6 +235,10 @@ func TestReadToolsTables(t *testing.T) {
 
 func TestReadToolsReactions(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/conversations.info" {
+			_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+			return
+		}
 		require.Equal(t, "/conversations.history", r.URL.Path)
 		_, _ = w.Write([]byte(`{"ok":true,"messages":[
 			{"text":"reacted","ts":"123.000001","reactions":[{"name":"white_check_mark","count":3,"users":["UMEMBER"]},{"name":"eyes","count":1,"users":["UMEMBER"]}]},
@@ -208,7 +247,7 @@ func TestReadToolsReactions(t *testing.T) {
 		]}`))
 	}, false)
 	result := invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})
-	require.JSONEq(t, `{"has_more":false,"next_cursor":"","messages":[
+	require.JSONEq(t, `{"channel":"CTEST","has_more":false,"next_cursor":"","messages":[
 		{"text":"reacted","ts":"123.000001","reactions":[{"name":"white_check_mark","count":3},{"name":"eyes","count":1}]},
 		{"text":"unreacted","ts":"124.000001"},
 		{"text":"empty reactions","ts":"125.000001"}
@@ -248,6 +287,10 @@ func TestReadToolsAttachments(t *testing.T) {
 						message["attachments"] = json.RawMessage(tc.attachments)
 					}
 					a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+						if r.URL.Path == "/conversations.info" {
+							_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+							return
+						}
 						require.Equal(t, tool.path, r.URL.Path)
 						var messages any = []any{message}
 						if tool.key == "matches" {
@@ -350,6 +393,11 @@ func TestSendUploadAndHistory(t *testing.T) {
 			require.Equal(t, "xoxb-test", r.Form.Get("token"))
 		}
 		switch r.URL.Path {
+		case "/conversations.info":
+			_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"photos"}}`)
+		case "/conversations.replies":
+			require.Equal(t, "1", r.Form.Get("limit"))
+			_, _ = io.WriteString(w, `{"ok":true,"messages":[{"ts":"123.000001","text":" Photo thread \nmore"}]}`)
 		case "/files.getUploadURLExternal":
 			require.Equal(t, url.Values{"token": {"xoxb-test"}, "filename": {"image.png"}, "length": {"5"}}, r.PostForm)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file_id": "FTEST", "upload_url": "http://" + r.Host + "/upload"})
@@ -379,20 +427,20 @@ func TestSendUploadAndHistory(t *testing.T) {
 	}, true)
 	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": "**photo**"}
 	result := invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
-	require.JSONEq(t, `{"id":"124.000001"}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
 	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
 	require.Equal(t, "FTEST", sends[1].Message.Attachments[0].Ref)
 	botReadScope = false
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
 	missingInfo = true
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"id":"FTEST","warning":"Uploaded, but could not read the permalink."}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"Uploaded, but could not read the permalink."}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
@@ -559,6 +607,14 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 				var tokens []string
 				a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 					require.NoError(t, r.ParseForm())
+					if r.URL.Path == "/conversations.info" {
+						_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+						return
+					}
+					if r.URL.Path == "/conversations.replies" && r.Form.Get("limit") == "1" {
+						_, _ = io.WriteString(w, `{"ok":true,"messages":[]}`)
+						return
+					}
 					assert.Equal(t, path, r.URL.Path)
 					token := r.Form.Get("token")
 					want := url.Values{"channel": {"DTEST"}, "oldest": {"123.000002"}, "latest": {"124.000001"}, "cursor": {"next"}, "limit": {"37"}, "token": {token}, "inclusive": {"0"}, "include_all_metadata": {"0"}}
@@ -610,4 +666,58 @@ func TestToolPermissions(t *testing.T) {
 		"entry_set_status":    {mainSessionOnly: true},
 		"entry_react":         {mainSessionOnly: true},
 	}, got)
+}
+
+func TestReadableMentions(t *testing.T) {
+	const raw = "<@U_TEST> <@U_TEST|old> <@U_MISSING|old> <@U_MISSING> <#C1> <!channel> <!subteam^S1>"
+	const want = "<@U_TEST|Team member> <@U_TEST|Team member> <@U_MISSING> <@U_MISSING> <#C1> <!channel> <!subteam^S1>"
+	for _, tool := range []string{"read", "search"} {
+		t.Run(tool, func(t *testing.T) {
+			msg := map[string]any{
+				"text": raw, "user": "U_TEST", "ts": "1.0",
+				"attachments": []any{
+					map[string]string{"title": raw, "text": raw, "fallback": raw},
+					map[string]any{"blocks": []any{map[string]any{"type": "section", "text": map[string]string{"type": "mrkdwn", "text": raw}}}},
+				},
+			}
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/users.info":
+					if r.FormValue("user") == "U_TEST" {
+						_, _ = io.WriteString(w, `{"ok":true,"user":{"name":"handle","real_name":"Real","profile":{"display_name":"Team member"}}}`)
+					} else {
+						_, _ = io.WriteString(w, `{"ok":false,"error":"user_not_found"}`)
+					}
+				case "/conversations.info":
+					_, _ = io.WriteString(w, `{"ok":true,"channel":{"is_im":true,"user":"U_TEST"}}`)
+				case "/conversations.replies":
+					require.NotEqual(t, "1", r.FormValue("limit"))
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": []any{msg}})
+				case "/search.messages":
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": map[string]any{"matches": []any{msg}}})
+				default:
+					t.Errorf("unexpected API %s", r.URL.Path)
+				}
+			}, true)
+			args := map[string]string{"query": "term"}
+			if tool == "read" {
+				args = map[string]string{"channel": "D_TEST", "thread_ts": "1.0"}
+			}
+			result := invoke(t, a, "slack_"+tool, args)
+			var response struct {
+				Channel, Thread   string
+				Messages, Matches []messageView
+			}
+			require.NoError(t, json.Unmarshal(result, &response))
+			if tool == "read" {
+				assert.Equal(t, "Team member", response.Channel)
+				assert.Equal(t, string([]rune(want)[:80])+"…", response.Thread)
+			}
+			messages := append(response.Messages, response.Matches...)
+			require.Len(t, messages, 1)
+			assert.Equal(t, "<@U_TEST|Team member>", messages[0].User)
+			assert.Equal(t, want, messages[0].Text)
+			assert.Equal(t, []attachmentView{{Title: want, Text: want, Fallback: want}, {Text: want}}, messages[0].Attachments)
+		})
+	}
 }

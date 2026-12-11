@@ -22,6 +22,10 @@ type SourceInfoProvider interface {
 	SourceInfo(ctx context.Context, event InboundEvent, fetchRoot bool) SourceInfo
 }
 
+type TextRenderer interface {
+	RenderText(ctx context.Context, text string) string
+}
+
 type OutboundMessage struct {
 	Text        string
 	Attachments []Attachment

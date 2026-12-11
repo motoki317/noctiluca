@@ -37,7 +37,11 @@ type adapter struct {
 	ownerDM            string
 	name               string
 	owner              string
-	names              sync.Map
+	usersMu            sync.RWMutex
+	listMu             sync.Mutex
+	users              map[string]userIdentity
+	listedAt           time.Time
+	channelNames       sync.Map
 	joinedThreads      sync.Map
 	acceptConversation func(domain.ConversationRef) bool
 	life               lifecycle.Group

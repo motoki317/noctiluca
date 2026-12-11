@@ -110,3 +110,47 @@ func TestSourceInfoRetriesDMPeerName(t *testing.T) {
 	healthy = true
 	require.Equal(t, "Alex", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: ref, Sender: domain.Sender{ID: "U1"}}, false).Conversation)
 }
+
+func TestRenderInboundAndFetchedRoot(t *testing.T) {
+	calls := map[string]int{}
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		calls[r.URL.Path]++
+		switch r.URL.Path {
+		case "/users.info":
+			switch r.FormValue("user") {
+			case "U_PEER":
+				fmt.Fprint(w, `{"ok":true,"user":{"real_name":"Peer","name":"peer-handle"}}`)
+			case "U_SENDER":
+				fmt.Fprint(w, `{"ok":true,"user":{"name":"sender"}}`)
+			default:
+				fmt.Fprint(w, `{"ok":false,"error":"user_not_found"}`)
+			}
+		case "/conversations.replies":
+			fmt.Fprint(w, `{"ok":true,"messages":[{"text":"<@U_PEER|old> and <@U_UNKNOWN>","ts":"1.0"}]}`)
+		case "/conversations.info":
+			fmt.Fprint(w, `{"ok":true,"channel":{"is_im":true,"user":"U_PEER"}}`)
+		default:
+			t.Errorf("unexpected API %s", r.URL.Path)
+		}
+	}, false)
+	const text = "<@U_PEER> and <@U_SENDER|old>"
+	event, ok := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: "D_TEST", User: "U_SENDER", ThreadTimeStamp: "1.0", TimeStamp: "2.0", Text: text})
+	require.True(t, ok)
+	require.Empty(t, calls)
+	require.Equal(t, text, event.Text)
+	info := a.SourceInfo(t.Context(), event, true)
+	renderer, ok := any(a).(domain.TextRenderer)
+	require.True(t, ok)
+	require.Equal(t, "<@U_PEER|Peer> and <@U_SENDER|sender>", renderer.RenderText(t.Context(), event.Text))
+	require.Equal(t, "<@U_PEER|Peer> and <@U_UNKNOWN>", renderer.RenderText(t.Context(), info.ThreadText))
+	require.Equal(t, 3, calls["/users.info"])
+}
+
+func TestMentionLabelDelimiters(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"ok":true,"user":{"profile":{"display_name":"A|B > C & <D>"}}}`)
+	}, false)
+	const want = "<@U_PEER|A|B &gt; C &amp; &lt;D&gt;>"
+	require.Equal(t, want, a.RenderText(t.Context(), "<@U_PEER>"))
+	require.Equal(t, want, a.RenderText(t.Context(), want))
+}

@@ -130,6 +130,8 @@ func TestBroadcastUpload(t *testing.T) {
 							return
 						}
 						_, _ = w.Write([]byte(`{"ok":true,"ts":"124.000001"}`))
+					case "/conversations.info", "/conversations.replies":
+						_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
 					case "/files.info":
 						require.Equal(t, "FTEST", r.Form.Get("file"))
 						_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file"}}`))
@@ -173,8 +175,8 @@ func TestBroadcastUpload(t *testing.T) {
 					require.Empty(t, sent)
 				} else {
 					require.NoError(t, err)
-					require.JSONEq(t, `{"id":"FTEST","permalink":"https://example.test/file"}`, string(result))
-					expectedCalls = append(expectedCalls, "/files.info")
+					require.JSONEq(t, `{"channel":"CTEST","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+					expectedCalls = append(expectedCalls, "/files.info", "/conversations.info", "/conversations.replies")
 					require.Len(t, sent, 1)
 					require.Equal(t, "124.000001", sent[0].ID)
 					require.Equal(t, domain.OutboundMessage{Text: tc.text, Attachments: []domain.Attachment{{Ref: "FTEST", Name: filename}}}, sent[0].Message)

@@ -83,6 +83,8 @@ func (m *rootMessaging) SourceInfo(_ context.Context, _ domain.InboundEvent, roo
 	return domain.SourceInfo{ThreadText: "Fetched root"}
 }
 
+func (*rootMessaging) RenderText(_ context.Context, text string) string { return "rendered " + text }
+
 func TestPrepareIncludesRootForEveryInput(t *testing.T) {
 	for _, root := range []*domain.InboundEvent{nil, {Text: "Stored root"}} {
 		adapter := &rootMessaging{namedMessaging: newNamedMessaging("test")}
@@ -95,10 +97,13 @@ func TestPrepareIncludesRootForEveryInput(t *testing.T) {
 			input, err := c.prepare(t.Context(), domain.InboxItem{Payload: domain.InboxPayload{Event: &event}})
 			require.NoError(t, err)
 			require.Equal(t, root == nil, adapter.fetchRoot)
+			require.Contains(t, input.Text, "\n\nrendered reply")
+			require.Equal(t, "reply", event.Text)
 			if root == nil {
-				require.Contains(t, input.Text, `"Fetched root"`)
+				require.Contains(t, input.Text, `"rendered Fetched root"`)
 			} else {
-				require.Contains(t, input.Text, `"Stored root"`)
+				require.Contains(t, input.Text, `"rendered Stored root"`)
+				require.Equal(t, "Stored root", root.Text)
 			}
 		}
 	}

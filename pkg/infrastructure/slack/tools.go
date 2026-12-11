@@ -22,23 +22,24 @@ import (
 )
 
 type toolInput struct {
-	Channel   string `json:"channel"`
-	Thread    string `json:"thread_ts"`
-	Timestamp string `json:"timestamp"`
-	Text      string `json:"text"`
-	Status    string `json:"status"`
-	Broadcast bool   `json:"broadcast"`
-	Query     string `json:"query"`
-	Cursor    string `json:"cursor"`
-	Oldest    string `json:"oldest"`
-	Latest    string `json:"latest"`
-	Limit     int    `json:"limit"`
-	Page      int    `json:"page"`
-	FileID    string `json:"file_id"`
-	Path      string `json:"path"`
-	Title     string `json:"title"`
-	Remove    bool   `json:"remove"`
-	Emoji     string `json:"emoji"`
+	Channel         string `json:"channel"`
+	Thread          string `json:"thread_ts"`
+	Timestamp       string `json:"timestamp"`
+	Text            string `json:"text"`
+	Status          string `json:"status"`
+	ConfirmMentions bool   `json:"confirm_mentions"`
+	Broadcast       bool   `json:"broadcast"`
+	Query           string `json:"query"`
+	Cursor          string `json:"cursor"`
+	Oldest          string `json:"oldest"`
+	Latest          string `json:"latest"`
+	Limit           int    `json:"limit"`
+	Page            int    `json:"page"`
+	FileID          string `json:"file_id"`
+	Path            string `json:"path"`
+	Title           string `json:"title"`
+	Remove          bool   `json:"remove"`
+	Emoji           string `json:"emoji"`
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
@@ -49,7 +50,7 @@ Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not 
 - Bold takes two asterisks, because one makes italics.
 - Start each list item with "- " or "1. ", because "•" stays plain text.
 - Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
-- Mentions such as <@U…> and <#C…> work as in mrkdwn.
+- Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
 If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
 For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.
@@ -126,18 +127,7 @@ func (a *adapter) Tools() []domain.Tool {
 			return a.react(ctx, in)
 		}),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
-		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
-			if in.Path != "" {
-				return a.upload(ctx, in)
-			}
-			if in.Title != "" {
-				return nil, errors.New("title requires path")
-			}
-			if in.Text == "" {
-				return nil, errors.New("send requires text or path")
-			}
-			return a.sendTool(ctx, in)
-		}),
+		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
@@ -158,13 +148,13 @@ type attachmentView struct {
 	Fallback string `json:"fallback,omitempty"`
 }
 
-func attachmentsView(attachments []sdk.Attachment) []attachmentView {
+func (a *adapter) attachmentsView(ctx context.Context, attachments []sdk.Attachment) []attachmentView {
 	var result []attachmentView
-	for _, a := range attachments {
-		if text := blockText(a.Blocks); text != "" {
-			result = append(result, attachmentView{Text: text})
-		} else if a.Title != "" || a.Text != "" || a.Fallback != "" {
-			result = append(result, attachmentView{Title: a.Title, Text: a.Text, Fallback: a.Fallback})
+	for _, att := range attachments {
+		if text := blockText(att.Blocks); text != "" {
+			result = append(result, attachmentView{Text: a.RenderText(ctx, text)})
+		} else if att.Title != "" || att.Text != "" || att.Fallback != "" {
+			result = append(result, attachmentView{Title: a.RenderText(ctx, att.Title), Text: a.RenderText(ctx, att.Text), Fallback: a.RenderText(ctx, att.Fallback)})
 		}
 	}
 	return result
@@ -175,11 +165,11 @@ type reactionView struct {
 	Count int    `json:"count"`
 }
 
-func messagesView(messages []sdk.Message) []messageView {
+func (a *adapter) messagesView(ctx context.Context, messages []sdk.Message) []messageView {
 	result := make([]messageView, 0, len(messages))
 	for _, m := range messages {
-		v := messageView{User: m.User, Text: messageBodyText(m.Text, m.Blocks), Timestamp: m.Timestamp, Thread: m.ThreadTimestamp}
-		v.Attachments = attachmentsView(m.Attachments)
+		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), Timestamp: m.Timestamp, Thread: m.ThreadTimestamp}
+		v.Attachments = a.attachmentsView(ctx, m.Attachments)
 		for _, f := range m.Files {
 			v.Files = append(v.Files, domain.Attachment{Ref: f.ID, Name: f.Name, MIMEType: f.Mimetype})
 		}
@@ -204,6 +194,30 @@ func (a *adapter) needsUserToken(err error) bool {
 	return a.reader != a.bot && errors.As(err, &response) && (response.Err == "not_in_channel" || response.Err == "channel_not_found")
 }
 
+func (a *adapter) replies(ctx context.Context, params *sdk.GetConversationRepliesParameters) ([]sdk.Message, bool, string, error) {
+	messages, more, cursor, err := a.bot.GetConversationRepliesContext(ctx, params)
+	if a.needsUserToken(err) {
+		return a.reader.GetConversationRepliesContext(ctx, params)
+	}
+	return messages, more, cursor, err
+}
+
+func (a *adapter) resultContext(ctx context.Context, in toolInput, page []sdk.Message) map[string]any {
+	result := map[string]any{"channel": a.channelName(ctx, in.Channel, "")}
+	if in.Thread != "" {
+		root := a.rootText(ctx, in.Channel, in.Thread, page)
+		line, _, _ := strings.Cut(root, "\n")
+		chars := []rune(a.RenderText(ctx, strings.TrimSpace(line)))
+		if len(chars) > 80 {
+			chars = append(chars[:80], '…')
+		}
+		if len(chars) > 0 {
+			result["thread"] = string(chars)
+		}
+	}
+	return result
+}
+
 func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 	params := &sdk.GetConversationRepliesParameters{
 		ChannelID: in.Channel,
@@ -213,13 +227,11 @@ func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 		Oldest:    in.Oldest,
 		Latest:    in.Latest,
 	}
-	messages, more, cursor, err := a.bot.GetConversationRepliesContext(ctx, params)
-	if a.needsUserToken(err) {
-		messages, more, cursor, err = a.reader.GetConversationRepliesContext(ctx, params)
-	}
+	messages, more, cursor, err := a.replies(ctx, params)
 	if err != nil {
 		return nil, slackError("read Slack thread failed", err)
 	}
+	result := a.resultContext(ctx, in, messages)
 	// Slack can return the thread parent outside the requested time range.
 	if in.Oldest != "" || in.Latest != "" {
 		oldest, latest := timestamp(in.Oldest), timestamp(in.Latest)
@@ -228,7 +240,10 @@ func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
 			return (in.Oldest != "" && !at.After(oldest)) || (in.Latest != "" && !at.Before(latest))
 		})
 	}
-	return map[string]any{"messages": messagesView(messages), "has_more": more, "next_cursor": cursor}, nil
+	result["messages"] = a.messagesView(ctx, messages)
+	result["has_more"] = more
+	result["next_cursor"] = cursor
+	return result, nil
 }
 
 func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
@@ -246,7 +261,11 @@ func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, slackError("read Slack history failed", err)
 	}
-	return map[string]any{"messages": messagesView(result.Messages), "has_more": result.HasMore, "next_cursor": result.ResponseMetaData.NextCursor}, nil
+	response := a.resultContext(ctx, in, nil)
+	response["messages"] = a.messagesView(ctx, result.Messages)
+	response["has_more"] = result.HasMore
+	response["next_cursor"] = result.ResponseMetaData.NextCursor
+	return response, nil
 }
 
 func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
@@ -256,8 +275,8 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	}
 	matches := make([]map[string]any, 0, len(result.Matches))
 	for _, m := range result.Matches {
-		match := map[string]any{"channel": m.Channel.ID, "user": m.User, "text": messageBodyText(m.Text, m.Blocks), "ts": m.Timestamp, "permalink": m.Permalink}
-		if attachments := attachmentsView(m.Attachments); len(attachments) > 0 {
+		match := map[string]any{"channel": m.Channel.ID, "user": a.mention(ctx, m.User), "text": a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), "ts": m.Timestamp, "permalink": m.Permalink}
+		if attachments := a.attachmentsView(ctx, m.Attachments); len(attachments) > 0 {
 			match["attachments"] = attachments
 		}
 		matches = append(matches, match)
@@ -293,7 +312,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	return map[string]string{"path": in.Path, "id": file.ID}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
+func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, error) {
 	if in.Broadcast && in.Thread == "" {
 		return nil, errors.New("broadcast requires thread_ts")
 	}
@@ -346,14 +365,18 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
 	}
 	// The user token may lack access to files the bot uploads.
 	info, _, _, err := a.bot.GetFileInfoContext(ctx, result.ID, 0, 0)
-	var response sdk.SlackErrorResponse
-	if a.reader != a.bot && errors.As(err, &response) && response.Err == "missing_scope" {
+	var sdkErr sdk.SlackErrorResponse
+	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
 		info, _, _, err = a.reader.GetFileInfoContext(ctx, result.ID, 0, 0)
 	}
+	response := a.resultContext(ctx, in, nil)
+	response["id"] = result.ID
 	if err != nil {
-		return map[string]string{"id": result.ID, "warning": "Uploaded, but could not read the permalink."}, nil
+		response["warning"] = "Uploaded, but could not read the permalink."
+	} else {
+		response["permalink"] = info.Permalink
 	}
-	return map[string]string{"id": result.ID, "permalink": info.Permalink}, nil
+	return response, nil
 }
 
 func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, filename string) (string, error) {
@@ -413,6 +436,29 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
+	if in.Path == "" {
+		if in.Title != "" {
+			return nil, errors.New("title requires path")
+		}
+		if in.Text == "" {
+			return nil, errors.New("send requires text or path")
+		}
+	}
+	text, ms, err := a.resolveText(ctx, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	in.Text = text
+	if err := a.verifyParticipants(ctx, in, ms); err != nil {
+		return nil, err
+	}
+	if in.Path != "" {
+		r, err := a.upload(ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		return ms.report(r), nil
+	}
 	ref := Conversation(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	id, err := a.post(ctx, ref, message, in.Broadcast)
@@ -422,21 +468,27 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	if err := a.record(ctx, id, ref, message); err != nil {
 		return nil, err
 	}
-	return map[string]string{"id": id}, nil
+	result := a.resultContext(ctx, in, nil)
+	result["id"] = id
+	return ms.report(result), nil
 }
 
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if (in.Text != "") == in.Broadcast {
 		return nil, errors.New("set exactly one of text or broadcast: true")
 	}
-	option := sdk.MsgOptionMarkdownText(in.Text)
+	text, ms, err := a.resolveText(ctx, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	option := sdk.MsgOptionMarkdownText(text)
 	if in.Broadcast {
 		option = sdk.MsgOptionBroadcast()
 	}
 	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, option); err != nil {
 		return nil, slackError("edit Slack message failed", err)
 	}
-	return map[string]bool{"ok": true}, nil
+	return ms.report(map[string]any{"ok": true}), nil
 }
 
 func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {
