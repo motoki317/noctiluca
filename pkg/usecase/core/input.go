@@ -38,6 +38,12 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 			info.ThreadAt = history.Root.ReceivedAt
 		}
 	}
+	if renderer, ok := instance.config.Adapter.(domain.TextRenderer); ok {
+		rendered := *event
+		rendered.Text = renderer.RenderText(ctx, event.Text)
+		item.Payload.Event = &rendered
+		info.ThreadText = renderer.RenderText(ctx, info.ThreadText)
+	}
 	return formatInput(item, history, info, instance.config.Owner, time.Local, c.config.Workdir), nil
 }
 
