@@ -1,0 +1,9 @@
+# Build from the repository root: the quickstart includes config.example.yaml, and docs/public links into assets/.
+*
+!assets/
+!config.example.yaml
+!docs/
+docs/node_modules/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+docs/plans/

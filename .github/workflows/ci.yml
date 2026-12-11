@@ -43,3 +43,12 @@ jobs:
         with:
           persist-credentials: false
       - run: docker build .
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # The same image the site deploys from; the build fails on dead links.
+      - run: docker build -f docs/Dockerfile .

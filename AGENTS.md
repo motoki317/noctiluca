@@ -23,9 +23,11 @@
 
 ## Docs
 
-- `docs/running.md` holds the only quick start. README.md says what noctiluca is and links there.
-- Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
-- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in the appendix.
-- Put platform-specific details (services, OAuth clients, Docker limits, building from source) in the appendix at the bottom of `docs/running.md`.
-- Keep the main part of `docs/running.md` readable in 1 to 3 minutes. Cut anything a reader does not need to get noctiluca running.
-- Write `model.command` in examples as a YAML block list, one `- item` per line, so readers see that it is a list.
+- `docs/` is the source of the site at https://noctiluca.toki317.dev (VitePress, `docs/.vitepress/config.mts`). README.md says what noctiluca is and links to the site.
+- `docs/quickstart.md` holds the only quick start: one worked example (Slack, Claude Code, every other setting at its default), commands first, readable in 3 minutes. Cut anything a reader does not need to get noctiluca running. `config.example.yaml` is its config, and `TestExampleConfig` checks it.
+- `docs/configuration.md` is the only reference for config keys: one section per key or group, with type, default, and effect. Other pages link to it instead of restating a key.
+- Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side in a code group. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
+- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in `docs/docker.md`.
+- Split each topic into a guide and a reference. A guide (`docs/<topic>.md`) shows how to do a task with commands and a few sentences, and links to the reference for each setting it uses. Settings-like details (options, flags, environment variables, file layouts, tables of values) go into dictionary-style sections, one per item, in `docs/configuration.md` for config keys or in `docs/reference/<topic>.md` otherwise.
+- Write YAML in docs and examples in block style, one key or `- item` per line, never `{k: v}` or `[a, b]`. The one exception is `trust: {}`: YAML has no block form for an empty mapping, and omitting `trust` lets anyone start turns. For any other empty map or list, omit the key.
+- After a docs change, run `npm ci && npm run build` in `docs/`. The build fails on dead links. `docs/Dockerfile` pins the Node version and builds the deployed image from the repository root: `docker run --rm -p 8080:80 $(docker build -q -f docs/Dockerfile .)` serves the site at http://localhost:8080.
