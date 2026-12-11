@@ -7,11 +7,9 @@ Run noctiluca as a Slack bot that drives Claude Code, with every other setting a
 ::: code-group
 
 ```sh [Binary]
-platform=linux_amd64  # or linux_arm64, darwin_arm64
-version=$(basename "$(curl -fsSLo /dev/null -w '%{url_effective}' https://github.com/motoki317/noctiluca/releases/latest)")
 mkdir -p ~/.local/bin ~/.config/noctiluca
-curl -fsSL "https://github.com/motoki317/noctiluca/releases/download/$version/noctiluca_${version}_$platform.tar.gz" |
-  tar -xz -C ~/.local/bin noctiluca
+# Replace linux_amd64 with linux_arm64 or darwin_arm64 if needed.
+curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz | tar -xz -C ~/.local/bin noctiluca
 
 # Skip these if you already use Claude Code 2.1.316 or newer.
 curl -fsSL https://claude.ai/install.sh | bash
