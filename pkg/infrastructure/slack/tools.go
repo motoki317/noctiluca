@@ -22,23 +22,24 @@ import (
 )
 
 type toolInput struct {
-	Channel   string `json:"channel"`
-	Thread    string `json:"thread_ts"`
-	Timestamp string `json:"timestamp"`
-	Text      string `json:"text"`
-	Status    string `json:"status"`
-	Broadcast bool   `json:"broadcast"`
-	Query     string `json:"query"`
-	Cursor    string `json:"cursor"`
-	Oldest    string `json:"oldest"`
-	Latest    string `json:"latest"`
-	Limit     int    `json:"limit"`
-	Page      int    `json:"page"`
-	FileID    string `json:"file_id"`
-	Path      string `json:"path"`
-	Title     string `json:"title"`
-	Remove    bool   `json:"remove"`
-	Emoji     string `json:"emoji"`
+	Channel         string `json:"channel"`
+	Thread          string `json:"thread_ts"`
+	Timestamp       string `json:"timestamp"`
+	Text            string `json:"text"`
+	Status          string `json:"status"`
+	ConfirmMentions bool   `json:"confirm_mentions"`
+	Broadcast       bool   `json:"broadcast"`
+	Query           string `json:"query"`
+	Cursor          string `json:"cursor"`
+	Oldest          string `json:"oldest"`
+	Latest          string `json:"latest"`
+	Limit           int    `json:"limit"`
+	Page            int    `json:"page"`
+	FileID          string `json:"file_id"`
+	Path            string `json:"path"`
+	Title           string `json:"title"`
+	Remove          bool   `json:"remove"`
+	Emoji           string `json:"emoji"`
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
@@ -126,7 +127,7 @@ func (a *adapter) Tools() []domain.Tool {
 			return a.react(ctx, in)
 		}),
 		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
-		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
+		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
@@ -448,6 +449,9 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	in.Text = text
+	if err := a.verifyParticipants(ctx, in, ms); err != nil {
+		return nil, err
+	}
 	if in.Path != "" {
 		r, err := a.upload(ctx, in)
 		if err != nil {

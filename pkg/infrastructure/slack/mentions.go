@@ -341,3 +341,44 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 	}
 	return out.String(), ms, nil
 }
+
+func (a *adapter) verifyParticipants(ctx context.Context, in toolInput, ms mentions) error {
+	if in.Thread == "" || in.ConfirmMentions {
+		return nil
+	}
+	pending := make(map[string]person)
+	for _, m := range ms {
+		if m.id != a.owner && m.id != a.selfUser {
+			pending[m.id] = m.person
+		}
+	}
+	params := sdk.GetConversationRepliesParameters{ChannelID: in.Channel, Timestamp: in.Thread, Limit: 100}
+	var readErr error
+	for len(pending) > 0 {
+		page, _, cursor, err := a.replies(ctx, &params)
+		if err != nil {
+			readErr = err
+			break
+		}
+		for _, m := range page {
+			delete(pending, m.User)
+		}
+		if cursor == "" {
+			break
+		}
+		params.Cursor = cursor
+	}
+	if len(pending) > 0 {
+		var names []string
+		for _, p := range pending {
+			names = append(names, p.describe(true))
+		}
+		slices.Sort(names)
+		reason := "did not post in this thread"
+		if readErr != nil {
+			reason = slackError("could not verify thread participants", readErr).Error()
+		}
+		return fmt.Errorf("nothing was posted: %s: %s; set confirm_mentions: true to confirm", reason, strings.Join(names, ", "))
+	}
+	return nil
+}

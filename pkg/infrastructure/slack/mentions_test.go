@@ -158,7 +158,7 @@ func TestOutgoingMentions(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte("GIF89a"), 0600))
 	for _, mode := range []string{"send", "edit", "upload", "broadcast image"} {
 		t.Run(mode, func(t *testing.T) {
-			in := map[string]any{"channel": "C_TEST", "text": "@former @peerx @peer_2 @peer-2 @peer2 @peer.id @types/node @Shared <@U_PEER|wrong> <@U_MISSING>", "thread_ts": "1.0"}
+			in := map[string]any{"channel": "C_TEST", "text": "@former @peerx @peer_2 @peer-2 @peer2 @peer.id @types/node @Shared <@U_PEER|wrong> <@U_MISSING>", "confirm_mentions": true, "thread_ts": "1.0"}
 			tool := "slack_send"
 			switch mode {
 			case "edit":
@@ -177,7 +177,7 @@ func TestOutgoingMentions(t *testing.T) {
 		})
 	}
 	for _, broadcast := range []bool{false, true} {
-		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Thread: "1", Path: path, Broadcast: broadcast, Text: strings.Repeat("界", 11994) + " @peer"})
+		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Thread: "1", Path: path, Broadcast: broadcast, ConfirmMentions: true, Text: strings.Repeat("界", 11994) + " @peer"})
 		require.ErrorContains(t, err, "12000")
 	}
 	renamed = true
@@ -212,6 +212,74 @@ func TestMentionDirectoryRefresh(t *testing.T) {
 	require.ErrorContains(t, resolve("@second"), "unknown")
 	require.NoError(t, resolve("@third"))
 	require.Equal(t, []string{"", "next", "", "next", "", "next"}, pages)
+}
+
+func TestMentionThreadGuard(t *testing.T) {
+	for _, tc := range []struct {
+		name, text      string
+		confirm, denied bool
+		pages           int
+		wantErr         string
+	}{
+		{"root", "@peer", false, false, 1, ""},
+		{"second page", "@peer @other", false, false, 2, ""},
+		{"outsiders", "@types @new", false, false, 2, "U_NEW (New User / New Person / new), U_TYPES (types)"},
+		{"confirmed", "@types", true, true, 0, ""},
+		{"owner and self", "@robot @owner", false, true, 0, ""},
+		{"plain", "plain", false, true, 0, ""},
+		{"read fails", "@types", false, true, 1, "could not verify thread participants"},
+		{"confirm cannot override identity", "@unknown", true, true, 0, "unknown @unknown"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			pages, posts := 0, 0
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/users.list":
+					fmt.Fprint(w, membersJSON)
+				case "/conversations.info":
+					fmt.Fprint(w, `{"ok":true,"channel":{"name":"room"}}`)
+				case "/conversations.replies":
+					if r.FormValue("limit") == "1" {
+						require.Equal(t, 1, posts)
+						fmt.Fprint(w, `{"ok":true,"messages":[]}`)
+						return
+					}
+					if r.FormValue("token") == "xoxb-test" {
+						fmt.Fprint(w, `{"ok":false,"error":"not_in_channel"}`)
+						return
+					}
+					pages++
+					if tc.denied {
+						fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
+					} else if r.FormValue("cursor") == "" {
+						fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U_PEER","reactions":[{"users":["U_TYPES"]}]}],"has_more":true,"response_metadata":{"next_cursor":"more"}}`)
+					} else {
+						require.Equal(t, "more", r.FormValue("cursor"))
+						fmt.Fprint(w, `{"ok":true,"messages":[{"user":"U_OTHER"}]}`)
+					}
+				case "/chat.postMessage":
+					posts++
+					fmt.Fprint(w, `{"ok":true,"ts":"2"}`)
+				default:
+					t.Errorf("unexpected %s", r.URL.Path)
+				}
+			}, true)
+			a.owner = "U_OWNER"
+			a.selfUser = "U_BOT"
+			_, err := a.sendTool(t.Context(), toolInput{Channel: "C", Thread: "1", Text: tc.text, ConfirmMentions: tc.confirm})
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.Zero(t, posts)
+				if tc.pages > 0 {
+					require.ErrorContains(t, err, "nothing was posted")
+					require.ErrorContains(t, err, "confirm_mentions: true")
+				}
+			} else {
+				require.NoError(t, err)
+				require.Equal(t, 1, posts)
+			}
+			require.Equal(t, tc.pages, pages)
+		})
+	}
 }
 
 func TestMentionCaptions(t *testing.T) {
@@ -249,6 +317,11 @@ func TestMentionCaptions(t *testing.T) {
 				}
 			}, false)
 			in := map[string]any{"channel": "C_TEST", "thread_ts": "1", "path": path, "text": "@peer", "broadcast": broadcast}
+			args, _ := json.Marshal(in)
+			_, err := namedTool(t, a, "slack_send").Handler(t.Context(), args)
+			require.ErrorContains(t, err, "U_PEER")
+			require.Empty(t, writes)
+			in["confirm_mentions"] = true
 			var result struct{ Mentions []string }
 			require.NoError(t, json.Unmarshal(invoke(t, a, "slack_send", in), &result))
 			require.Equal(t, []string{"@peer → U_PEER (P|Q > R / Peer Reader)"}, result.Mentions)

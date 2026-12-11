@@ -157,7 +157,7 @@ func TestMergedToolSchemas(t *testing.T) {
 			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
-		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean}, []string{"channel"}},
+		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
