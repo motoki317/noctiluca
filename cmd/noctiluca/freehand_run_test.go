@@ -4,14 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/require"
 
@@ -20,33 +19,12 @@ import (
 )
 
 func TestFreehandRunHelper(t *testing.T) {
-	registration := os.Getenv("NOCTILUCA_FREEHAND_RUN_REGISTRATION")
-	if registration == "" {
+	binary := os.Getenv("NOCTILUCA_FREEHAND_RUN_BINARY")
+	if binary == "" {
 		return
 	}
 	args := os.Args[3:]
-	bearer := os.Getenv("NOCTILUCA_HUB_BEARER")
-	require.NotEmpty(t, bearer)
-	if args[0] == "mcp" {
-		require.Len(t, args, 7)
-		require.Equal(t, []string{"mcp", "add", "noctiluca", "--url"}, args[:4])
-		require.Equal(t, []string{"--header", "Authorization=Bearer ${NOCTILUCA_HUB_BEARER}"}, args[5:])
-		data, err := json.Marshal([]string{args[4], args[6]})
-		require.NoError(t, err)
-		require.NoError(t, os.WriteFile(registration, data, 0600))
-		os.Exit(0)
-	}
-
 	require.Equal(t, []string{"--model", "test-model", "--effort", "low", "-p", "-", "--json"}, args)
-	data, err := os.ReadFile(registration)
-	require.NoError(t, err)
-	var endpoint []string
-	require.NoError(t, json.Unmarshal(data, &endpoint))
-	require.Len(t, endpoint, 2)
-	header, ok := strings.CutPrefix(endpoint[1], "Authorization=")
-	require.True(t, ok)
-	header = strings.ReplaceAll(header, "${NOCTILUCA_HUB_BEARER}", bearer)
-
 	input, err := io.ReadAll(os.Stdin)
 	require.NoError(t, err)
 	_, message, ok := strings.Cut(string(input), "\nslack: ")
@@ -58,20 +36,11 @@ func TestFreehandRunHelper(t *testing.T) {
 	emit(map[string]any{"type": "model_call", "turn": 1})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	client := mcp.NewClient(&mcp.Implementation{Name: "fake-freehand", Version: "1"}, nil)
-	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint[0],
-		HTTPClient: &http.Client{Transport: bearerTransport(header)}}, nil)
+	listed, err := exec.CommandContext(ctx, binary, "tool", "list").Output()
 	require.NoError(t, err)
-	listed, err := session.ListTools(ctx, nil)
-	require.NoError(t, err)
-	require.NotEmpty(t, listed.Tools)
-	for _, tool := range listed.Tools {
-		require.NotEqual(t, "compact", tool.Name)
-	}
-	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: arguments})
-	require.NoError(t, err)
-	require.False(t, result.IsError)
-	require.NoError(t, session.Close())
+	require.Contains(t, string(listed), "slack_send\t")
+	require.NotContains(t, string(listed), "compact\t")
+	callCLI(t, ctx, tool, arguments)
 	cancel()
 
 	emit(map[string]any{"type": "result", "status": "done"})
@@ -83,7 +52,6 @@ func TestRunFreehandReply(t *testing.T) {
 	binary, err := os.Executable()
 	require.NoError(t, err)
 	t.Setenv("NOCTILUCA_FREEHAND_RUN_BINARY", binary)
-	t.Setenv("NOCTILUCA_FREEHAND_RUN_REGISTRATION", filepath.Join(dir, "registration.json"))
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	t.Setenv("TEST_APP_TOKEN", "xapp-fake")
 	t.Setenv("TEST_BOT_TOKEN", "xoxb-fake")

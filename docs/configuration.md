@@ -181,6 +181,7 @@ model:
 ```
 
 - noctiluca runs the command without a shell, so `~` and `$HOME` do not expand, and appends the arguments it needs.
+- If a wrapper filters environment variables, preserve the [tool session variables](reference/cli.md#tool) for the model and its shells.
 - A first element that contains `/` resolves against the config file.
 - Default: the CLI named by `model.type` with no flags, or `agy acp` for agy.
 

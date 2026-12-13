@@ -6,21 +6,19 @@ package freehand
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
 const harnessNotes = "FreeHand harness notes:\n" +
-	"- Call noctiluca's tools, such as slack_send and watch, from bash with `%[1]s mcp call noctiluca <tool> -` and pass the JSON arguments in a here-document. `%[1]s mcp tools noctiluca [<tool>]` lists tools and shows one tool's input schema.\n" +
+	"- Use bash for the noctiluca CLI described above.\n" +
 	"- A command that you leave running in the background never reports back to you. Run any command that can outlast the turn with the watch tool, never with nohup or &.\n" +
-	"- This harness has no subagents. To delegate a closed task, start `%[1]s -p - < brief.md > answer.md` with watch, and read answer.md when its result arrives. A delegated run has no noctiluca tools and can neither post nor read chat. Put what it needs into the brief.\n" +
+	"- This harness has no subagents. To delegate a closed task, start `%s -p - < brief.md > answer.md` with watch, and read answer.md when its result arrives. The delegated run can use noctiluca read tools. Include the CLI path and read-only instructions in its brief.\n" +
 	"- A message that arrives while you work reaches you in your next turn.\n" +
 	"- You manage your own context in transcript.json. Prune it at a break, when nothing you started is half-done and every reply you owe is posted. Keep these instructions in the transcript."
 
@@ -59,22 +57,9 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	command[0] = path
 	prompt := config.SystemPrompt + "\n\n" + fmt.Sprintf(harnessNotes, shellquote.Command(command))
 	s := &session{
-		prefix: command, args: a.args, workdir: workdir, bearer: config.ToolHub.BearerToken,
+		prefix: command, args: a.args, workdir: workdir, hub: config.ToolHub,
 		prompt: prompt, promptHash: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))[:16], token: config.ResumeToken,
 		ready: make(chan struct{}, 1), events: make(chan domain.ModelEvent, 64), done: make(chan struct{}),
-	}
-	if config.ToolHub.URL != "" {
-		// FreeHand waits on a settings lock when registering an MCP server.
-		registerCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		defer cancel()
-		cmd, stderr := s.command(registerCtx, "mcp", "add", "noctiluca", "--url", config.ToolHub.URL,
-			"--header", "Authorization=Bearer ${"+domain.HubBearerEnv+"}")
-		if err := cmd.Start(); err != nil {
-			return nil, fmt.Errorf("start freehand mcp add: %s", s.redact(err.Error()))
-		}
-		if err := waitCommand(cmd); err != nil {
-			return nil, fmt.Errorf("freehand mcp add: %w", errors.Join(registerCtx.Err(), commandError(err, stderr)))
-		}
 	}
 	s.ctx, s.cancel = context.WithCancel(ctx)
 	go s.loop()

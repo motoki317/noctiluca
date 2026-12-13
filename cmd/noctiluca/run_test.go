@@ -34,14 +34,6 @@ type runCapture struct {
 	URL, Workdir string
 }
 
-type bearerTransport string
-
-func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
-	r = r.Clone(r.Context())
-	r.Header.Set("Authorization", string(b))
-	return http.DefaultTransport.RoundTrip(r)
-}
-
 func TestRunCLIHelper(t *testing.T) {
 	if os.Getenv("NOCTILUCA_RUN_TEST_BINARY") == "" {
 		return
@@ -309,7 +301,7 @@ func slackSendFromInput(t *testing.T, text, reply string) (string, map[string]an
 	return "", nil
 }
 
-func callCLI(t *testing.T, ctx context.Context, tool string, args map[string]any) string {
+func callCLI(t *testing.T, ctx context.Context, tool string, args map[string]any) {
 	t.Helper()
 	binary, err := os.Executable()
 	require.NoError(t, err)
@@ -317,7 +309,5 @@ func callCLI(t *testing.T, ctx context.Context, tool string, args map[string]any
 	require.NoError(t, err)
 	cmd := exec.CommandContext(ctx, binary, "tool", "call", tool, "-")
 	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.Output()
-	require.NoError(t, err)
-	return string(out)
+	require.NoError(t, cmd.Run())
 }

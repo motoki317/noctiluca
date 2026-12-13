@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/output"
 )
 
@@ -19,12 +18,12 @@ const processWaitDelay = 2 * time.Second
 func (s *session) command(ctx context.Context, args ...string) (*exec.Cmd, *output.Tail) {
 	cmd := exec.CommandContext(ctx, s.prefix[0], slices.Concat(s.prefix[1:], args)...)
 	cmd.Dir = s.workdir
-	cmd.Env = append(cmd.Environ(), domain.HubBearerEnv+"="+s.bearer)
+	cmd.Env = s.hub.AppendEnv(cmd.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// FreeHand handles SIGINT by closing open tool calls in the transcript.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = processWaitDelay
-	stderr := &output.Tail{Bearer: s.bearer}
+	stderr := &output.Tail{Bearer: s.hub.BearerToken}
 	cmd.Stderr = stderr
 	return cmd, stderr
 }
@@ -44,5 +43,5 @@ func commandError(err error, stderr *output.Tail) error {
 }
 
 func (s *session) redact(text string) string {
-	return output.Redact(text, s.bearer)
+	return output.Redact(text, s.hub.BearerToken)
 }

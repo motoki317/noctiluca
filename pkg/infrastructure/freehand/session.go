@@ -20,7 +20,7 @@ type session struct {
 	prefix     []string
 	args       []string
 	workdir    string
-	bearer     string
+	hub        domain.MCPEndpoint
 	prompt     string
 	promptHash string
 	ctx        context.Context
