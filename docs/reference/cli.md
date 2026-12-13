@@ -29,10 +29,14 @@ Prints the version and the Git revision of the build.
 Run these commands in a model or `watch` shell. They use `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` from the session environment, not the config file. Keep the bearer secret.
 
 ```sh
-noctiluca tool list [PATTERN]
+noctiluca tool list [WORDS...]
 noctiluca tool call NAME - < arguments.json
 ```
 
-`list` prints each matching name and the first line of its description. A pattern matches any part of the name. An exact name prints only that tool, with its full description and JSON input schema.
+`list` prints names only, grouped by the prefix before the first underscore. For example, `slack: read send` means `slack_read` and `slack_send`. Names without an underscore stand alone.
+
+`list WORDS...` searches names and descriptions without regard to case. Every word must match somewhere in the name or description. For example, `noctiluca tool list create task` finds tools that mention both words, in either order. The CLI prints up to five names with the first line of each description. Tools with more search words in their names come first. The CLI breaks ties alphabetically by name. Add words to narrow the results. If nothing matches, the CLI prints a message and exits successfully.
+
+`list NAME` with an exact tool name prints its full description and JSON input schema.
 
 `call` reads a JSON object from stdin and prints the result text to stdout. On failure it writes the error to stderr and exits nonzero.
