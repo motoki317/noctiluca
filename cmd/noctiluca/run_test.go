@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -21,7 +22,6 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/require"
 
@@ -30,8 +30,8 @@ import (
 )
 
 type runCapture struct {
-	PID                   int
-	URL, MCPFile, Workdir string
+	PID          int
+	URL, Workdir string
 }
 
 type bearerTransport string
@@ -59,22 +59,7 @@ func TestRunCLIHelper(t *testing.T) {
 	}
 	capture := runCapture{PID: os.Getpid()}
 	capture.Workdir, _ = os.Getwd()
-	for i, arg := range args {
-		if arg == "--mcp-config" {
-			capture.MCPFile = args[i+1]
-		}
-	}
-	data, err := os.ReadFile(capture.MCPFile)
-	require.NoError(t, err)
-	var config struct {
-		Servers map[string]struct {
-			URL     string
-			Headers map[string]string
-		} `json:"mcpServers"`
-	}
-	require.NoError(t, json.Unmarshal(data, &config))
-	endpoint := config.Servers["noctiluca"]
-	capture.URL = endpoint.URL
+	capture.URL = os.Getenv(domain.HubURLEnv)
 	scanner := bufio.NewScanner(os.Stdin)
 	for scanner.Scan() {
 		var frame struct {
@@ -96,20 +81,8 @@ func TestRunCLIHelper(t *testing.T) {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		client := mcp.NewClient(&mcp.Implementation{Name: "fake-claude", Version: "1"}, nil)
-		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint.URL, HTTPClient: &http.Client{Transport: bearerTransport(endpoint.Headers["Authorization"])}}, nil)
-		require.NoError(t, err)
-		listed, err := session.ListTools(ctx, nil)
-		require.NoError(t, err)
-		require.NotEmpty(t, listed.Tools)
-		for _, tool := range listed.Tools {
-			require.Equal(t, mcp.Meta{"anthropic/alwaysLoad": true}, tool.Meta, tool.Name)
-		}
 		tool, args := slackSendFromInput(t, frame.Message.Content, "**Hello** from the hub")
-		result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
-		require.NoError(t, err)
-		require.False(t, result.IsError, "%+v", result.Content)
-		require.NoError(t, session.Close())
+		callCLI(t, ctx, tool, args)
 		cancel()
 		fmt.Println(`{"type":"result","subtype":"success","session_id":"run-session"}`)
 		data, err := json.Marshal(capture)
@@ -124,6 +97,7 @@ func newRunCLI(t *testing.T) string {
 	dir := t.TempDir()
 	binary, err := os.Executable()
 	require.NoError(t, err)
+	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	t.Setenv("NOCTILUCA_RUN_TEST_BINARY", binary)
 	t.Setenv("NOCTILUCA_RUN_TEST_DIR", dir)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\nexec \"$NOCTILUCA_RUN_TEST_BINARY\" -test.run=TestRunCLIHelper -- \"$@\"\n"), 0700))
@@ -239,7 +213,6 @@ cron:
 	require.NotContains(t, logs.String(), "xoxb-fake")
 	require.NotContains(t, logs.String(), "xapp-fake")
 	require.NotContains(t, logs.String(), eventsToken)
-	require.NoFileExists(t, capture.MCPFile)
 	endpoint, err := url.Parse(capture.URL)
 	require.NoError(t, err)
 	conn, err := net.DialTimeout("tcp", endpoint.Host, 100*time.Millisecond)
@@ -334,4 +307,17 @@ func slackSendFromInput(t *testing.T, text, reply string) (string, map[string]an
 	}
 	t.Fatal("input has no native destination line: " + text)
 	return "", nil
+}
+
+func callCLI(t *testing.T, ctx context.Context, tool string, args map[string]any) string {
+	t.Helper()
+	binary, err := os.Executable()
+	require.NoError(t, err)
+	data, err := json.Marshal(args)
+	require.NoError(t, err)
+	cmd := exec.CommandContext(ctx, binary, "tool", "call", tool, "-")
+	cmd.Stdin = bytes.NewReader(data)
+	out, err := cmd.Output()
+	require.NoError(t, err)
+	return string(out)
 }

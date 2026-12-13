@@ -17,8 +17,6 @@ const (
 type MCPEndpoint struct {
 	URL         string
 	BearerToken string
-	// MainSessionTools contains the sorted names of tools to withhold from subagents.
-	MainSessionTools []string
 }
 
 type ModelSessionConfig struct {

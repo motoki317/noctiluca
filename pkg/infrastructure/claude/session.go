@@ -5,6 +5,7 @@ package claude
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,7 +71,7 @@ func startSession(ctx context.Context, executable string, args []string, config 
 	s.compactWake, s.compactDone = make(chan struct{}, 1), make(chan struct{})
 	s.onCompactionDone = config.OnCompactionDone
 	cmd := exec.Command(executable, args...)
-	cmd.Dir, cmd.Env = config.Workdir, childEnv()
+	cmd.Dir, cmd.Env = config.Workdir, childEnv(config.ToolHub)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	s.cmd = cmd
 	input, output, err := os.Pipe()
@@ -107,7 +108,7 @@ func startSession(ctx context.Context, executable string, args []string, config 
 	}()
 	go s.runCompaction()
 	go s.shutdown()
-	go s.read(stdout, dir)
+	go s.read(stdout, dir, config.ToolHub.BearerToken)
 	initCtx, initCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer initCancel()
 	err = s.write(initCtx, map[string]any{"type": "control_request", "request_id": "initialize", "request": map[string]string{"subtype": "initialize"}})
@@ -150,7 +151,7 @@ func (s *session) shutdown() {
 	}
 }
 
-func (s *session) read(stdout io.ReadCloser, dir string) {
+func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 	defer close(s.done)
 	defer close(s.events)
 	defer stdout.Close()
@@ -162,7 +163,11 @@ func (s *session) read(stdout io.ReadCloser, dir string) {
 		if len(scan.Bytes()) == 0 {
 			continue
 		}
-		f, err := parseFrame(scan.Bytes())
+		data := scan.Bytes()
+		if bearer != "" {
+			data = bytes.ReplaceAll(data, []byte(bearer), []byte("[redacted]"))
+		}
+		f, err := parseFrame(data)
 		if err != nil {
 			readErr = err
 			break

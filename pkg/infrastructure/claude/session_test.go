@@ -36,7 +36,7 @@ func TestCanCompact(t *testing.T) {
 
 type invocation struct {
 	Args                               []string
-	MCP                                json.RawMessage
+	HasHub                             bool
 	Prompt                             string
 	FileMode, DirMode                  uint32
 	HasAPIKey, HasAuthToken, HasSimple bool
@@ -103,10 +103,10 @@ func TestCLIHelper(t *testing.T) {
 		return ""
 	}
 	inv := invocation{Args: args, HasAPIKey: os.Getenv("ANTHROPIC_API_KEY") != "", HasAuthToken: os.Getenv("ANTHROPIC_AUTH_TOKEN") != "", HasSimple: os.Getenv("CLAUDE_CODE_SIMPLE") != ""}
-	inv.MCP, _ = os.ReadFile(get("--mcp-config"))
-	stat, _ := os.Stat(get("--mcp-config"))
+	inv.HasHub = os.Getenv(domain.HubURLEnv) == "http://127.0.0.1:1234/mcp" && os.Getenv(domain.HubBearerEnv) == "test-bearer"
+	stat, _ := os.Stat(get("--append-system-prompt-file"))
 	inv.FileMode = uint32(stat.Mode().Perm())
-	stat, _ = os.Stat(filepath.Dir(get("--mcp-config")))
+	stat, _ = os.Stat(filepath.Dir(get("--append-system-prompt-file")))
 	inv.DirMode = uint32(stat.Mode().Perm())
 	if p := get("--append-system-prompt-file"); p != "" {
 		b, _ := os.ReadFile(p)
@@ -361,7 +361,7 @@ func TestSessionReportsIdleWhenBackgroundTasksClear(t *testing.T) {
 		events: make(chan domain.ModelEvent, 1), done: make(chan struct{}), processDone: closed, shutdownDone: closed,
 	}
 	reader, writer := io.Pipe()
-	go s.read(reader, t.TempDir())
+	go s.read(reader, t.TempDir(), "")
 	t.Cleanup(func() {
 		cancel()
 		require.NoError(t, writer.Close())
@@ -694,16 +694,16 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.EqualValues(t, 0o700, inv.DirMode)
 	require.Equal(t, "Owner instructions\n\n"+
 		`Claude Code delegation: use the Agent tool with subagent_type "worker" and run_in_background: true. `+
-		"Do not use forks or other subagent types, because they keep the tools that the worker lacks, such as the send tools and watch.", inv.Prompt)
-	require.JSONEq(t, `{"mcpServers":{"noctiluca":{"type":"http","url":"http://127.0.0.1:1234/mcp","headers":{"Authorization":"Bearer test-bearer"}}}}`, string(inv.MCP))
+		"Do not use forks or other subagent types.", inv.Prompt)
+	require.True(t, inv.HasHub)
 	joined := strings.Join(inv.Args, " ")
-	for _, flag := range []string{"--setting-sources", "--permission-mode", "--strict-mcp-config"} {
+	for _, flag := range []string{"--mcp-config", "--allowedTools", "--setting-sources", "--permission-mode", "--strict-mcp-config"} {
 		require.NotContains(t, inv.Args, flag)
 	}
 	require.NotContains(t, joined, "--bare")
 	require.NotContains(t, joined, "test-bearer")
 	require.True(t, s.Idle())
-	for _, flag := range []string{"--resume " + savedSessionID, "--model haiku", "--allowedTools mcp__noctiluca__*"} {
+	for _, flag := range []string{"--resume " + savedSessionID, "--model haiku"} {
 		require.Contains(t, joined, flag)
 	}
 	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 1, Text: "first"}))
@@ -730,89 +730,82 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.NoError(t, s.Close())
 	require.Error(t, s.Send(t.Context(), domain.UserInput{Text: "closed"}))
 	for i, a := range inv.Args {
-		if a == "--mcp-config" {
+		if a == "--append-system-prompt-file" {
 			_, err := os.Stat(filepath.Dir(inv.Args[i+1]))
 			require.True(t, os.IsNotExist(err))
 		}
 	}
 }
 
-func TestWorkerDisallowsMainSessionTools(t *testing.T) {
-	for _, names := range [][]string{nil, {"compact", "entry_send", "other_edit", "rest", "wake_at", "watch"}} {
-		t.Run(fmt.Sprint(names), func(t *testing.T) {
-			path, dir := fakeCLI(t, "echo")
-			s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{
-				Workdir: dir, ToolHub: domain.MCPEndpoint{MainSessionTools: names},
-			})
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, s.Close()) })
-			inv := readInvocation(t, dir)
-			index := slices.Index(inv.Args, "--agents")
-			require.NotEqual(t, -1, index)
-			var agents map[string]struct {
-				Description     string          `json:"description"`
-				Prompt          string          `json:"prompt"`
-				DisallowedTools []string        `json:"disallowedTools"`
-				Tools           []string        `json:"tools"`
-				Hooks           json.RawMessage `json:"hooks"`
-			}
-			require.NoError(t, json.Unmarshal([]byte(inv.Args[index+1]), &agents))
-			require.Len(t, agents, 1)
-			worker, ok := agents["worker"]
-			require.True(t, ok)
-			require.NotEmpty(t, worker.Description)
-			require.Nil(t, worker.Tools, "inherit read, download, and native tools")
-			want := []string{"SendMessage"}
-			for _, name := range names {
-				want = append(want, "mcp__noctiluca__"+name)
-			}
-			require.Equal(t, want, worker.DisallowedTools)
+func TestWorkerRestrictions(t *testing.T) {
+	path, dir := fakeCLI(t, "echo")
+	s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{
+		Workdir: dir,
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, s.Close()) })
+	inv := readInvocation(t, dir)
+	index := slices.Index(inv.Args, "--agents")
+	require.NotEqual(t, -1, index)
+	var agents map[string]struct {
+		Description     string          `json:"description"`
+		Prompt          string          `json:"prompt"`
+		DisallowedTools []string        `json:"disallowedTools"`
+		Tools           []string        `json:"tools"`
+		Hooks           json.RawMessage `json:"hooks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(inv.Args[index+1]), &agents))
+	require.Len(t, agents, 1)
+	worker, ok := agents["worker"]
+	require.True(t, ok)
+	require.NotEmpty(t, worker.Description)
+	require.Nil(t, worker.Tools, "inherit read, download, and native tools")
+	require.Equal(t, []string{"SendMessage"}, worker.DisallowedTools)
+	require.Contains(t, worker.Prompt, "Use only read tools")
 
-			require.Contains(t, worker.Prompt, workerForegroundRule)
-			require.Contains(t, worker.Prompt, "start a new foreground subagent with the context it needs")
-			var hooks map[string][]struct {
-				Matcher string `json:"matcher"`
-				Hooks   []struct {
-					Type    string `json:"type"`
-					Command string `json:"command"`
-				} `json:"hooks"`
-			}
-			decoder := json.NewDecoder(bytes.NewReader(worker.Hooks))
-			decoder.DisallowUnknownFields()
-			require.NoError(t, decoder.Decode(&hooks), "decode worker hooks")
-			require.Len(t, hooks, 1)
-			preToolUse := hooks["PreToolUse"]
-			require.Len(t, preToolUse, 1)
-			require.Equal(t, "Agent", preToolUse[0].Matcher)
-			require.Len(t, preToolUse[0].Hooks, 1)
-			hook := preToolUse[0].Hooks[0]
-			require.Equal(t, "command", hook.Type)
+	require.Contains(t, worker.Prompt, workerForegroundRule)
+	require.Contains(t, worker.Prompt, "start a new foreground subagent with the context it needs")
+	var hooks map[string][]struct {
+		Matcher string `json:"matcher"`
+		Hooks   []struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		} `json:"hooks"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(worker.Hooks))
+	decoder.DisallowUnknownFields()
+	require.NoError(t, decoder.Decode(&hooks), "decode worker hooks")
+	require.Len(t, hooks, 1)
+	preToolUse := hooks["PreToolUse"]
+	require.Len(t, preToolUse, 1)
+	require.Equal(t, "Agent", preToolUse[0].Matcher)
+	require.Len(t, preToolUse[0].Hooks, 1)
+	hook := preToolUse[0].Hooks[0]
+	require.Equal(t, "command", hook.Type)
 
-			for _, tc := range []struct {
-				name, input string
-				exitCode    int
-				stderr      string
-			}{
-				{"background", `{"tool_input":{"run_in_background":true}}`, 2, workerForegroundRule + "\n"},
-				{"foreground", `{"tool_input":{"run_in_background":false,"prompt":"say \"run_in_background\": true"}}`, 0, ""},
-				{"default", `{"tool_input":{"prompt":"x"}}`, 0, ""},
-			} {
-				t.Run(tc.name, func(t *testing.T) {
-					cmd := exec.CommandContext(t.Context(), "sh", "-c", hook.Command)
-					cmd.Stdin = strings.NewReader(tc.input)
-					var stderr bytes.Buffer
-					cmd.Stderr = &stderr
-					err := cmd.Run()
-					if tc.exitCode == 0 {
-						require.NoError(t, err)
-					} else {
-						var exitErr *exec.ExitError
-						require.ErrorAs(t, err, &exitErr)
-						require.Equal(t, tc.exitCode, exitErr.ExitCode())
-					}
-					require.Equal(t, tc.stderr, stderr.String())
-				})
+	for _, tc := range []struct {
+		name, input string
+		exitCode    int
+		stderr      string
+	}{
+		{"background", `{"tool_input":{"run_in_background":true}}`, 2, workerForegroundRule + "\n"},
+		{"foreground", `{"tool_input":{"run_in_background":false,"prompt":"say \"run_in_background\": true"}}`, 0, ""},
+		{"default", `{"tool_input":{"prompt":"x"}}`, 0, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "sh", "-c", hook.Command)
+			cmd.Stdin = strings.NewReader(tc.input)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			err := cmd.Run()
+			if tc.exitCode == 0 {
+				require.NoError(t, err)
+			} else {
+				var exitErr *exec.ExitError
+				require.ErrorAs(t, err, &exitErr)
+				require.Equal(t, tc.exitCode, exitErr.ExitCode())
 			}
+			require.Equal(t, tc.stderr, stderr.String())
 		})
 	}
 }
@@ -868,12 +861,12 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 			for _, inv := range invocations {
 				require.Contains(t, strings.Join(inv.Args, " "), "--model haiku")
 				require.Equal(t, systemPrompt(config.SystemPrompt), inv.Prompt)
-				require.JSONEq(t, `{"mcpServers":{"noctiluca":{"type":"http","url":"http://127.0.0.1:1234/mcp","headers":{"Authorization":"Bearer test-bearer"}}}}`, string(inv.MCP))
+				require.True(t, inv.HasHub)
 			}
 			require.NoError(t, s.Close())
 			for _, inv := range invocations {
 				for i, arg := range inv.Args {
-					if arg == "--mcp-config" {
+					if arg == "--append-system-prompt-file" {
 						require.NoDirExists(t, filepath.Dir(inv.Args[i+1]))
 					}
 				}
@@ -886,6 +879,7 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 
 func TestInitializationExitKeepsResume(t *testing.T) {
 	for _, tc := range []struct{ name, frame, detail string }{
+		{"credential", `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["test-bearer"]}`, "[redacted]"},
 		{"auth", `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["Authentication required","Run login"]}`, "Authentication required; Run login"},
 		{"crash", "", authRemedy},
 		{"other-session", `{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["No conversation found with session ID: other-session"]}`, "other-session"},
@@ -896,7 +890,7 @@ func TestInitializationExitKeepsResume(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path, dir := fakeCLI(t, "init-exit")
 			t.Setenv("NOCTILUCA_TEST_INIT_ERROR", tc.frame)
-			config := domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID}
+			config := domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, ToolHub: domain.MCPEndpoint{BearerToken: "test-bearer"}}
 			s, err := New([]string{path}, "").Open(t.Context(), config)
 			require.ErrorContains(t, err, "claude exited before initialization")
 			require.ErrorContains(t, err, tc.detail)

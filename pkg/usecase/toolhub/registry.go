@@ -17,11 +17,6 @@ type preparedTool struct {
 	schema *jsonschema.Resolved
 }
 
-type registeredTool struct {
-	source          string
-	mainSessionOnly bool
-}
-
 func (h *hub) AddSource(name string, tools []domain.Tool) error {
 	return h.setSource(name, tools, false)
 }
@@ -67,23 +62,21 @@ func (h *hub) setSource(name string, tools []domain.Tool, replace bool) error {
 		return errors.New("tool source already registered")
 	}
 	for tool := range names {
-		if registered, ok := h.tools[tool]; ok && registered.source != name {
+		if registered, ok := h.tools[tool]; ok && registered != name {
 			return fmt.Errorf("tool %s already registered", tool)
 		}
 	}
 	for tool, registered := range h.tools {
-		if _, exists := names[tool]; registered.source == name && !exists {
+		if _, exists := names[tool]; registered == name && !exists {
 			h.server.RemoveTools(tool)
 			delete(h.tools, tool)
 		}
 	}
 	for _, p := range prepared {
 		tool := &mcp.Tool{Name: p.tool.Name, Description: p.tool.Description, InputSchema: p.tool.InputSchema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: p.tool.ReadOnly}}
-		if !p.tool.OnDemand {
-			tool.Meta = h.alwaysOfferedMeta
-		}
+
 		h.server.AddTool(tool, p.call)
-		h.tools[p.tool.Name] = registeredTool{source: name, mainSessionOnly: p.tool.MainSessionOnly}
+		h.tools[p.tool.Name] = name
 	}
 	h.sources[name] = struct{}{}
 	return nil

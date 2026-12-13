@@ -24,11 +24,7 @@ import (
 
 const MinimumVersion = "2.1.316"
 
-// Measured on CLI 2.1.316 and 2.1.321: the CLI never defers a tool that carries this metadata,
-// so its schema survives compaction. A server-level alwaysLoad: false in --mcp-config overrides it.
-var AlwaysOfferedToolMeta = map[string]any{"anthropic/alwaysLoad": true}
-
-const subagentInstruction = `Claude Code delegation: use the Agent tool with subagent_type "worker" and run_in_background: true. Do not use forks or other subagent types, because they keep the tools that the worker lacks, such as the send tools and watch.`
+const subagentInstruction = `Claude Code delegation: use the Agent tool with subagent_type "worker" and run_in_background: true. Do not use forks or other subagent types.`
 
 // In claude -p, a background nested subagent reports to the main session if it outlasts its spawner.
 // https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents
@@ -53,7 +49,7 @@ func New(command []string, model string) domain.ModelAdapter {
 
 func (*adapter) CanCompact() bool { return true }
 
-func childEnv() []string {
+func childEnv(hub domain.MCPEndpoint) []string {
 	var env []string
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
@@ -65,14 +61,14 @@ func childEnv() []string {
 		}
 		env = append(env, entry)
 	}
-	return env
+	return hub.AppendEnv(env)
 }
 
 func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {
 	versionCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	version := exec.CommandContext(versionCtx, a.command[0], slices.Concat(a.command[1:], []string{"--version"})...)
-	version.Env = childEnv()
+	version.Env = childEnv(config.ToolHub)
 	version.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	version.WaitDelay = 100 * time.Millisecond
 	version.Cancel = func() error {
@@ -126,14 +122,10 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	args = append(args, "--append-system-prompt-file", promptPath)
 	// In claude -p, SendMessage can resume a subagent in the background and send its result to the main session.
 	// https://code.claude.com/docs/en/sub-agents#resume-subagents
-	disallowed := []string{"SendMessage"}
-	for _, name := range config.ToolHub.MainSessionTools {
-		disallowed = append(disallowed, "mcp__noctiluca__"+name)
-	}
 	agents, err := json.Marshal(map[string]any{"worker": map[string]any{
 		"description":     "Complete a delegated task and return the result to the main session.",
-		"prompt":          "Complete the delegated task. Return your findings and any reply draft to the main session. " + workerForegroundRule,
-		"disallowedTools": disallowed,
+		"prompt":          "Complete the delegated task. Use only read tools through the noctiluca CLI. Never post. Return your findings and any reply draft to the main session. " + workerForegroundRule,
+		"disallowedTools": []string{"SendMessage"},
 		// Measured on CLI 2.1.330: Agent(run_in_background:true) in disallowedTools removes the whole Agent tool,
 		// and a hook "if" field with that rule never fires. So the hook command reads the tool input itself.
 		"hooks": map[string][]map[string]any{
@@ -150,21 +142,6 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		return nil, fmt.Errorf("encode claude agents: %w", err)
 	}
 	args = append(args, "--agents", string(agents))
-	servers := map[string]any{}
-	if config.ToolHub.URL != "" {
-		servers["noctiluca"] = map[string]any{"type": "http", "url": config.ToolHub.URL, "headers": map[string]string{"Authorization": "Bearer " + config.ToolHub.BearerToken}}
-		// The hub owns authorization for these tools, including calls from subagents.
-		args = append(args, "--allowedTools", "mcp__noctiluca__*")
-	}
-	data, err := json.Marshal(map[string]any{"mcpServers": servers})
-	if err != nil {
-		return nil, fmt.Errorf("encode claude MCP config: %w", err)
-	}
-	path := filepath.Join(dir, "mcp.json")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return nil, fmt.Errorf("write claude MCP config: %w", err)
-	}
-	args = append(args, "--mcp-config", path)
 	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config, dir)
 	if err != nil {
 		var exited *initializationExit

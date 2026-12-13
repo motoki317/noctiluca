@@ -60,7 +60,7 @@ func TestProxySharedToolsAndReconnect(t *testing.T) {
 	repo := repository.NewOAuthTokenRepository(db)
 	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}, Tools: []string{"echo", "new", long}}
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
-	hub, err := toolhub.New(toolhub.Config{AlwaysOfferedMeta: map[string]any{"test/alwaysOffered": true}})
+	hub, err := toolhub.New(toolhub.Config{})
 	require.NoError(t, err)
 	hubDone := make(chan error, 1)
 	go func() { hubDone <- hub.Start(context.Background()) }()

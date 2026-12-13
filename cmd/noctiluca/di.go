@@ -61,7 +61,6 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 			result = errors.Join(result, db.Close())
 		}
 	}()
-	hubConfig := toolhub.Config{Port: port}
 	var model domain.ModelAdapter
 	switch config.Model.Type {
 	case "agy":
@@ -70,9 +69,8 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		model = freehand.New(config.Model.Command, config.Model.Name, config.Model.ReasoningEffort)
 	default:
 		model = claude.New(config.Model.Command, config.Model.Name)
-		hubConfig.AlwaysOfferedMeta = claude.AlwaysOfferedToolMeta
 	}
-	hub, err := toolhub.New(hubConfig)
+	hub, err := toolhub.New(toolhub.Config{Port: port})
 	if err != nil {
 		return nil, err
 	}

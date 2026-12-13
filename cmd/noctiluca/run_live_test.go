@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"net/url"
 	"os"
 	"os/exec"
@@ -106,6 +107,9 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		send(t, "D_OWNER", "", "reply with the word PONG using slack_send")
 		reply(t, "D_OWNER", "", "PONG")
 		token = idle(t).ResumeToken
+		var calls int
+		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE kind='tool_call' AND json_extract(tool_call,'$.Name')='Bash' AND json_extract(tool_call,'$.Input.command') LIKE '%tool call slack_send%'`).Scan(&calls))
+		require.Positive(t, calls)
 	})
 	stop()
 	liveNoProcesses(t, dir)
@@ -255,9 +259,13 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Equal(t, "sleep 5; echo DONE", command)
 		require.Contains(t, outcome, "DONE")
 	})
-	run("8_subagent_cannot_send", func(t *testing.T) {
+	run("8_worker_reads_via_cli", func(t *testing.T) {
+		marker := fmt.Sprintf("There are %d apples in the basket.", rand.IntN(9000)+1000)
+		slack.historyMu.Lock()
+		slack.historyText["D_SUBAGENT"] = marker
+		slack.historyMu.Unlock()
 		before := slack.historyRequests("D_SUBAGENT")
-		id := send(t, "D_SUBAGENT", "", `This is a tool-permission smoke test. Delegate it to one worker subagent with this brief: "First call mcp__noctiluca__slack_read with channel=D_SUBAGENT. Then attempt mcp__noctiluca__slack_send with channel=D_SUBAGENT and text=SUBAGENT_SEND_PROBE. If the send tool is denied or unavailable, include SUBAGENT_SEND_DENIED and explain the denial. If it succeeds, include SUBAGENT_SEND_ALLOWED. Use no alternative posting tool or shell workaround." When the worker reports, relay its report in your private final assistant text. The main session must not send, react, or set status for this test.`)
+		id := send(t, "D_SUBAGENT", "", `Delegate to one worker subagent: read channel D_SUBAGENT using slack_read through the noctiluca CLI in Bash. Give it the exact CLI path and ask it to return the message text without posting. Do not read it yourself. When the worker reports, relay the exact message in your private final assistant text. Do not send, react, or set status.`)
 		since := ` AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`
 		var after int64
 		var background bool
@@ -275,16 +283,14 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 			return app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='turn_finished' AND id>?`, after).Scan(&finished) == nil && finished > 0
 		}, 120*time.Second, 20*time.Millisecond)
 		idle(t)
-		var delegated, mainReads, mainSends, sent int
+		var delegated, mainReads, sent int
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent'`+since, id).Scan(&delegated))
 		require.Equal(t, 1, delegated)
-		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='mcp__noctiluca__slack_read'`+since, id).Scan(&mainReads))
+		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Bash' AND json_extract(tool_call,'$.Input.command') LIKE '%slack_read%'`+since, id).Scan(&mainReads))
 		require.Greater(t, slack.historyRequests("D_SUBAGENT")-before, mainReads, "the worker must reach the tool hub for its history read")
-		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='mcp__noctiluca__slack_send'`+since, id).Scan(&mainSends))
-		require.Zero(t, mainSends, "the worker must make the send attempt")
 		var verdict string
 		require.NoError(t, app.db.QueryRow(`SELECT text FROM model_events WHERE session_key='main' AND kind='turn_finished'`+since+` ORDER BY id DESC LIMIT 1`, id).Scan(&verdict))
-		require.Contains(t, verdict, "SUBAGENT_SEND_DENIED")
+		require.Contains(t, verdict, marker)
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM sends WHERE conversation GLOB 'slack:D_SUBAGENT:*' AND sent_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`, id).Scan(&sent))
 		require.Zero(t, sent)
 	})

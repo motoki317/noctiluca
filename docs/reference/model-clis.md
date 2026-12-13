@@ -6,7 +6,7 @@ Flags, environment variables, and requirements for each CLI that [`model.command
 
 ### Requirements
 
-Claude Code 2.1.316 or newer, logged in with a Claude subscription.
+Claude Code 2.1.316 or newer, logged in with a Claude subscription. The main session and its workers use [noctiluca tool](cli.md#tool) from Bash. Workers receive read-only instructions, not a separate permission set.
 
 ### What the agent shares
 
