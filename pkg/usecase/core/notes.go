@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
 func (c *core) toolNotes(ctx context.Context) string {
@@ -33,6 +36,7 @@ func (c *core) toolNotes(ctx context.Context) string {
 		"Remove only what you know you made. Keep anything that another open task still uses. " +
 		"Before you remove a clone or worktree, check that it holds no unpushed work. If you keep something past its task, such as a backup, set a date to remove it.\n" +
 		"Change authentication, subscription plans, billing, or model providers only when the owner asks. Do not work around a usage limit, for example by switching to paid usage.\n\n")
+	notes.WriteString(c.toolGuide)
 	if c.canCompact {
 		notes.WriteString("Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. " +
 			"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\n")
@@ -59,5 +63,22 @@ func (c *core) toolNotes(ctx context.Context) string {
 			fmt.Fprintf(&notes, "\n\n%s:\n%s", instance.config.Name, text)
 		}
 	}
+	return notes.String()
+}
+
+func toolGuide(binary string, tools []domain.Tool) string {
+	var notes strings.Builder
+	fmt.Fprintf(&notes, "Use noctiluca tools from the shell. `%[1]s tool list` discovers all tools, including external MCP tools. Add a name fragment to filter or an exact name to see its input schema.\n"+
+		"Run `%[1]s tool call NAME -` with a JSON object on stdin (use a quoted here-document). Never print the session credentials. Pass these CLI instructions to subagents and delegated runs.\nBuilt-in tools:\n", shellquote.Command([]string{binary}))
+	var mainOnly []string
+	for _, tool := range tools {
+		if !tool.OnDemand {
+			fmt.Fprintf(&notes, "- %s: %s\n", tool.Name, tool.Description)
+		}
+		if tool.MainSessionOnly {
+			mainOnly = append(mainOnly, tool.Name)
+		}
+	}
+	fmt.Fprintf(&notes, "Subagents and delegated runs must use only read tools and must not call: %s.\n\n", strings.Join(mainOnly, ", "))
 	return notes.String()
 }

@@ -5,7 +5,7 @@
 1. A messaging adapter receives a chat event from Slack, Discord, or traQ.
 2. The core checks whether the sender can start a turn ([Trust](#trust)) and stores the event in the SQLite inbox. Where the platform expects an acknowledgement, the adapter sends it only after the core stores the row.
 3. The reconciler feeds inbox rows, in arrival order, to the single model session, which the model adapter runs via the `claude`, `freehand`, or `agy` CLI.
-4. The model processes the input (a turn) using the CLI's tools and noctiluca's MCP tools.
+4. The model processes the input (a turn) using the model CLI’s tools and [noctiluca tool](reference/cli.md#tool).
 5. The model replies by calling a messaging adapter's send tool.
 
 Scheduled tasks, delayed notes from `wake_at`, background command results from `watch`, and local HTTP [events](events.md) enter the same inbox as rows.
@@ -16,7 +16,7 @@ Scheduled tasks, delayed notes from `wake_at`, background command results from `
 - **One session for everything.** One model session sees every conversation and task.
 - **A turn never waits.** Because turns run one at a time, waiting blocks every conversation. Long work runs via `watch` or a background subagent (with Claude Code or agy), and the model gets its result when the work finishes. With agy, the turn stays open while a subagent works, and new inputs join that turn.
 - **Only tools post.** noctiluca never posts the model's final text. The model posts through a send tool, so a turn with nothing to say stays silent.
-- **Subagents draft, and the main session posts.** The main session receives each subagent's result and decides which content goes to which conversation. Claude Code subagents lack send tools. agy subagents keep them, and noctiluca tells the main session to post their results itself.
+- **Subagents draft, and the main session posts.** The main session receives each subagent's result and decides which content goes to which conversation. Subagents and `watch` commands inherit the session’s access to the loopback tool hub. Instructions limit delegated runs to read tools. The hub does not enforce that limit.
 - **No resend once a turn starts.** Re-sending an input can post duplicate chat messages. noctiluca retries pre-start failures up to three times before notifying you, and notifies you directly on post-start turn failures. Only a crash before noctiluca records the start can repeat an input.
 - **The model CLI does the agent's work.** noctiluca drives Claude Code, FreeHand, or agy (Antigravity CLI) on your subscription. Each CLI supplies a shell. Claude Code and agy also supply subagents and on-demand context compaction.
 - **Memory is Markdown in Git.** The model edits and commits memory with the CLI's tools, so noctiluca needs no memory API and Git tracks every diff and revert.

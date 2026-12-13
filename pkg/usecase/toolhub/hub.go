@@ -24,7 +24,6 @@ type Config struct {
 
 type grant struct {
 	session domain.ToolSession
-	token   string
 	ctx     context.Context
 	cancel  context.CancelFunc
 }
@@ -93,7 +92,7 @@ func (h *hub) Shutdown(ctx context.Context) error {
 	h.closed = true
 	for key, g := range h.sessions {
 		g.cancel()
-		delete(h.tokens, g.token)
+		delete(h.tokens, g.session.Hub.BearerToken)
 		delete(h.sessions, key)
 	}
 	h.mu.Unlock()
@@ -124,9 +123,6 @@ func (h *hub) OpenSession(key domain.SessionKey) (domain.MCPEndpoint, error) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(secret[:])
 	ctx, cancel := context.WithCancel(context.Background())
-	g := &grant{session: domain.ToolSession{Key: key}, token: token, ctx: ctx, cancel: cancel}
-	h.sessions[key], h.tokens[token] = g, g
-
 	var mainSessionTools []string
 	for name, tool := range h.tools {
 		if tool.mainSessionOnly {
@@ -134,11 +130,14 @@ func (h *hub) OpenSession(key domain.SessionKey) (domain.MCPEndpoint, error) {
 		}
 	}
 	slices.Sort(mainSessionTools)
-	return domain.MCPEndpoint{
+	endpoint := domain.MCPEndpoint{
 		URL:              "http://" + h.listener.Addr().String() + "/mcp",
 		BearerToken:      token,
 		MainSessionTools: mainSessionTools,
-	}, nil
+	}
+	g := &grant{session: domain.ToolSession{Key: key, Hub: endpoint}, ctx: ctx, cancel: cancel}
+	h.sessions[key], h.tokens[token] = g, g
+	return endpoint, nil
 }
 
 func (h *hub) CloseSession(key domain.SessionKey) {
@@ -146,7 +145,7 @@ func (h *hub) CloseSession(key domain.SessionKey) {
 	defer h.mu.Unlock()
 	if g, ok := h.sessions[key]; ok {
 		delete(h.sessions, key)
-		delete(h.tokens, g.token)
+		delete(h.tokens, g.session.Hub.BearerToken)
 		g.cancel()
 	}
 }

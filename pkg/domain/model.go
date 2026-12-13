@@ -102,3 +102,7 @@ type ModelSession interface {
 	Idle() bool
 	Close() error
 }
+
+func (e MCPEndpoint) AppendEnv(env []string) []string {
+	return append(env, HubURLEnv+"="+e.URL, HubBearerEnv+"="+e.BearerToken)
+}

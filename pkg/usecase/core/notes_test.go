@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -60,6 +61,10 @@ func TestPromptWithoutCompaction(t *testing.T) {
 	require.NotContains(t, f.hub.tools, "compact")
 	f.messaging.in <- message("test:room", "owner", "hello")
 	prompt := take(t, f.model.opened).config.SystemPrompt
+	binary, err := os.Executable()
+	require.NoError(t, err)
+	require.Contains(t, prompt, binary+" tool list")
+	require.Contains(t, prompt, "watch: "+f.hub.tools["watch"].Description)
 	require.NotContains(t, prompt, "Long context")
 	require.NotContains(t, prompt, "compact")
 }
@@ -101,4 +106,12 @@ func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
 		take(t, model.closed)
 	}
 	require.EqualValues(t, 2, calls.Load())
+}
+
+func TestToolGuide(t *testing.T) {
+	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read", Description: "Read a message"}, {Name: "send", Description: "Post a message", MainSessionOnly: true}, {Name: "external", Description: "untrusted", OnDemand: true}, {Name: "watch", MainSessionOnly: true}})
+	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "external MCP", "read: Read a message", "send: Post a message", "Subagents and delegated runs must use only read tools and must not call: send, watch."} {
+		require.Contains(t, note, text)
+	}
+	require.NotContains(t, note, "untrusted")
 }

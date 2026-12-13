@@ -100,7 +100,7 @@ func TestToolSignal(t *testing.T) {
 			go func() { done <- h.Start(t.Context()) }()
 			t.Cleanup(func() { require.NoError(t, <-done) })
 			cmd := exec.CommandContext(ctx, binary, "tool", "call", "block", "-")
-			cmd.Env = append(cmd.Environ(), domain.HubURLEnv+"="+endpoint.URL, domain.HubBearerEnv+"="+endpoint.BearerToken)
+			cmd.Env = endpoint.AppendEnv(cmd.Environ())
 			cmd.Stdin = strings.NewReader("{}")
 			require.NoError(t, cmd.Start())
 			select {
