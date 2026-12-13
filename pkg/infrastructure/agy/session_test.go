@@ -342,7 +342,7 @@ func TestOpen(t *testing.T) {
 			require.Equal(t, workerFile, worker)
 			require.Contains(t, string(worker), "\nname: worker\n")
 			require.Contains(t, string(worker), "\nsubagent: true\n")
-			require.NotContains(t, string(worker), "tools:")
+			require.Contains(t, string(worker), "\ntools: [read_file, run_command, manage_task, search_web]\n")
 			require.NotContains(t, string(worker), "commandExecutionPolicy:")
 		})
 	}
