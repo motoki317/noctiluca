@@ -53,7 +53,7 @@ Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not 
 - Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
 If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
-For a thread, including one that you start, call %[1]s_set_status. Call it again when work continues after a post. At top level, call %[1]s_react with channel and timestamp.
+For a thread, including one that you start, call %[1]s_set_status once when you decide to answer. It lasts until you post there (up to one hour). Set it again if work continues after a progress post. Clear it with status="" if you decide not to answer. Subagents can change the text with %[1]s_update_status. At top level, call %[1]s_react with channel and timestamp.
 In a channel, you take part in a thread once you post in it or add a reaction to its parent message. You then receive the replies posted after that. To follow a thread without posting in it, react to its parent.
 Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name)
 	if a.owner == "" {
@@ -108,7 +108,9 @@ func (a *adapter) Tools() []domain.Tool {
 		}}
 	}
 	// setStatus also sends the text as a loading message, and Slack rejects one over 50 characters.
-	status := map[string]any{"type": "string", "minLength": 1, "maxLength": 50}
+	status := map[string]any{"type": "string", "maxLength": 50}
+	progress := maps.Clone(status)
+	progress["minLength"] = 1
 	return []domain.Tool{
 		tool("read", "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.", map[string]any{
 			"channel": str, "thread_ts": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
@@ -126,7 +128,8 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return a.react(ctx, in)
 		}),
-		tool("set_status", "Show status text with a loading animation in a thread. Slack shows the text exactly as given, without the app name. Example status: \"Looking into it…\". Slack clears it when you post in that thread, or after two minutes without a post.", map[string]any{"channel": str, "thread_ts": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
+		tool("set_status", `Show a thread status until you post there or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts so a top-level post also ends the status. Set status to "" to clear it.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
+		tool("update_status", "Change the progress text of a thread status the main session already set. Subagents can use this tool. It cannot start, extend, or clear a status.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
@@ -348,35 +351,46 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	} else if in.Text != "" {
 		params.Blocks.BlockSet = []sdk.Block{sdk.NewMarkdownBlock("", in.Text)}
 	}
-	result, err := a.bot.UploadFileContext(ctx, params)
+	fileID, id, err := a.postFile(ctx, in, params)
 	if err != nil {
-		return nil, slackError("upload Slack file failed", err)
+		return nil, err
 	}
-	id := result.ID
-	if in.Broadcast {
-		id, err = a.broadcastImage(ctx, in, result.ID, filename)
-		if err != nil {
-			return nil, err
-		}
-	}
-	message := domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: result.ID, Name: filename}}}
+	message := domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: fileID, Name: filename}}}
 	if err := a.record(ctx, id, Conversation(a.name, in.Channel, in.Thread), message); err != nil {
 		return nil, err
 	}
 	// The user token may lack access to files the bot uploads.
-	info, _, _, err := a.bot.GetFileInfoContext(ctx, result.ID, 0, 0)
+	info, _, _, err := a.bot.GetFileInfoContext(ctx, fileID, 0, 0)
 	var sdkErr sdk.SlackErrorResponse
 	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
-		info, _, _, err = a.reader.GetFileInfoContext(ctx, result.ID, 0, 0)
+		info, _, _, err = a.reader.GetFileInfoContext(ctx, fileID, 0, 0)
 	}
 	response := a.resultContext(ctx, in, nil)
-	response["id"] = result.ID
+	response["id"] = fileID
 	if err != nil {
 		response["warning"] = "Uploaded, but could not read the permalink."
 	} else {
 		response["permalink"] = info.Permalink
 	}
 	return response, nil
+}
+
+func (a *adapter) postFile(ctx context.Context, in toolInput, params sdk.UploadFileParameters) (string, string, error) {
+	statuses := a.lockStatuses(in.Channel)
+	defer statuses.Unlock()
+	result, err := a.bot.UploadFileContext(ctx, params)
+	if err != nil {
+		return "", "", slackError("upload Slack file failed", err)
+	}
+	id := result.ID
+	if in.Broadcast {
+		id, err = a.broadcastImage(ctx, in, result.ID, params.Filename)
+		if err != nil {
+			return "", "", err
+		}
+	}
+	statuses.posted(in.Thread)
+	return result.ID, id, nil
 }
 
 func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, filename string) (string, error) {
@@ -417,20 +431,6 @@ func (a *adapter) unreact(ctx context.Context, in toolInput) (any, error) {
 	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
 	if err != nil {
 		return nil, slackError("remove Slack reaction failed", err)
-	}
-	return map[string]bool{"ok": true}, nil
-}
-
-func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
-	// slack-go joins with commas, so send a JSON array to keep commas inside a single loading message.
-	loadingMessages, _ := json.Marshal([]string{in.Status})
-	if err := a.bot.SetAssistantThreadsStatusContext(ctx, sdk.AssistantThreadsSetStatusParameters{
-		ChannelID:       in.Channel,
-		ThreadTS:        in.Thread,
-		Status:          in.Status,
-		LoadingMessages: []string{string(loadingMessages)},
-	}); err != nil {
-		return nil, slackError("set Slack thread status failed", err)
 	}
 	return map[string]bool{"ok": true}, nil
 }

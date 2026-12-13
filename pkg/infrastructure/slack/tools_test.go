@@ -393,6 +393,8 @@ func TestSendUploadAndHistory(t *testing.T) {
 			require.Equal(t, "xoxb-test", r.Form.Get("token"))
 		}
 		switch r.URL.Path {
+		case "/assistant.threads.setStatus":
+			_, _ = io.WriteString(w, `{"ok":true}`)
 		case "/conversations.info":
 			_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"photos"}}`)
 		case "/conversations.replies":
@@ -426,7 +428,12 @@ func TestSendUploadAndHistory(t *testing.T) {
 		}
 	}, true)
 	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": "**photo**"}
+	status := toolInput{Channel: args["channel"], Thread: args["thread_ts"], Status: "Uploading"}
+	_, err := a.setStatus(t.Context(), status)
+	require.NoError(t, err)
 	result := invoke(t, a, name+"_send", args)
+	_, err = a.updateStatus(t.Context(), status)
+	require.ErrorContains(t, err, "no active status")
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
@@ -578,13 +585,8 @@ func TestSetStatus(t *testing.T) {
 				}, r.PostForm)
 				_ = json.NewEncoder(w).Encode(map[string]any{"ok": code == "", "error": code})
 			}, true)
-			var tool domain.Tool
-			for _, candidate := range a.Tools() {
-				if candidate.Name == "slack_set_status" {
-					tool = candidate
-				}
-			}
-			require.NotNil(t, tool.Handler)
+			defer a.Shutdown(t.Context())
+			tool := namedTool(t, a, "slack_set_status")
 			result, err := tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","thread_ts":"123.000001","status":"Looking into it, one moment…"}`))
 			if code == "" {
 				require.NoError(t, err)
@@ -663,6 +665,7 @@ func TestToolPermissions(t *testing.T) {
 		"entry_download_file": {},
 		"entry_send":          {mainSessionOnly: true},
 		"entry_edit":          {mainSessionOnly: true},
+		"entry_update_status": {},
 		"entry_set_status":    {mainSessionOnly: true},
 		"entry_react":         {mainSessionOnly: true},
 	}, got)
