@@ -110,8 +110,26 @@ func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
 
 func TestToolGuide(t *testing.T) {
 	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read", Description: "Read a message"}, {Name: "send", Description: "Post a message", MainSessionOnly: true}, {Name: "external", Description: "untrusted", OnDemand: true}, {Name: "watch", MainSessionOnly: true}})
-	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "external MCP", "read: Read a message", "send: Post a message", "Subagents and delegated runs must use only read tools and must not call: send, watch."} {
+	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "external MCP", "lists names only", "search names and descriptions", "read: Read a message", "send: Post a message", "Subagents and delegated runs must use only read tools and must not call: send, watch."} {
 		require.Contains(t, note, text)
 	}
 	require.NotContains(t, note, "untrusted")
+}
+
+func TestToolGuidePath(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	binary := filepath.Join(dir, "running")
+	path := filepath.Join(dir, "noctiluca")
+	require.NoError(t, os.WriteFile(binary, nil, 0700))
+	require.Contains(t, toolGuide(binary, nil), "`"+binary+" tool list`")
+	require.NoError(t, os.WriteFile(path, nil, 0700))
+	require.Contains(t, toolGuide(binary, nil), "`"+binary+" tool list`")
+	require.NoError(t, os.Remove(path))
+	alias := filepath.Join(dir, "alias")
+	require.NoError(t, os.Symlink(binary, alias))
+	require.NoError(t, os.Symlink(binary, path))
+	guide := toolGuide(alias, nil)
+	require.Contains(t, guide, "`noctiluca tool list`")
+	require.Contains(t, guide, "`noctiluca tool call NAME -`")
 }

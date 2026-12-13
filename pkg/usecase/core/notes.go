@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
@@ -66,10 +68,26 @@ func (c *core) toolNotes(ctx context.Context) string {
 	return notes.String()
 }
 
+func toolBinary(binary string) string {
+	const name = "noctiluca"
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return binary
+	}
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return binary
+	}
+	if current, err := filepath.EvalSymlinks(binary); err == nil && current == resolved {
+		return name
+	}
+	return binary
+}
+
 func toolGuide(binary string, tools []domain.Tool) string {
 	var notes strings.Builder
-	fmt.Fprintf(&notes, "Use noctiluca tools from the shell. `%[1]s tool list` discovers all tools, including external MCP tools. Add a name fragment to filter or an exact name to see its input schema.\n"+
-		"Run `%[1]s tool call NAME -` with a JSON object on stdin (use a quoted here-document). Never print the session credentials. Pass these CLI instructions to subagents and delegated runs.\nBuilt-in tools:\n", shellquote.Command([]string{binary}))
+	fmt.Fprintf(&notes, "Use noctiluca tools from the shell. `%[1]s tool list` lists names only, including external MCP tools (prefix: rest means prefix_rest). Add words to search names and descriptions or an exact name to see its description and input schema.\n"+
+		"Run `%[1]s tool call NAME -` with a JSON object on stdin (use a quoted here-document). Never print the session credentials. Pass these CLI instructions to subagents and delegated runs.\nBuilt-in tools:\n", shellquote.Command([]string{toolBinary(binary)}))
 	var mainOnly []string
 	for _, tool := range tools {
 		if !tool.OnDemand {

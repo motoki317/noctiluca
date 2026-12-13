@@ -130,12 +130,12 @@ heartbeat: {enabled: false}
 		slack.historyText[channel] = marker
 		slack.historyMu.Unlock()
 		before := slack.historyRequests(channel)
-		id := send(t, "Use run_command yourself for each step. First run the noctiluca CLI with tool list. Then use tool call slack_read - for channel C_FIXTURE. Post its message text here with slack_send.")
+		id := send(t, "Use run_command yourself for each step. First run the noctiluca CLI with tool list slack read. Then use tool call slack_read - for channel C_FIXTURE. Post its message text here with slack_send.")
 		require.True(t, strings.Contains(reply(t), marker), "fixture message missing")
 		require.Greater(t, slack.historyRequests(channel), before)
 		idleLiveSession(t, app)
 		calls := callsSince(t, id)
-		for _, command := range []string{"list", "call slack_read", "call slack_send"} {
+		for _, command := range []string{"list slack read", "call slack_read", "call slack_send"} {
 			require.True(t, slices.ContainsFunc(calls, func(c domain.ToolCall) bool { return runsCLI(c, command) }), "missing run_command: tool %s", command)
 		}
 	}

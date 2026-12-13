@@ -38,8 +38,8 @@ func TestFreehandRunHelper(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	listed, err := exec.CommandContext(ctx, binary, "tool", "list").Output()
 	require.NoError(t, err)
-	require.Contains(t, string(listed), "slack_send\t")
-	require.NotContains(t, string(listed), "compact\t")
+	require.Regexp(t, `(?m)^slack: .*\bsend\b`, string(listed))
+	require.NotContains(t, strings.Fields(string(listed)), "compact")
 	callCLI(t, ctx, tool, arguments)
 	cancel()
 

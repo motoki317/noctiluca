@@ -27,7 +27,24 @@ func TestTool(t *testing.T) {
 	fail.Handler = func(context.Context, json.RawMessage) (json.RawMessage, error) {
 		return nil, errors.New("fixture error")
 	}
-	require.NoError(t, h.AddSource("fixture", []domain.Tool{echo, fail}))
+	tools := []domain.Tool{echo, fail}
+	for name, description := range map[string]string{
+		"slack_send":        "Send a message",
+		"slack_read":        "Read a thread",
+		"slack_search":      "Search messages",
+		"slack_react":       "React to a message",
+		"slack_upload_file": "Upload a file",
+		"bridge_post":       "Post to Slack",
+		"bridge_sync":       "Sync Slack",
+		"tags_add_to_task":  "Create a tag",
+		"tasks_create":      "Create a task",
+		"board_add":         "Add an item\nCreate a task on the board",
+	} {
+		tool := echo
+		tool.Name, tool.Description = name, description
+		tools = append(tools, tool)
+	}
+	require.NoError(t, h.AddSource("fixture", tools))
 	endpoint, err := h.OpenSession("test")
 	require.NoError(t, err)
 	done := make(chan error, 1)
@@ -35,10 +52,20 @@ func TestTool(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, <-done) })
 	t.Setenv(domain.HubURLEnv, endpoint.URL)
 	t.Setenv(domain.HubBearerEnv, endpoint.BearerToken)
+	const slackMatches = "slack_react\tReact to a message\n" +
+		"slack_read\tRead a thread\n" +
+		"slack_search\tSearch messages\n" +
+		"slack_send\tSend a message\n" +
+		"slack_upload_file\tUpload a file\n"
 	for _, tc := range []struct{ args, in, out, failure string }{
-		{"list", "", "also_echo\tFailure\necho\tEcho\n", ""},
+		{"list", "", "also: echo\nboard: add\nbridge: post sync\necho\nslack: react read search send upload_file\ntags: add_to_task\ntasks: create\n", ""},
+		{"list slack", "", slackMatches + "More matches: 2. Add words to narrow the search.\n", ""},
+		{"list slack_", "", slackMatches, ""},
+		{"list create task", "", "tasks_create\tCreate a task\ntags_add_to_task\tCreate a tag\nboard_add\tAdd an item\n", ""},
+		{"list THREAD SlAcK", "", "slack_read\tRead a thread\n", ""},
+		{"list slack_send", "", "slack_send\nSend a message\n{\"type\":\"object\"}\n", ""},
 		{"list also", "", "also_echo\tFailure\n", ""},
-		{"list missing", "", "", ""},
+		{"list task missing", "", "No matching tools.\n", ""},
 		{"list echo", "", "echo\nEcho\nSecond line\n{\"type\":\"object\"}\n", ""},
 		{"call echo -", `{"n":9}`, "{\"n\":9}\n", ""},
 		{"call also_echo -", "{}", "", "fixture error"},
