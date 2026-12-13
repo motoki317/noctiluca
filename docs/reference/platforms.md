@@ -12,6 +12,12 @@ What each platform's bot needs. [`messaging`](../configuration.md#messaging) hol
 
 The optional [`slack.user_token`](../configuration.md#slack) needs the user scopes commented out in the manifest. The [Quickstart](../quickstart.md#_2-create-the-slack-app) shows where to find the bot and app-level tokens.
 
+### Slack thread status
+
+Slack clears a working status when the bot posts in the thread or after two minutes. When the main session calls `slack_set_status`, noctiluca refreshes the text every 90 seconds across turns. Refreshes stop when the bot posts, the main session sets an empty status, one hour passes since the last set, or noctiluca exits. For a top-level input, passing its message timestamp as both `timestamp` and `thread_ts` also stops refreshes on a top-level post in that channel.
+
+After a progress post, the main session can set the status again. Subagents can use `slack_update_status` to change the text of an active status without extending the hour.
+
 ## Discord
 
 ### Discord intents

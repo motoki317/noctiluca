@@ -60,7 +60,7 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
 	tools := a.Tools()
-	suffixes := []string{"read", "search", "download_file", "react", "set_status", "send", "edit"}
+	suffixes := []string{"read", "search", "download_file", "react", "set_status", "update_status", "send", "edit"}
 	require.Len(t, tools, len(suffixes))
 	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)
@@ -89,7 +89,7 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "For work, set thread_ts to timestamp")
 	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text, including file captions, in Markdown")
-	require.Contains(t, notes, "For a thread, including one that you start, call support_2_set_status.")
+	require.Contains(t, notes, "For a thread, including one that you start, call support_2_set_status once")
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {
