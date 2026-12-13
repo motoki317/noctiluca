@@ -2,6 +2,9 @@
 display_information:
   name: noctiluca
 features:
+  # Enable thread titles in the Agent messaging experience.
+  agent_view:
+    agent_description: Answer questions and work on tasks in Slack.
   bot_user:
     display_name: noctiluca
     always_online: true
@@ -23,6 +26,8 @@ oauth_config:
       - im:read
       # Post and edit messages, and show a loading status in threads.
       - chat:write
+      # Set thread titles.
+      - assistant:write
       # Open the DM with the owner.
       - im:write
       # Receive reactions, and react.

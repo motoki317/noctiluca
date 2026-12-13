@@ -110,6 +110,9 @@ func (a *adapter) Tools() []domain.Tool {
 	}
 	// setStatus also sends the text as a loading message, and Slack rejects one over 50 characters.
 	status := map[string]any{"type": "string", "maxLength": 50}
+	title := maps.Clone(str)
+	title["maxLength"] = 200
+	title["description"] = "Short summary shown as the thread's title."
 	progress := maps.Clone(status)
 	progress["minLength"] = 1
 	return []domain.Tool{
@@ -132,7 +135,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", `Show a thread status until you post there, clear it with status="", or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts to add a reaction that clears with the status. A top-level post then clears both.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
+		tool("set_status", `Show a thread status until you post there, clear it with status="", or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts to add a reaction that clears with the status. A top-level post then clears both.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("update_status", "Change the progress text of a thread status the main session already set. Subagents can use this tool. It cannot start, extend, or clear a status.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),

@@ -157,6 +157,9 @@ func TestMergedToolSchemas(t *testing.T) {
 			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
+		{"slack_set_status", map[string]any{"channel": str, "thread_ts": str, "timestamp": str,
+			"status": map[string]any{"type": "string", "maxLength": 50},
+			"title":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "Short summary shown as the thread's title."}}, []string{"channel", "thread_ts", "status"}},
 		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -598,6 +601,39 @@ func TestSetStatus(t *testing.T) {
 				require.Nil(t, result)
 			}
 			require.EqualValues(t, 1, calls.Load())
+		})
+	}
+}
+
+func TestSetStatusTitle(t *testing.T) {
+	for _, code := range []string{"", "missing_scope"} {
+		t.Run(code, func(t *testing.T) {
+			var statuses, renames atomic.Int32
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/assistant.threads.setStatus":
+					statuses.Add(1)
+					_, _ = io.WriteString(w, `{"ok":true}`)
+				case "/agents.sessions.rename":
+					renames.Add(1)
+					assert.Equal(t, http.MethodPost, r.Method)
+					assert.NoError(t, r.ParseForm())
+					assert.Equal(t, url.Values{
+						"token": {"xoxb-test"}, "channel_id": {"CTEST"},
+						"thread_ts": {"123.000001"}, "title": {"Build & deploy"},
+					}, r.PostForm)
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": code == "", "error": code})
+				default:
+					t.Errorf("unexpected API %s", r.URL.Path)
+				}
+			}, true)
+			defer a.Shutdown(t.Context())
+			result := invoke(t, a, "slack_set_status", map[string]string{
+				"channel": "CTEST", "thread_ts": "123.000001", "status": "Checking", "title": "Build & deploy",
+			})
+			require.JSONEq(t, `{"ok":true}`, string(result))
+			require.EqualValues(t, 1, statuses.Load())
+			require.EqualValues(t, 1, renames.Load())
 		})
 	}
 }

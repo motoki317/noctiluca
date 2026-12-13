@@ -98,6 +98,12 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 			a.refreshStatus(lifetime, s, lease)
 		}()
 	}
+	if in.Title != "" {
+		params := sdk.AgentSessionRenameParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Title: in.Title}
+		if _, err := a.bot.RenameAgentSessionContext(ctx, params); err != nil {
+			slog.WarnContext(ctx, "Slack thread title failed", "error", slackError("rename Slack session failed", err))
+		}
+	}
 	return map[string]bool{"ok": true}, nil
 }
 
