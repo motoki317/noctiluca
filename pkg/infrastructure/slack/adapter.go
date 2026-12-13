@@ -207,7 +207,7 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message 
 	if err != nil {
 		return "", slackError("post Slack message failed", err)
 	}
-	statuses.posted(thread)
+	a.posted(statuses, thread)
 	return id, nil
 }
 

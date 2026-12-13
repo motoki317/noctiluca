@@ -30,11 +30,38 @@ func (a *adapter) lockStatuses(channel string) *channelStatuses {
 	return s
 }
 
-func (s *channelStatuses) posted(thread string) {
+func (in toolInput) topLevel() bool {
+	return in.Timestamp != "" && in.Thread == in.Timestamp
+}
+
+func (a *adapter) setStatusReaction(in toolInput, remove bool) {
+	if !in.topLevel() {
+		return
+	}
+	in.Emoji = "eyes"
+	in.Remove = remove
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	err := a.changeReaction(ctx, in)
+	if err == nil {
+		return
+	}
+	ignored := "already_reacted"
+	if remove {
+		ignored = "no_reaction"
+	}
+	if response, ok := errors.AsType[sdk.SlackErrorResponse](err); ok && response.Err == ignored {
+		return
+	}
+	slog.WarnContext(ctx, "Slack status reaction failed", "remove", remove, "error", slackError("change Slack reaction failed", err))
+}
+
+func (a *adapter) posted(s *channelStatuses, thread string) {
 	for ts, lease := range s.threads {
-		if thread == ts || (thread == "" && ts == lease.input.Timestamp) {
+		if thread == ts || (thread == "" && lease.input.topLevel()) {
 			lease.cancel()
 			delete(s.threads, ts)
+			a.setStatusReaction(lease.input, true)
 		}
 	}
 }
@@ -51,6 +78,9 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 		if in.Timestamp == "" {
 			in.Timestamp = old.input.Timestamp
 		}
+		if in.Status == "" || !in.topLevel() {
+			a.setStatusReaction(old.input, true)
+		}
 	}
 	if in.Status != "" {
 		lifetime, finish, err := a.life.Begin(context.Background())
@@ -61,6 +91,7 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 		lifetime, cancel := context.WithDeadline(lifetime, expires)
 		lease := &statusLease{input: in, expires: expires, cancel: cancel}
 		s.threads[in.Thread] = lease
+		a.setStatusReaction(in, false)
 		go func() {
 			defer finish()
 			defer cancel()
@@ -79,9 +110,13 @@ func (a *adapter) refreshStatus(ctx context.Context, s *channelStatuses, lease *
 		case <-ticker.C:
 		}
 		s.Lock()
-		if ctx.Err() != nil || !time.Now().Before(lease.expires) {
+		expired := !time.Now().Before(lease.expires)
+		if ctx.Err() != nil || expired {
 			if s.threads[lease.input.Thread] == lease {
 				delete(s.threads, lease.input.Thread)
+				if expired {
+					a.setStatusReaction(lease.input, true)
+				}
 			}
 			s.Unlock()
 			return
