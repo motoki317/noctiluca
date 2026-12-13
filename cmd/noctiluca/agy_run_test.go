@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"testing"
 	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/require"
 )
@@ -21,16 +19,12 @@ func TestAgyRunHelper(t *testing.T) {
 	}
 	dec := json.NewDecoder(os.Stdin)
 	enc := json.NewEncoder(os.Stdout)
-	var endpoint, authorization, model string
+	var model string
 	for {
 		var request struct {
 			ID     int
 			Method string
 			Params struct {
-				MCPServers []struct {
-					Name, Type, URL string
-					Headers         []struct{ Name, Value string }
-				}
 				ModelID string
 				Prompt  []struct{ Text string }
 			}
@@ -45,20 +39,10 @@ func TestAgyRunHelper(t *testing.T) {
 		case "initialize":
 			result = json.RawMessage(`{
  "protocolVersion": 1, "agentInfo": {"version": "1.5.25"},
- "agentCapabilities": {"mcpCapabilities": {"http": true}, "sessionCapabilities": {"resume": {}},
+ "agentCapabilities": {"sessionCapabilities": {"resume": {}},
    "_meta": {"antigravity": {"systemPrompt": {"append": true}}}}
 }`)
 		case "session/new":
-			require.Equal(t, 1, len(request.Params.MCPServers))
-			server := request.Params.MCPServers[0]
-			require.Equal(t, "http", server.Type)
-			require.Equal(t, "noctiluca", server.Name)
-			endpoint = server.URL
-			for _, h := range server.Headers {
-				if h.Name == "Authorization" {
-					authorization = h.Value
-				}
-			}
 			result = map[string]string{"sessionId": "e49372f7-45fc-4877-9c6b-69e6c3405b0f"}
 		case "session/set_model":
 			model = request.Params.ModelID
@@ -68,14 +52,7 @@ func TestAgyRunHelper(t *testing.T) {
 			require.Len(t, request.Params.Prompt, 1)
 			tool, args := slackSendFromInput(t, request.Params.Prompt[0].Text, "PONG")
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			client := mcp.NewClient(&mcp.Implementation{Name: "fake-agy", Version: "1"}, nil)
-			session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint,
-				HTTPClient: &http.Client{Transport: bearerTransport(authorization)}}, nil)
-			require.NoError(t, err)
-			call, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
-			require.NoError(t, err)
-			require.False(t, call.IsError)
-			require.NoError(t, session.Close())
+			callCLI(t, ctx, tool, args)
 			cancel()
 			result = map[string]string{"stopReason": "end_turn"}
 		case "session/close":

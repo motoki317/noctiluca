@@ -38,10 +38,11 @@ type fakeStep struct {
 }
 
 type invocation struct {
-	Args   []string
-	Stdin  string
-	Bearer string
-	Dir    string
+	Args      []string
+	Stdin     string
+	HubURL    string
+	HasBearer bool
+	Dir       string
 }
 
 func TestFreehandHelper(t *testing.T) {
@@ -54,12 +55,8 @@ func TestFreehandHelper(t *testing.T) {
 		waitAtGate(t, args[1])
 		os.Exit(0)
 	}
-	var input []byte
-	if args[0] != "mcp" {
-		var err error
-		input, err = io.ReadAll(os.Stdin)
-		require.NoError(t, err)
-	}
+	input, err := io.ReadAll(os.Stdin)
+	require.NoError(t, err)
 	cwd, err := os.Getwd()
 	require.NoError(t, err)
 	calls := filepath.Join(dir, "calls.jsonl")
@@ -74,7 +71,7 @@ func TestFreehandHelper(t *testing.T) {
 	log, err := os.OpenFile(calls, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0600)
 	require.NoError(t, err)
 	require.NoError(t, json.NewEncoder(log).Encode(invocation{Args: args, Stdin: string(input),
-		Bearer: os.Getenv("NOCTILUCA_HUB_BEARER"), Dir: cwd}))
+		HubURL: os.Getenv(domain.HubURLEnv), HasBearer: os.Getenv(domain.HubBearerEnv) != "", Dir: cwd}))
 	require.NoError(t, log.Close())
 
 	var interrupt chan os.Signal
@@ -200,15 +197,11 @@ func expectStarted(t *testing.T, s domain.ModelSession, ids ...int64) {
 
 func TestFreshAndResumedSessions(t *testing.T) {
 	path, log := fakeFreehand(t,
-		fakeStep{},
 		fakeStep{Stdout: []string{fakeSession, modelCall, doneResult}},
-		fakeStep{},
 		fakeStep{Stdout: []string{fakeSession, modelCall, replyResult}},
-		fakeStep{},
 		fakeStep{Stdout: []string{fakeSession, `{"type":"result","status":"stopped_max_turns","summary":"limit reached"}`}},
 		fakeStep{Stdout: []string{fakeSession, modelCall, replyResult}},
 	)
-	const header = "Authorization=Bearer ${NOCTILUCA_HUB_BEARER}"
 	prefix := []string{"--profile", "owner's workspace", ""}
 	a := New(append([]string{path}, prefix...), "test-model", "xhigh")
 	require.False(t, a.CanCompact())
@@ -257,37 +250,35 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	require.NotEqual(t, token, s.ResumeToken())
 
 	calls := readInvocations(t, log)
-	require.Len(t, calls, 7)
+	require.Len(t, calls, 4)
 	for i := range calls {
 		require.Greater(t, len(calls[i].Args), len(prefix))
 		require.Equal(t, prefix, calls[i].Args[:len(prefix)])
 		calls[i].Args = calls[i].Args[len(prefix):]
 	}
-	for i, endpoint := range map[int]domain.MCPEndpoint{
-		0: {URL: "http://127.0.0.1:1000/mcp", BearerToken: "first-bearer"},
-		2: config.ToolHub,
-		4: config.ToolHub,
-	} {
-		require.Equal(t, invocation{Args: []string{"mcp", "add", "noctiluca", "--url", endpoint.URL, "--header", header},
-			Bearer: endpoint.BearerToken, Dir: dir}, calls[i])
-		require.Equal(t, endpoint.BearerToken, calls[i+1].Bearer)
-		require.Equal(t, dir, calls[i+1].Dir)
+	require.Equal(t, "http://127.0.0.1:1000/mcp", calls[0].HubURL)
+	for i, call := range calls {
+		if i > 0 {
+			require.Equal(t, config.ToolHub.URL, call.HubURL)
+		}
+		require.True(t, call.HasBearer)
+		require.Equal(t, dir, call.Dir)
+		require.NotContains(t, call.Stdin, "-bearer")
 	}
 	args := []string{"--model", "test-model", "--effort", "xhigh", "-p", "-", "--json"}
-	require.Equal(t, args, calls[1].Args)
+	require.Equal(t, args, calls[0].Args)
 	resume := append([]string{"--resume", "freehand-session"}, args...)
-	for _, i := range []int{3, 5, 6} {
+	for _, i := range []int{1, 2, 3} {
 		require.Equal(t, resume, calls[i].Args)
 	}
-	require.True(t, strings.HasPrefix(calls[1].Stdin, "Owner instructions\n\nFreeHand harness notes:"))
+	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\nFreeHand harness notes:"))
 	quoted := path + ` --profile 'owner'\''s workspace' ''`
-	require.Contains(t, calls[1].Stdin, "`"+quoted+" mcp call noctiluca <tool> -`")
-	require.Contains(t, calls[1].Stdin, "`"+quoted+" mcp tools noctiluca [<tool>]`")
-	require.Contains(t, calls[1].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
-	require.Contains(t, calls[1].Stdin, "Keep these instructions in the transcript.")
-	require.True(t, strings.HasSuffix(calls[1].Stdin, "\n\nfirst input"))
-	require.Equal(t, "same instructions", calls[3].Stdin)
-	for _, i := range []int{5, 6} {
+	require.Contains(t, calls[0].Stdin, "delegated run can use noctiluca read tools")
+	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
+	require.Contains(t, calls[0].Stdin, "Keep these instructions in the transcript.")
+	require.True(t, strings.HasSuffix(calls[0].Stdin, "\n\nfirst input"))
+	require.Equal(t, "same instructions", calls[1].Stdin)
+	for _, i := range []int{2, 3} {
 		require.True(t, strings.HasPrefix(calls[i].Stdin, "These instructions replace the earlier instructions.\n\nChanged owner instructions"))
 	}
 }
@@ -335,7 +326,7 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	calls := readInvocations(t, log)
 	require.Len(t, calls, 2)
 	require.Equal(t, []string{"-p", "-", "--json"}, calls[0].Args)
-	require.Contains(t, calls[0].Stdin, path+" mcp call noctiluca")
+	require.Contains(t, calls[0].Stdin, path+" -p - < brief.md")
 	require.Equal(t, []string{"--resume", "freehand-session", "-p", "-", "--json"}, calls[1].Args)
 	text := calls[1].Stdin
 	require.True(t, strings.HasPrefix(text, "This message was sent while your previous turn was running.\n\nsecond"))
@@ -458,15 +449,6 @@ func TestBearerRedaction(t *testing.T) {
 	require.NotContains(t, err.Error(), "bearer")
 	require.NotContains(t, err.Error(), "old diagnostic")
 	nextEvent(t, s, domain.ModelEventTurnFinished)
-}
-
-func TestOpenFailsWhenMCPRegistrationFails(t *testing.T) {
-	path, _ := fakeFreehand(t, fakeStep{ExitStatus: 2, Stderr: "invalid settings: test-hub-bearer"})
-	s, err := New([]string{path}, "", "").Open(t.Context(), domain.ModelSessionConfig{
-		ToolHub: domain.MCPEndpoint{URL: "http://localhost/mcp", BearerToken: "test-hub-bearer"},
-	})
-	require.Nil(t, s)
-	require.ErrorContains(t, err, "freehand mcp add: exit status 2: invalid settings: [redacted]")
 }
 
 func TestCloseInterruptsProcess(t *testing.T) {

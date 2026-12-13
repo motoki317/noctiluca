@@ -6,7 +6,7 @@ Flags, environment variables, and requirements for each CLI that [`model.command
 
 ### Requirements
 
-Claude Code 2.1.316 or newer, logged in with a Claude subscription.
+Claude Code 2.1.316 or newer, logged in with a Claude subscription. The main session and its workers use [noctiluca tool](cli.md#tool) from Bash. Workers receive read-only instructions, not a separate permission set.
 
 ### What the agent shares
 
@@ -34,11 +34,11 @@ FreeHand 0.1.2 or newer.
 
 FreeHand's home directory (default `~/.freehand`), which holds its login, rules (`AGENTS.md`), skills, and MCP servers. The agent gets every MCP server in `$FREEHAND_HOME/config.json`. Set it with `env` in `model.command` or in noctiluca's environment. In Docker, the container's `~/.freehand` already belongs to the instance.
 
-Give each noctiluca instance its own home. Each time noctiluca opens a session, it rewrites the `noctiluca` MCP entry in `$FREEHAND_HOME/config.json`. Two instances that share a home overwrite each other, and your own FreeHand sessions in that home see a server that answers HTTP 401.
+If you used this home with an earlier noctiluca release, run `freehand mcp remove noctiluca` once with the same `FREEHAND_HOME` to remove the stale server entry.
 
-### NOCTILUCA_HUB_BEARER
+### shell_environment_policy
 
-The token that FreeHand sends to noctiluca's tools. If you customize `shell_environment_policy`, keep this variable in the shell environment.
+If you customize this policy, preserve both [tool environment variables](cli.md#tool) in shells. A `freehand -p` run started with `watch` can use the same tools. Give it the CLI path and read-only instructions in its brief.
 
 ### model.command in the system prompt
 
@@ -56,7 +56,7 @@ agy (Antigravity CLI) 1.5.25 or newer and a Google AI Pro or Ultra subscription 
 
 ### acp
 
-Runs agy's Agent Client Protocol server, which noctiluca drives. Keep `acp` right after `agy`, because agy rejects flags placed before it.
+Runs agy's Agent Client Protocol server, which noctiluca drives. Keep `acp` right after `agy`, because agy rejects flags placed before it. The agent calls [noctiluca tool](cli.md#tool) through `run_command`.
 
 ### Flags that noctiluca appends
 

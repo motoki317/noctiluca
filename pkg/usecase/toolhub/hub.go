@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,13 +17,11 @@ import (
 )
 
 type Config struct {
-	Port              int
-	AlwaysOfferedMeta map[string]any
+	Port int
 }
 
 type grant struct {
 	session domain.ToolSession
-	token   string
 	ctx     context.Context
 	cancel  context.CancelFunc
 }
@@ -32,16 +29,15 @@ type grant struct {
 type grantKey struct{}
 
 type hub struct {
-	mu                sync.Mutex
-	server            *mcp.Server
-	alwaysOfferedMeta map[string]any
-	http              *http.Server
-	listener          net.Listener
-	sources           map[string]struct{}
-	tools             map[string]registeredTool
-	sessions          map[domain.SessionKey]*grant
-	tokens            map[string]*grant
-	started, closed   bool
+	mu              sync.Mutex
+	server          *mcp.Server
+	http            *http.Server
+	listener        net.Listener
+	sources         map[string]struct{}
+	tools           map[string]string
+	sessions        map[domain.SessionKey]*grant
+	tokens          map[string]*grant
+	started, closed bool
 }
 
 func New(config Config) (domain.ToolHub, error) {
@@ -49,7 +45,7 @@ func New(config Config) (domain.ToolHub, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen for tool hub: %w", err)
 	}
-	h := &hub{listener: listener, server: mcp.NewServer(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, nil), alwaysOfferedMeta: config.AlwaysOfferedMeta, sources: make(map[string]struct{}), tools: make(map[string]registeredTool), sessions: make(map[domain.SessionKey]*grant), tokens: make(map[string]*grant)}
+	h := &hub{listener: listener, server: mcp.NewServer(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, nil), sources: make(map[string]struct{}), tools: make(map[string]string), sessions: make(map[domain.SessionKey]*grant), tokens: make(map[string]*grant)}
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return h.server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
 	h.http = &http.Server{Handler: h.authorize(http.NewCrossOriginProtection().Handler(transport)), ReadHeaderTimeout: 10 * time.Second}
 	return h, nil
@@ -93,7 +89,7 @@ func (h *hub) Shutdown(ctx context.Context) error {
 	h.closed = true
 	for key, g := range h.sessions {
 		g.cancel()
-		delete(h.tokens, g.token)
+		delete(h.tokens, g.session.Hub.BearerToken)
 		delete(h.sessions, key)
 	}
 	h.mu.Unlock()
@@ -124,21 +120,13 @@ func (h *hub) OpenSession(key domain.SessionKey) (domain.MCPEndpoint, error) {
 	}
 	token := base64.RawURLEncoding.EncodeToString(secret[:])
 	ctx, cancel := context.WithCancel(context.Background())
-	g := &grant{session: domain.ToolSession{Key: key}, token: token, ctx: ctx, cancel: cancel}
-	h.sessions[key], h.tokens[token] = g, g
-
-	var mainSessionTools []string
-	for name, tool := range h.tools {
-		if tool.mainSessionOnly {
-			mainSessionTools = append(mainSessionTools, name)
-		}
+	endpoint := domain.MCPEndpoint{
+		URL:         "http://" + h.listener.Addr().String() + "/mcp",
+		BearerToken: token,
 	}
-	slices.Sort(mainSessionTools)
-	return domain.MCPEndpoint{
-		URL:              "http://" + h.listener.Addr().String() + "/mcp",
-		BearerToken:      token,
-		MainSessionTools: mainSessionTools,
-	}, nil
+	g := &grant{session: domain.ToolSession{Key: key, Hub: endpoint}, ctx: ctx, cancel: cancel}
+	h.sessions[key], h.tokens[token] = g, g
+	return endpoint, nil
 }
 
 func (h *hub) CloseSession(key domain.SessionKey) {
@@ -146,7 +134,7 @@ func (h *hub) CloseSession(key domain.SessionKey) {
 	defer h.mu.Unlock()
 	if g, ok := h.sessions[key]; ok {
 		delete(h.sessions, key)
-		delete(h.tokens, g.token)
+		delete(h.tokens, g.session.Hub.BearerToken)
 		g.cancel()
 	}
 }

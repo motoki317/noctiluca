@@ -12,6 +12,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/stretchr/testify/require"
 )
 
@@ -93,16 +94,16 @@ func TestWakeupPersistsWithoutDelivery(t *testing.T) {
 const cutMarker = "(earlier output cut; last 4096 bytes follow)\n"
 
 func TestTailMarksOnlyDroppedBytes(t *testing.T) {
-	var short tail
+	var short output.Tail
 	_, _ = short.Write([]byte("ok"))
 	require.Equal(t, "ok", short.String())
 
-	var output tail
-	full := strings.Repeat("x", tailBytes)
-	_, _ = output.Write([]byte(full))
-	require.Equal(t, full, output.String())
-	_, _ = output.Write([]byte("!"))
-	require.Equal(t, cutMarker+full[1:]+"!", output.String())
+	var buf output.Tail
+	full := strings.Repeat("x", output.Limit)
+	_, _ = buf.Write([]byte(full))
+	require.Equal(t, full, watchOutput(&buf))
+	_, _ = buf.Write([]byte("!"))
+	require.Equal(t, cutMarker+full[1:]+"!", watchOutput(&buf))
 }
 
 func TestWatchTailAndShutdownGroup(t *testing.T) {
@@ -120,7 +121,7 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	note := nextNote(t, inbox, 1)
 	prefix := "watch \"printf '%05000d' 0; printf stderr >&2; exit 7\" exited with code 7\n" + cutMarker
 	require.True(t, strings.HasPrefix(note, prefix))
-	require.Len(t, note, len(prefix)+tailBytes)
+	require.Len(t, note, len(prefix)+output.Limit)
 	require.True(t, strings.HasSuffix(note, "stderr"))
 	call("sleep 30 & child=$!; echo $child > child.pid; wait")
 	var pid int
@@ -171,6 +172,29 @@ func TestFailedSpawnIsDurable(t *testing.T) {
 	pending, err := watches.Unfinished(t.Context())
 	require.NoError(t, err)
 	require.Empty(t, pending)
+	cancel()
+	require.NoError(t, take(t, done))
+}
+
+func TestWatchHubEnvironment(t *testing.T) {
+	_, inbox, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	hub := domain.MCPEndpoint{URL: "http://127.0.0.1:9090/mcp", BearerToken: "fixture-secret"}
+	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey, Hub: hub})
+	run := func(command string) error {
+		raw, err := json.Marshal(map[string]string{"cwd": t.TempDir(), "command": command})
+		require.NoError(t, err)
+		_, err = w.Tools()[1].Handler(ctx, raw)
+		return err
+	}
+	require.ErrorContains(t, run("echo "+hub.BearerToken), "credentials")
+	command := `printf '%s %s' "$` + domain.HubURLEnv + `" "$` + domain.HubBearerEnv + `"`
+	require.NoError(t, run(command))
+	note := nextNote(t, inbox, 1)
+	require.NotContains(t, note, hub.BearerToken)
+	require.Contains(t, note, hub.URL+" [redacted]")
 	cancel()
 	require.NoError(t, take(t, done))
 }

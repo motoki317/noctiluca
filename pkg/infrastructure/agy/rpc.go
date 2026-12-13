@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
@@ -63,13 +64,14 @@ type wire struct {
 	done      chan struct{}
 }
 
-func spawn(ctx context.Context, command, args []string, dir, bearer string) (*wire, error) {
+func spawn(ctx context.Context, command, args []string, dir string, hub domain.MCPEndpoint) (*wire, error) {
 	cmd := exec.Command(command[0], slices.Concat(command[1:], args)...)
 	cmd.Dir = dir
 	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool {
 		k, _, _ := strings.Cut(e, "=")
 		return k == "GEMINI_API_KEY" || k == "GOOGLE_API_KEY" || k == "AGY_ADC_AUTH"
 	})
+	cmd.Env = hub.AppendEnv(cmd.Env)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, out, err := os.Pipe()
 	if err != nil {
@@ -121,7 +123,7 @@ func spawn(ctx context.Context, command, args []string, dir, bearer string) (*wi
 			<-exited
 		}
 	}()
-	go w.read(stdout, bearer)
+	go w.read(stdout, hub.BearerToken)
 	return w, nil
 }
 

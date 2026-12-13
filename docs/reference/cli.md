@@ -23,3 +23,16 @@ Logs in to the [`mcp_servers`](../configuration.md#mcp-servers) entry named `<na
 ## version
 
 Prints the version and the Git revision of the build.
+
+## tool
+
+Run these commands in a model or `watch` shell. They use `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` from the session environment, not the config file. Keep the bearer secret.
+
+```sh
+noctiluca tool list [PATTERN]
+noctiluca tool call NAME - < arguments.json
+```
+
+`list` prints each matching name and the first line of its description. A pattern matches any part of the name. An exact name prints only that tool, with its full description and JSON input schema.
+
+`call` reads a JSON object from stdin and prints the result text to stdout. On failure it writes the error to stderr and exits nonzero.

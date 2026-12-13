@@ -9,11 +9,14 @@ type SessionKey string
 
 const MainSessionKey SessionKey = "main"
 
+const (
+	HubURLEnv    = "NOCTILUCA_HUB_URL"
+	HubBearerEnv = "NOCTILUCA_HUB_BEARER"
+)
+
 type MCPEndpoint struct {
 	URL         string
 	BearerToken string
-	// MainSessionTools contains the sorted names of tools to withhold from subagents.
-	MainSessionTools []string
 }
 
 type ModelSessionConfig struct {
@@ -96,4 +99,8 @@ type ModelSession interface {
 	// Idle excludes queued inputs, running turns, and pending background tasks.
 	Idle() bool
 	Close() error
+}
+
+func (e MCPEndpoint) AppendEnv(env []string) []string {
+	return append(env, HubURLEnv+"="+e.URL, HubBearerEnv+"="+e.BearerToken)
 }

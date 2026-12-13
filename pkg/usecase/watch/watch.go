@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 )
 
 type watcher struct {
@@ -113,7 +115,7 @@ func (w *watcher) wake(ctx context.Context, raw json.RawMessage) (json.RawMessag
 }
 
 func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
-	_, ok := domain.ToolSessionFromContext(ctx)
+	session, ok := domain.ToolSessionFromContext(ctx)
 	if !ok {
 		return nil, errors.New("tool session is required")
 	}
@@ -123,6 +125,9 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err
+	}
+	if token := session.Hub.BearerToken; token != "" && (strings.Contains(in.Command, token) || strings.Contains(in.CWD, token)) {
+		return nil, errors.New("do not include session credentials in watch arguments")
 	}
 	if in.Command == "" || in.CWD == "" {
 		return nil, errors.New("command and cwd are required")
@@ -140,6 +145,7 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	lifetime := w.ctx
 	cmd := exec.CommandContext(lifetime, "sh", "-c", in.Command)
 	cmd.Dir = in.CWD
+	cmd.Env = session.Hub.AppendEnv(cmd.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	kill := func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -151,9 +157,9 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	cmd.Cancel = kill
 	// A descendant must not keep output pipes open after the command exits.
 	cmd.WaitDelay = 100 * time.Millisecond
-	output := &tail{}
-	cmd.Stdout = output
-	cmd.Stderr = output
+	tail := &output.Tail{Bearer: session.Hub.BearerToken}
+	cmd.Stdout = tail
+	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
 		return nil, errors.Join(err, w.complete(lifetime, id, fmt.Sprintf("watch %q failed to start: %s", in.Command, err)))
 	}
@@ -169,44 +175,16 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 		if err != nil && code == 0 {
 			code = -1
 		}
-		_ = w.complete(lifetime, id, fmt.Sprintf("watch %q exited with code %d\n%s", in.Command, code, output.String()))
+		_ = w.complete(lifetime, id, fmt.Sprintf("watch %q exited with code %d\n%s", in.Command, code, watchOutput(tail)))
 	}()
 	return json.Marshal(map[string]int{"pid": cmd.Process.Pid})
 }
 
-const tailBytes = 4096
-
-type tail struct {
-	mu   sync.Mutex
-	data []byte
-	cut  bool
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	n := len(p)
-	if n > tailBytes-len(t.data) {
-		t.cut = true
+func watchOutput(t *output.Tail) string {
+	if t.Cut {
+		return fmt.Sprintf("(earlier output cut; last %d bytes follow)\n%s", output.Limit, t)
 	}
-	if len(p) >= tailBytes {
-		t.data = append(t.data[:0], p[len(p)-tailBytes:]...)
-	} else {
-		if extra := len(t.data) + len(p) - tailBytes; extra > 0 {
-			copy(t.data, t.data[extra:])
-			t.data = t.data[:len(t.data)-extra]
-		}
-		t.data = append(t.data, p...)
-	}
-	return n, nil
-}
-func (t *tail) String() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.cut {
-		return fmt.Sprintf("(earlier output cut; last %d bytes follow)\n%s", tailBytes, t.data)
-	}
-	return string(t.data)
+	return t.String()
 }
 
 func (w *watcher) Shutdown(ctx context.Context) error { return w.life.Shutdown(ctx) }

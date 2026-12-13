@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"sync"
 	"time"
 
@@ -42,6 +43,7 @@ type core struct {
 	webhook          domain.Background
 	external         domain.ExternalTools
 	canCompact       bool
+	toolGuide        string
 	mu               sync.Mutex
 	cancel           context.CancelFunc
 	started, stopped bool
@@ -57,8 +59,15 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 		return nil, err
 	}
 	c := &core{config: config, messaging: router, events: events, inbox: inbox, hub: hub, external: external, canCompact: model.CanCompact(), done: make(chan struct{})}
+	binary, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("locate tool CLI: %w", err)
+	}
+	var builtins []domain.Tool
 	for _, instance := range router.instances {
-		if err := hub.AddSource("messaging:"+instance.config.Name, instance.config.Adapter.Tools()); err != nil {
+		tools := instance.config.Adapter.Tools()
+		builtins = append(builtins, tools...)
+		if err := hub.AddSource("messaging:"+instance.config.Name, tools); err != nil {
 			return nil, err
 		}
 		if filter, ok := instance.config.Adapter.(domain.ConversationFilter); ok {
@@ -83,6 +92,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	if err := hub.AddSource("core", tools); err != nil {
 		return nil, err
 	}
+	c.toolGuide = toolGuide(binary, append(builtins, tools...))
 	if config.EventsListen != "" {
 		c.webhook, err = webhook.New(config.EventsListen, config.EventsToken, inbox, c.reconciler.Notify)
 		if err != nil {

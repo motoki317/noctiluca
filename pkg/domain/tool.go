@@ -9,9 +9,8 @@ import (
 type Tool struct {
 	ReadOnly bool
 	// MainSessionOnly marks a tool that writes to chat, reports to the main session later, or compacts or closes the main session.
-	// Subagents share the main session's tool endpoint, so model adapters withhold these tools from subagents or forbid them.
 	MainSessionOnly bool
-	// OnDemand omits the hub's always-offered metadata so the CLI can defer loading the schema.
+	// OnDemand keeps external descriptions out of the system prompt.
 	OnDemand    bool
 	Name        string
 	Description string
@@ -23,6 +22,7 @@ type Tool struct {
 
 type ToolSession struct {
 	Key SessionKey
+	Hub MCPEndpoint `json:"-"`
 }
 
 type toolSessionKey struct{}

@@ -27,10 +27,11 @@ const saved = "d87a2977-c478-45ef-a6af-44aabe90ba4a"
 const token = "dummy-session-credential"
 
 type invocation struct {
-	Args  []string
-	Dir   string
-	Keys  []string
-	Child int
+	Args   []string
+	Dir    string
+	Keys   []string
+	Child  int
+	HasHub bool
 }
 
 // The re-executed binary speaks ACP on stdio. A private socket lets each test drive its replies.
@@ -43,6 +44,7 @@ func TestACPHelper(t *testing.T) {
 	require.NoError(t, err)
 	dir, _ := os.Getwd()
 	h := invocation{Args: os.Args[slices.Index(os.Args, "--")+1:], Dir: dir}
+	h.HasHub = os.Getenv(domain.HubURLEnv) == "http://hub.invalid/mcp" && os.Getenv(domain.HubBearerEnv) == token
 	for _, key := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"} {
 		if _, ok := os.LookupEnv(key); ok {
 			h.Keys = append(h.Keys, key)
@@ -268,6 +270,7 @@ func TestOpen(t *testing.T) {
 				resume = "not a uuid"
 			}
 			p := launch(t, resume, "custom-model", nil)
+			require.True(t, p.invocation.HasHub)
 			require.Len(t, p.invocation.Args, 6)
 			workerDir := p.invocation.Args[5]
 			require.True(t, filepath.IsAbs(workerDir), "--add-dir must resolve from the child workdir")
@@ -282,9 +285,7 @@ func TestOpen(t *testing.T) {
 				require.NoError(t, json.Unmarshal(f.Params, &params))
 				prompt := params["_meta"].(object)["antigravity"].(object)["systemPrompt"].(object)["append"].(string)
 				require.Contains(t, prompt, `TypeName "worker"`)
-				expected := object{"cwd": p.config.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": "session instructions\n\n" + harnessNotes}}},
-					"mcpServers": []any{object{"type": "http", "url": "http://hub.invalid/mcp", "name": "noctiluca",
-						"headers": []any{object{"name": "Authorization", "value": "Bearer " + token}}}}}
+				expected := object{"cwd": p.config.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": "session instructions\n\n" + harnessNotes}}}}
 				if method != "session/new" {
 					expected["sessionId"] = saved
 				}
@@ -354,7 +355,6 @@ func TestInitialize(t *testing.T) {
 		msg    string
 	}{
 		{"protocol", func(r object) { r["protocolVersion"] = 2 }, "protocol version"},
-		{"http", func(r object) { delete(r["agentCapabilities"].(object), "mcpCapabilities") }, "HTTP MCP"},
 		{"resume", func(r object) { delete(r["agentCapabilities"].(object), "sessionCapabilities") }, "resume"},
 		{"append", func(r object) {
 			caps := r["agentCapabilities"].(object)

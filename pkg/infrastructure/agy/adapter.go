@@ -21,6 +21,7 @@ import (
 var workerFile []byte
 
 const harnessNotes = `agy harness notes:
+- Use run_command for the noctiluca CLI.
 - To delegate, call invoke_subagent with TypeName "worker". It returns at once, and the worker's result wakes you when the worker finishes, so never wait or poll for it. The worker returns its findings and any reply draft to you. Post them yourself.
 - Do not start /swarm, /teamwork, /boost, or run_workflow. They spend the subscription quota at scale.
 - Run any command that can outlast the turn with noctiluca's watch tool, not as an agy background or daemon task.
@@ -59,7 +60,7 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (sessio
 		return nil, err
 	}
 	args := []string{"--process-per-session", "--add-dir", workerDir}
-	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub.BearerToken)
+	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub)
 	if err != nil {
 		return nil, err
 	}
@@ -91,12 +92,7 @@ func (a *adapter) open(ctx context.Context, w *wire, c domain.ModelSessionConfig
 	if err := init.check(ctx); err != nil {
 		return "", err
 	}
-	servers := []object{}
-	if c.ToolHub.URL != "" {
-		servers = append(servers, object{"type": "http", "name": "noctiluca", "url": c.ToolHub.URL,
-			"headers": []object{{"name": "Authorization", "value": "Bearer " + c.ToolHub.BearerToken}}})
-	}
-	params := object{"cwd": c.Workdir, "mcpServers": servers, "_meta": object{"antigravity": object{"systemPrompt": object{"append": c.SystemPrompt + "\n\n" + harnessNotes}}}}
+	params := object{"cwd": c.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": c.SystemPrompt + "\n\n" + harnessNotes}}}}
 	id := c.ResumeToken
 	if _, err := uuid.Parse(id); err != nil {
 		id = ""
@@ -145,7 +141,6 @@ type initializeResult struct {
 	ProtocolVersion   int
 	AgentInfo         struct{ Version string }
 	AgentCapabilities struct {
-		MCPCapabilities     struct{ HTTP bool }
 		SessionCapabilities struct{ Resume *struct{} }
 		Meta                struct {
 			Antigravity struct{ SystemPrompt struct{ Append bool } }
@@ -176,8 +171,6 @@ func (r initializeResult) check(ctx context.Context) error {
 	switch {
 	case r.ProtocolVersion != 1:
 		return errors.New("agy requires ACP protocol version 1")
-	case !r.AgentCapabilities.MCPCapabilities.HTTP:
-		return errors.New("agy lacks HTTP MCP support")
 	case r.AgentCapabilities.SessionCapabilities.Resume == nil:
 		return errors.New("agy lacks session/resume support")
 	case !r.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append:
