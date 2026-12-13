@@ -9,6 +9,11 @@ type SessionKey string
 
 const MainSessionKey SessionKey = "main"
 
+const (
+	HubURLEnv    = "NOCTILUCA_HUB_URL"
+	HubBearerEnv = "NOCTILUCA_HUB_BEARER"
+)
+
 type MCPEndpoint struct {
 	URL         string
 	BearerToken string

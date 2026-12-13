@@ -96,6 +96,7 @@ func newRootCommand() *cobra.Command {
 			return errors.New("MCP server is not configured")
 		},
 	})
+	root.AddCommand(newToolCommand())
 	return root
 }
 

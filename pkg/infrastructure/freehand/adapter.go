@@ -17,8 +17,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
-const bearerEnv = "NOCTILUCA_HUB_BEARER"
-
 const harnessNotes = "FreeHand harness notes:\n" +
 	"- Call noctiluca's tools, such as slack_send and watch, from bash with `%[1]s mcp call noctiluca <tool> -` and pass the JSON arguments in a here-document. `%[1]s mcp tools noctiluca [<tool>]` lists tools and shows one tool's input schema.\n" +
 	"- A command that you leave running in the background never reports back to you. Run any command that can outlast the turn with the watch tool, never with nohup or &.\n" +
@@ -70,7 +68,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		registerCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
 		cmd, stderr := s.command(registerCtx, "mcp", "add", "noctiluca", "--url", config.ToolHub.URL,
-			"--header", "Authorization=Bearer ${"+bearerEnv+"}")
+			"--header", "Authorization=Bearer ${"+domain.HubBearerEnv+"}")
 		if err := cmd.Start(); err != nil {
 			return nil, fmt.Errorf("start freehand mcp add: %s", s.redact(err.Error()))
 		}
