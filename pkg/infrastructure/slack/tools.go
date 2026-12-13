@@ -53,7 +53,8 @@ Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not 
 - Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
 If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
-For a thread, including one that you start, call %[1]s_set_status once when you decide to answer. It lasts until you post there (up to one hour). Set it again if work continues after a progress post. Clear it with status="" if you decide not to answer. Subagents can change the text with %[1]s_update_status. At top level, call %[1]s_react with channel and timestamp.
+For a thread, including one that you start, call %[1]s_set_status once when you decide to answer. At top level, call it with the input timestamp as both timestamp and thread_ts. This also adds a reaction that clears with the status. Use %[1]s_react for lasting reactions.
+Status lasts until you post there (up to one hour). Set it again if work continues after a progress post. Clear it with status="" if you decide not to answer. Subagents can change the text with %[1]s_update_status.
 In a channel, you take part in a thread once you post in it or add a reaction to its parent message. You then receive the replies posted after that. To follow a thread without posting in it, react to its parent.
 Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name)
 	if a.owner == "" {
@@ -123,12 +124,15 @@ func (a *adapter) Tools() []domain.Tool {
 		tool("search", "Search Slack messages.", map[string]any{"query": str, "limit": limit, "page": map[string]any{"type": "integer", "minimum": 1}}, []string{"query"}, a.search),
 		tool("download_file", "Download a file to a new local path as raw bytes.", map[string]any{"file_id": str, "path": str}, []string{"file_id", "path"}, a.download),
 		tool("react", "Add an emoji reaction, or set remove to delete your own. React to a channel's top-level message to receive its thread replies.", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp", "emoji"}, func(ctx context.Context, in toolInput) (any, error) {
-			if in.Remove {
-				return a.unreact(ctx, in)
+			if err := a.changeReaction(ctx, in); err != nil {
+				if in.Remove {
+					return nil, slackError("remove Slack reaction failed", err)
+				}
+				return nil, slackError("add Slack reaction failed", err)
 			}
-			return a.react(ctx, in)
+			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", `Show a thread status until you post there or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts so a top-level post also ends the status. Set status to "" to clear it.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
+		tool("set_status", `Show a thread status until you post there, clear it with status="", or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts to add a reaction that clears with the status. A top-level post then clears both.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("update_status", "Change the progress text of a thread status the main session already set. Subagents can use this tool. It cannot start, extend, or clear a status.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
 		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
@@ -389,7 +393,7 @@ func (a *adapter) postFile(ctx context.Context, in toolInput, params sdk.UploadF
 			return "", "", err
 		}
 	}
-	statuses.posted(in.Thread)
+	a.posted(statuses, in.Thread)
 	return result.ID, id, nil
 }
 
@@ -418,21 +422,16 @@ func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, file
 	}
 }
 
-func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
-	if err := a.bot.AddReactionContext(ctx, strings.Trim(in.Emoji, ":"), sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp}); err != nil {
-		return nil, slackError("add Slack reaction failed", err)
+func (a *adapter) changeReaction(ctx context.Context, in toolInput) error {
+	item := sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp}
+	emoji := strings.Trim(in.Emoji, ":")
+	if !in.Remove {
+		return a.bot.AddReactionContext(ctx, emoji, item)
 	}
-	return map[string]bool{"ok": true}, nil
-}
-
-func (a *adapter) unreact(ctx context.Context, in toolInput) (any, error) {
-	err := a.bot.RemoveReactionContext(ctx, strings.Trim(in.Emoji, ":"), sdk.ItemRef{Channel: in.Channel, Timestamp: in.Timestamp})
+	err := a.bot.RemoveReactionContext(ctx, emoji, item)
 	// Invalidate even on error: Slack may have applied the removal before the error response.
 	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
-	if err != nil {
-		return nil, slackError("remove Slack reaction failed", err)
-	}
-	return map[string]bool{"ok": true}, nil
+	return err
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
