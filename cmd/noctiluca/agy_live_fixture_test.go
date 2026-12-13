@@ -186,15 +186,17 @@ func TestAgyCompactObservation(t *testing.T) {
 	}
 }
 
-func liveToolNamed(name, tool string) bool { return name == tool || strings.HasSuffix(name, "_"+tool) }
+func runsCLI(call domain.ToolCall, command string) bool {
+	return call.Name == "run_command" && bytes.Contains(call.Input, []byte("tool "+command))
+}
 
 func checkRecallTools(calls []domain.ToolCall, compact bool) error {
 	var sent, compacted bool
 	for _, call := range calls {
 		switch {
-		case liveToolNamed(call.Name, "slack_send"):
+		case runsCLI(call, "call slack_send"):
 			sent = true
-		case compact && liveToolNamed(call.Name, "compact"):
+		case compact && runsCLI(call, "call compact"):
 			compacted = true
 		default:
 			return fmt.Errorf("unexpected main-session tool: %s", call.Name)
@@ -211,7 +213,7 @@ func checkWorkerTools(calls []domain.ToolCall, url string) error {
 		switch {
 		case call.Name == "invoke_subagent":
 			delegated = true
-		case liveToolNamed(call.Name, "slack_read") || call.Name == "run_command" && bytes.Contains(call.Input, []byte(url)):
+		case runsCLI(call, "call slack_read") || call.Name == "run_command" && bytes.Contains(call.Input, []byte(url)):
 			return fmt.Errorf("main session performed worker read with %s", call.Name)
 		}
 	}
@@ -222,8 +224,8 @@ func checkWorkerTools(calls []domain.ToolCall, url string) error {
 }
 
 func TestAgyLiveToolEvidence(t *testing.T) {
-	send := domain.ToolCall{Name: "mcp__noctiluca__slack_send"}
-	compact := domain.ToolCall{Name: "mcp_noctiluca_compact"}
+	send := domain.ToolCall{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call slack_send -"}`)}
+	compact := domain.ToolCall{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call compact -"}`)}
 	require.NoError(t, checkRecallTools([]domain.ToolCall{send}, false))
 	require.NoError(t, checkRecallTools([]domain.ToolCall{compact, send}, true))
 	require.Error(t, checkRecallTools([]domain.ToolCall{send, {Name: "run_command"}}, false))
@@ -231,7 +233,7 @@ func TestAgyLiveToolEvidence(t *testing.T) {
 	delegate := domain.ToolCall{Name: "invoke_subagent"}
 	const url = "http://127.0.0.1:9999"
 	require.NoError(t, checkWorkerTools([]domain.ToolCall{delegate, send}, url))
-	for _, read := range []domain.ToolCall{{Name: "mcp_noctiluca_slack_read"}, {Name: "run_command", Input: json.RawMessage(`{"command":"curl http://127.0.0.1:9999/"}`)}} {
+	for _, read := range []domain.ToolCall{{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call slack_read -"}`)}, {Name: "run_command", Input: json.RawMessage(`{"command":"ax http://127.0.0.1:9999/"}`)}} {
 		require.Error(t, checkWorkerTools([]domain.ToolCall{delegate, read, send}, url))
 	}
 }

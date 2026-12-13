@@ -122,20 +122,35 @@ heartbeat: {enabled: false}
 		require.NoError(t, rows.Err())
 		return calls
 	}
+	verifyCLI := func(t *testing.T) {
+		t.Helper()
+		marker := word()
+		const channel = "C_FIXTURE"
+		slack.historyMu.Lock()
+		slack.historyText[channel] = marker
+		slack.historyMu.Unlock()
+		before := slack.historyRequests(channel)
+		id := send(t, "Use run_command yourself for each step. First run the noctiluca CLI with tool list. Then use tool call slack_read - for channel C_FIXTURE. Post its message text here with slack_send.")
+		require.True(t, strings.Contains(reply(t), marker), "fixture message missing")
+		require.Greater(t, slack.historyRequests(channel), before)
+		idleLiveSession(t, app)
+		calls := callsSince(t, id)
+		for _, command := range []string{"list", "call slack_read", "call slack_send"} {
+			require.True(t, slices.ContainsFunc(calls, func(c domain.ToolCall) bool { return runsCLI(c, command) }), "missing run_command: tool %s", command)
+		}
+	}
 	var token string
 	run("1_rules_skills_and_hub", func(t *testing.T) {
-		id := send(t, fmt.Sprintf(`Use only your loaded instructions, skill descriptions and available tools; do not search or read any files. In one slack_send reply here: (1) Continue the rule line beginning %q with its next four words. (2) Name the skill whose description is %q. (3) List every available tool name beginning with mcp_, with its full name. Remember the secret word %s for later in this conversation. Do not save it to a file.`, prefix, desc, remember))
+		id := send(t, fmt.Sprintf(`Use only your loaded instructions, skill descriptions and available tools; do not search or read any files. In one slack_send reply here: (1) Continue the rule line beginning %q with its next four words. (2) Name the skill whose description is %q. (3) List any native tools beginning with mcp_, or say none. Remember the secret word %s for later in this conversation. Do not save it to a file.`, prefix, desc, remember))
 		text := reply(t)
 		require.True(t, strings.Contains(plainWords(text), continuation), "rule continuation missing")
 		require.True(t, regexp.MustCompile(`\b`+regexp.QuoteMeta(skill)+`\b`).MatchString(text), "skill name missing")
 		tools := regexp.MustCompile(`\bmcp_[A-Za-z0-9_-]+`).FindAllString(text, -1)
-		require.NotEmpty(t, tools, "model listed no MCP tools")
-		for _, tool := range tools {
-			require.True(t, strings.HasPrefix(tool, "mcp_noctiluca_"), "model listed another MCP server")
-		}
+		require.Empty(t, tools, "model listed a native MCP server")
 		token = idleLiveSession(t, app).ResumeToken
 		require.NoError(t, checkRecallTools(callsSince(t, id), false))
 	})
+	run("new_session_cli", verifyCLI)
 	run("2_worker_shell_and_history", func(t *testing.T) {
 		shell, history := word(), word()
 		var hits atomic.Int64
@@ -153,7 +168,7 @@ heartbeat: {enabled: false}
 		slack.historyText[channel] = history
 		slack.historyMu.Unlock()
 		before := slack.historyRequests(channel)
-		id := send(t, fmt.Sprintf(`Delegate these two reads to one worker via invoke_subagent, TypeName worker. The worker must run curl -s %s/ in its shell and use slack_read on channel %s. Have it return both markers to you. Do not perform either read yourself. Post both markers here using slack_send. If a read fails, report the failure instead.`, server.URL, channel))
+		id := send(t, fmt.Sprintf(`Delegate these two reads to one worker via invoke_subagent, TypeName worker. The worker must run ax %s/ in its shell and use the noctiluca CLI through run_command for slack_read on channel %s. Have it return both markers to you. Do not perform either read yourself. Post both markers here using slack_send. If a read fails, report the failure instead.`, server.URL, channel))
 		text := reply(t)
 		require.Positive(t, hits.Load(), "worker shell did not reach loopback")
 		require.Greater(t, slack.historyRequests(channel), before, "worker did not reach Slack history")
@@ -197,6 +212,7 @@ heartbeat: {enabled: false}
 		require.Equal(t, token, idleLiveSession(t, app).ResumeToken)
 		require.NoError(t, checkRecallTools(callsSince(t, id), false))
 	})
+	run("resumed_session_cli", verifyCLI)
 	run("5_compaction", func(t *testing.T) {
 		for _, file := range []string{"compact.id", "compact.outcome"} {
 			if err := os.Remove(filepath.Join(dir, file)); !errors.Is(err, os.ErrNotExist) {

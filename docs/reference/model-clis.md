@@ -56,7 +56,7 @@ agy (Antigravity CLI) 1.5.25 or newer and a Google AI Pro or Ultra subscription 
 
 ### acp
 
-Runs agy's Agent Client Protocol server, which noctiluca drives. Keep `acp` right after `agy`, because agy rejects flags placed before it.
+Runs agy's Agent Client Protocol server, which noctiluca drives. Keep `acp` right after `agy`, because agy rejects flags placed before it. The agent calls [noctiluca tool](cli.md#tool) through `run_command`.
 
 ### Flags that noctiluca appends
 

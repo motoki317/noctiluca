@@ -2,6 +2,10 @@
 
 How noctiluca logs in to and talks with the servers in [`mcp_servers`](../configuration.md#mcp-servers). [MCP servers](../mcp-servers.md) shows the setup.
 
+## Tool names
+
+[noctiluca tool list](cli.md#tool) shows each connected server’s tools as `<server>_<tool>`. The session prompt lists only built-in tools.
+
 ## Dynamic client registration
 
 By default, [`mcp-login`](cli.md#mcp-login) registers noctiluca with the authorization server by itself. A server that does not allow this needs your own client in `client_id`, `authorization_server`, and, if the client has one, `client_secret`.
