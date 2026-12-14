@@ -38,26 +38,26 @@ func (r *inboxRepository) Enqueue(ctx context.Context, item domain.InboxItem) (i
 	}
 	return result.LastInsertId()
 }
-func (r *inboxRepository) Receive(ctx context.Context, event domain.InboundEvent, item domain.InboxItem) error {
+func (r *inboxRepository) Receive(ctx context.Context, event domain.InboundEvent, item domain.InboxItem) (bool, error) {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
 	result, err := insertInbox(ctx, tx, item)
 	if err != nil {
-		return err
+		return false, err
 	}
 	n, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if n > 0 {
 		if err := saveInbound(ctx, tx, event); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit()
+	return n > 0, tx.Commit()
 }
 func (r *inboxRepository) Active(ctx context.Context) ([]domain.InboxItem, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT id,source_key,session_key,payload,ready_at,lane,status,attempts,retry_at,last_error FROM inbox WHERE status IN ('pending','dispatched') ORDER BY ready_at,id`)

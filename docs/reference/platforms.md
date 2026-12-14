@@ -8,6 +8,14 @@ What each platform's bot needs. [`messaging`](../configuration.md#messaging) hol
 
 [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml) creates an app for one `messaging` entry, with Socket Mode, the messages tab, the bot scopes that noctiluca uses, and the message and reaction events.
 
+For an existing app, enable **Interactivity & Shortcuts** to receive button clicks. Socket Mode needs no Request URL.
+
+### Slack choice buttons
+
+On a text post, `slack_send` accepts `choices`, a list of one to five button labels of up to 75 characters each. The first click that passes the channel's trust rules sends a new input to the agent in the post's thread. A click does not count as a mention.
+
+Slack replaces the buttons with the user and their choice. `slack_edit` keeps the buttons or the recorded choice when changing the text.
+
 ### Slack user token scopes
 
 The optional [`slack.user_token`](../configuration.md#slack) needs the user scopes commented out in the manifest. The [Quickstart](../quickstart.md#_2-create-the-slack-app) shows where to find the bot and app-level tokens.

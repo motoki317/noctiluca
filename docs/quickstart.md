@@ -36,7 +36,7 @@ go build -o bin/noctiluca ./cmd/noctiluca   # Go 1.26.10 or newer
 
 ## 2. Create the Slack app
 
-To switch an existing app, turn on **Agents** in [your app settings](https://api.slack.com/apps), then reinstall the app in your workspace. Slack shows thread titles only in paid workspaces.
+To switch an existing app, turn on **Agents** and **Interactivity & Shortcuts** in [your app settings](https://api.slack.com/apps), then reinstall the app in your workspace. With Socket Mode, leave the Request URL blank. Slack shows thread titles only in paid workspaces.
 
 1. Open [Create New App](https://api.slack.com/apps?new_app=1), choose **From a manifest**, paste the contents of [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml), and install the app to your workspace.
 2. Save the two tokens. **OAuth & Permissions** shows the Bot User OAuth Token (`xoxb-…`). Under **Basic Information**, generate an app-level token (`xapp-…`) with the `connections:write` scope.

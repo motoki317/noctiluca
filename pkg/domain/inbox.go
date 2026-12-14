@@ -78,7 +78,7 @@ type InboxRepository interface {
 	Delivered(ctx context.Context, id int64, session Session) error
 	Reject(ctx context.Context, id int64, reason string) error
 	Enqueue(ctx context.Context, item InboxItem) (int64, error)
-	Receive(ctx context.Context, event InboundEvent, item InboxItem) error
+	Receive(ctx context.Context, event InboundEvent, item InboxItem) (inserted bool, err error)
 	Active(ctx context.Context) ([]InboxItem, error)
 	Claim(ctx context.Context, id int64) (bool, error)
 	Fail(ctx context.Context, id int64, failure string, maxAttempts int, retryAt time.Time) (bool, error)

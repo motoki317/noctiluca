@@ -17,14 +17,19 @@ func TestInboxAtomicReceiveAndRetry(t *testing.T) {
 	r := repository.NewInboxRepository(db)
 	item := inboxItem("event:1")
 	event := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "room", Sender: domain.Sender{ID: "member", Kind: domain.SenderHuman}, ReceivedAt: item.ReadyAt}
-	require.NoError(t, r.Receive(t.Context(), event, item))
-	require.NoError(t, r.Receive(t.Context(), event, item))
+	inserted, err := r.Receive(t.Context(), event, item)
+	require.NoError(t, err)
+	require.True(t, inserted)
+	inserted, err = r.Receive(t.Context(), event, item)
+	require.NoError(t, err)
+	require.False(t, inserted)
 	var count int
 	require.NoError(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM events WHERE conversation=?", event.Conversation).Scan(&count))
 	require.Equal(t, 1, count)
 	item.SourceKey = "event:bad"
 	event.Kind = "invalid"
-	require.Error(t, r.Receive(t.Context(), event, item))
+	_, err = r.Receive(t.Context(), event, item)
+	require.Error(t, err)
 	items, err := r.Active(t.Context())
 	require.NoError(t, err)
 	require.Len(t, items, 1)

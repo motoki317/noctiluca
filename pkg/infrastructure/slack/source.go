@@ -121,6 +121,8 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 		return domain.SourceInfo{Conversation: string(ref), Sender: sender}
 	}
 	_, message, _ := a.destination(event.MessageRef)
+	// A click refers to the post but must not replace it as the thread root in history.
+	message = strings.TrimPrefix(message, choiceRefPrefix)
 	info := domain.SourceInfo{Location: fmt.Sprintf("%s: channel=%s thread_ts=%s timestamp=%s", a.name, channel, thread, message), Sender: a.userName(ctx, sender), ThreadAt: timestamp(thread)}
 	info.Conversation = a.channelName(ctx, channel, cmp.Or(info.Sender, channel))
 	if root && thread != "" {

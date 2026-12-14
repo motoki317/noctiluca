@@ -107,51 +107,85 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		}
 		return nil
 	})
+	// A slow Web API request must not delay the next interactive acknowledgment.
+	events := make(chan socketmode.Event, cap(a.socketEvents))
 	g.Go(func() error {
-		defer cancel()
+		defer close(events)
 		for {
 			select {
 			case <-ctx.Done():
 				return nil
 			case e, ok := <-a.socketEvents:
 				if !ok {
-					return errors.New("socket mode stream closed for Slack")
+					return nil
 				}
-				if e.Type == socketmode.EventTypeConnected {
-					if err := a.backfill(ctx, a.backfillTargets(ctx), consume); err != nil {
-						return err
-					}
+				if e.Type == socketmode.EventTypeInteractive {
+					a.acknowledge(ctx, e.Request)
 				}
-				if e.Type == socketmode.EventTypeEventsAPI {
-					if payload, ok := e.Data.(slackevents.EventsAPIEvent); ok {
-						if event, ok := a.inbound(ctx, payload.InnerEvent.Data); ok {
-							if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" {
-								event.SourceKey = a.name + ":" + callback.EventID
-							}
-							if event.SourceKey == "" || event.SourceKey == a.name+":" {
-								if e.Request != nil {
-									event.SourceKey = a.name + ":" + e.Request.EnvelopeID
-								}
-							}
-							if err := consume(ctx, event); err != nil {
-								return err
-							}
-						}
-					}
-				}
-				// Slack sends an unacknowledged event again, so the ack must follow consume.
-				if e.Request != nil && e.Request.EnvelopeID != "" {
-					ackCtx, done := context.WithTimeout(ctx, 3*time.Second)
-					err := a.ack(ackCtx, e.Request.EnvelopeID, nil)
-					done()
-					if err != nil {
-						slog.WarnContext(ctx, "Slack acknowledgment failed", "error", err)
-					}
+				select {
+				case events <- e:
+				case <-ctx.Done():
+					return nil
 				}
 			}
 		}
 	})
+	g.Go(func() error {
+		defer cancel()
+		for e := range events {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if e.Type == socketmode.EventTypeConnected {
+				if err := a.backfill(ctx, a.backfillTargets(ctx), consume); err != nil {
+					return err
+				}
+			}
+			if e.Type == socketmode.EventTypeEventsAPI {
+				if payload, ok := e.Data.(slackevents.EventsAPIEvent); ok {
+					if event, ok := a.inbound(ctx, payload.InnerEvent.Data); ok {
+						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" {
+							event.SourceKey = a.name + ":" + callback.EventID
+						}
+						if event.SourceKey == "" || event.SourceKey == a.name+":" {
+							if e.Request != nil {
+								event.SourceKey = a.name + ":" + e.Request.EnvelopeID
+							}
+						}
+						if err := consume(ctx, event); err != nil {
+							return err
+						}
+					}
+				}
+			}
+			if e.Type == socketmode.EventTypeInteractive {
+				if callback, ok := e.Data.(sdk.InteractionCallback); ok {
+					if err := a.choose(ctx, callback, consume); err != nil {
+						return err
+					}
+				}
+			} else {
+				// Message retries need the ack after consume.
+				a.acknowledge(ctx, e.Request)
+			}
+		}
+		if ctx.Err() != nil {
+			return nil
+		}
+		return errors.New("socket mode stream closed for Slack")
+	})
 	return g.Wait()
+}
+
+func (a *adapter) acknowledge(ctx context.Context, req *socketmode.Request) {
+	if req != nil && req.EnvelopeID != "" {
+		ackCtx, done := context.WithTimeout(ctx, 3*time.Second)
+		err := a.ack(ackCtx, req.EnvelopeID, nil)
+		done()
+		if err != nil {
+			slog.WarnContext(ctx, "Slack acknowledgment failed", "error", err)
+		}
+	}
 }
 
 func (a *adapter) UserGroups(ctx context.Context, ids []string) (map[string][]string, error) {
@@ -183,7 +217,7 @@ func (a *adapter) destination(ref domain.ConversationRef) (string, string, error
 }
 
 func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (string, error) {
-	return a.post(ctx, ref, message, false)
+	return a.post(ctx, ref, sdk.MsgOptionMarkdownText(message.Text), false)
 }
 
 func postOptions(thread string, broadcast bool, content sdk.MsgOption) []sdk.MsgOption {
@@ -197,7 +231,7 @@ func postOptions(thread string, broadcast bool, content sdk.MsgOption) []sdk.Msg
 	return options
 }
 
-func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage, broadcast bool) (string, error) {
+func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, content sdk.MsgOption, broadcast bool) (string, error) {
 	channel, thread, err := a.destination(ref)
 	if err != nil {
 		return "", err
@@ -205,7 +239,7 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message 
 	if broadcast && thread == "" {
 		return "", errors.New("broadcast requires a thread")
 	}
-	options := postOptions(thread, broadcast, sdk.MsgOptionMarkdownText(message.Text))
+	options := postOptions(thread, broadcast, content)
 	statuses := a.lockStatuses(channel)
 	defer statuses.Unlock()
 	_, id, err := a.bot.PostMessageContext(ctx, channel, options...)

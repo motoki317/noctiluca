@@ -40,6 +40,7 @@ type toolInput struct {
 	Title           string `json:"title"`
 	Remove          bool   `json:"remove"`
 	Emoji           string `json:"emoji"`
+	Choices         labels `json:"choices"`
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
@@ -113,6 +114,7 @@ func (a *adapter) Tools() []domain.Tool {
 	title := maps.Clone(str)
 	title["maxLength"] = 200
 	title["description"] = "Short summary shown as the thread's title."
+	choices := map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}
 	progress := maps.Clone(status)
 	progress["minLength"] = 1
 	return []domain.Tool{
@@ -137,7 +139,7 @@ func (a *adapter) Tools() []domain.Tool {
 		}),
 		tool("set_status", `Show a thread status until you post there, clear it with status="", or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts to add a reaction that clears with the status. A top-level post then clears both.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("update_status", "Change the progress text of a thread status the main session already set. Subagents can use this tool. It cannot start, extend, or clear a status.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
-		tool("send", domain.PostingGuidance+" Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
+		tool("send", domain.PostingGuidance+" Set choices on a text post to show buttons. A click arrives as a new input. Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
@@ -326,8 +328,8 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	if in.Broadcast && in.Thread == "" {
 		return nil, errors.New("broadcast requires thread_ts")
 	}
-	if utf8.RuneCountInString(in.Text) > 12000 {
-		return nil, errors.New("upload caption must be at most 12000 characters")
+	if utf8.RuneCountInString(in.Text) > maxMarkdown {
+		return nil, fmt.Errorf("upload caption must be at most %d characters", maxMarkdown)
 	}
 	file, err := os.Open(in.Path)
 	if err != nil {
@@ -439,6 +441,9 @@ func (a *adapter) changeReaction(ctx context.Context, in toolInput) error {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
+	if in.Path != "" && in.Choices != nil {
+		return nil, errors.New("choices cannot be used with path")
+	}
 	if in.Path == "" {
 		if in.Title != "" {
 			return nil, errors.New("title requires path")
@@ -464,7 +469,18 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	}
 	ref := Conversation(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
-	id, err := a.post(ctx, ref, message, in.Broadcast)
+	content := sdk.MsgOptionMarkdownText(in.Text)
+	if in.Choices != nil {
+		block, err := choiceBlock(in.Choices)
+		if err != nil {
+			return nil, err
+		}
+		content, err = choiceContent(in.Text, block)
+		if err != nil {
+			return nil, err
+		}
+	}
+	id, err := a.post(ctx, ref, content, in.Broadcast)
 	if err != nil {
 		return nil, err
 	}
@@ -487,6 +503,22 @@ func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	option := sdk.MsgOptionMarkdownText(text)
 	if in.Broadcast {
 		option = sdk.MsgOptionBroadcast()
+	} else {
+		lock := a.lockStatuses(in.Channel)
+		defer lock.Unlock()
+		m, err := a.currentMessage(ctx, in.Channel, in.Timestamp)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range m.Blocks.BlockSet {
+			if b.ID() == choicesID || b.ID() == chosenID {
+				option, err = choiceContent(text, b)
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
 	}
 	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, option); err != nil {
 		return nil, slackError("edit Slack message failed", err)

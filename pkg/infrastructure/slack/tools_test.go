@@ -160,7 +160,7 @@ func TestMergedToolSchemas(t *testing.T) {
 		{"slack_set_status", map[string]any{"channel": str, "thread_ts": str, "timestamp": str,
 			"status": map[string]any{"type": "string", "maxLength": 50},
 			"title":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "Short summary shown as the thread's title."}}, []string{"channel", "thread_ts", "status"}},
-		{"slack_send", map[string]any{"channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
+		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": 5, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 75}}, "channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
@@ -533,6 +533,10 @@ func TestEdit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
 			a := apiInstance(t, "support_2", func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/reactions.get" {
+					_, _ = io.WriteString(w, `{"ok":true,"type":"message","message":{"ts":"124.000001"}}`)
+					return
+				}
 				calls.Add(1)
 				require.Equal(t, http.MethodPost, r.Method)
 				require.Equal(t, "/chat.update", r.URL.Path)

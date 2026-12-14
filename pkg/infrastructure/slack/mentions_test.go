@@ -117,6 +117,8 @@ func TestOutgoingMentions(t *testing.T) {
 			require.Equal(t, "200", r.FormValue("limit"))
 			require.Equal(t, "xoxb-test", r.FormValue("token"))
 			fmt.Fprint(w, membersJSON)
+		case "/reactions.get":
+			fmt.Fprint(w, `{"ok":true,"type":"message","message":{"ts":"1.0"}}`)
 		case "/chat.postMessage", "/chat.update":
 			payloads = append(payloads, r.FormValue("markdown_text"))
 			fmt.Fprint(w, `{"ok":true,"ts":"2.0"}`)

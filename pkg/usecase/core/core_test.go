@@ -426,3 +426,24 @@ func TestShutdownDuringInput(t *testing.T) {
 }
 
 type unusedInbox struct{ domain.InboxRepository }
+
+func TestSharedSourceReceipt(t *testing.T) {
+	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room:": {Users: []string{"member"}}, "test:quiet:": {RequireMention: true}}}}, fixtureOptions{})
+	f.messaging.in <- message("test:room:", "owner", "ready")
+	s := take(t, f.model.opened)
+	take(t, s.inputs)
+	for _, tc := range []struct {
+		channel, user string
+		want          bool
+	}{
+		{"quiet", "owner", false}, {"room", "other", false}, {"room", "member", true}, {"room", "owner", false},
+	} {
+		e := message(domain.NewConversationRef("test", tc.channel, "thread"), tc.user, "selected")
+		e.Parent = domain.NewConversationRef("test", tc.channel, "")
+		e.SourceKey = "shared"
+		e.Accepted = new(bool)
+		require.NoError(t, f.core.(*core).receive(t.Context(), e))
+		require.Equal(t, tc.want, *e.Accepted)
+	}
+	require.Contains(t, take(t, s.inputs).Text, "member")
+}
