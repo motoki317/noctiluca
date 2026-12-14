@@ -46,3 +46,78 @@ func TestModelHistory(t *testing.T) {
 	require.False(t, rows.Next())
 	require.NoError(t, rows.Err())
 }
+
+func TestLastMemoryReads(t *testing.T) {
+	r := repository.NewEventRepository(openDB(t))
+	at := time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		session     domain.SessionKey
+		kind        domain.ModelEventKind
+		tool, input string
+		offset      time.Duration
+	}{
+		{"other", domain.ModelEventToolCall, "bash", `{"command":"cat /memory/a.md /memory/b.md"}`, time.Hour},
+		{"main", domain.ModelEventToolCall, "Read", `{"file_path":"/memory/a.md"}`, 0},
+		{"main", domain.ModelEventToolCall, "Agent", `{"prompt":"check /memory/b.md"}`, 2 * time.Hour},
+		{"main", domain.ModelEventToolCall, "bash", `{"command":"cd /memory && cat private/x.md private/Q&A.md"}`, 3 * time.Hour},
+		{"main", domain.ModelEventToolCall, "bash", `{"command":"cat private/x.md c.md"}`, 4 * time.Hour},
+		{"main", domain.ModelEventToolCall, "bash", `{"command":"ls /memory"}`, 5 * time.Hour},
+		{"main", domain.ModelEventError, "Read", `{"file_path":"/memory/c.md"}`, 3 * time.Hour},
+	} {
+		call := &domain.ToolCall{Name: tc.tool, Input: json.RawMessage(tc.input)}
+		require.NoError(t, r.SaveModel(t.Context(), domain.ModelRecord{SessionKey: tc.session,
+			Event: domain.ModelEvent{Kind: tc.kind, ToolCall: call}, RecordedAt: at.Add(tc.offset)}))
+	}
+	reads, err := r.LastMemoryReads(t.Context(), "/memory", []string{"a.md", "b.md", "c.md", "private/x.md", "private/Q&A.md"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]time.Time{
+		"a.md":           at.Add(time.Hour),
+		"b.md":           at.Add(2 * time.Hour),
+		"private/x.md":   at.Add(3 * time.Hour),
+		"private/Q&A.md": at.Add(3 * time.Hour),
+	}, reads)
+}
+
+func TestLastMemoryReadsEscapedDirectory(t *testing.T) {
+	r := repository.NewEventRepository(openDB(t))
+	at := time.Now().UTC()
+	call := &domain.ToolCall{Name: "Read", Input: json.RawMessage(`{"file_path":"/notes&files/日本語\".md"}`)}
+	require.NoError(t, r.SaveModel(t.Context(), domain.ModelRecord{SessionKey: "main",
+		Event: domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: call}, RecordedAt: at}))
+	reads, err := r.LastMemoryReads(t.Context(), "/notes&files", []string{`日本語".md`})
+	require.NoError(t, err)
+	require.Equal(t, map[string]time.Time{`日本語".md`: at}, reads)
+}
+
+func TestLastMemoryReadsPathBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		read  bool
+	}{
+		{`/memory/private/archive/private/a.md`, false},
+		{`/memory/archive/private/a.md`, false},
+		{`cd /memory && cat archive/private/a.md`, false},
+		{`/memory/private/a.md.bak`, false},
+		{`/memory/private/a.md.2`, false},
+		{`/memory/private/a.md/child`, false},
+		{`cd /memory && cat 旧private/a.md`, false},
+		{`/memory/private/a.md旧`, false},
+		{`read /memory/private/a.md.`, true},
+		{`cat "/memory/private/a.md"`, true},
+		{`cd /memory && cat private/a.md`, true},
+		{`cd /memory && cat archive/private/a.md private/a.md`, true},
+	} {
+		t.Run(tc.input, func(t *testing.T) {
+			r := repository.NewEventRepository(openDB(t))
+			input, err := json.Marshal(map[string]string{"command": tc.input})
+			require.NoError(t, err)
+			call := &domain.ToolCall{Name: "bash", Input: input}
+			require.NoError(t, r.SaveModel(t.Context(), domain.ModelRecord{SessionKey: "main",
+				Event: domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: call}, RecordedAt: time.Now()}))
+			reads, err := r.LastMemoryReads(t.Context(), "/memory", []string{"private/a.md"})
+			require.NoError(t, err)
+			_, read := reads["private/a.md"]
+			require.Equal(t, tc.read, read)
+		})
+	}
+}

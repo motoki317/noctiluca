@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
@@ -24,7 +25,7 @@ var restFrame string
 
 var entryMarker = regexp.MustCompile(`(?m)^([-*+]|[0-9]+\.) `)
 
-func Procedure(store domain.MemoryStore) func(context.Context, string) (string, error) {
+func Procedure(store domain.MemoryStore, events domain.EventRepository) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, name string) (string, error) {
 		var frame string
 		switch name {
@@ -40,14 +41,19 @@ func Procedure(store domain.MemoryStore) func(context.Context, string) (string, 
 		if err != nil {
 			return "", err
 		}
+		paths = slices.DeleteFunc(paths, func(path string) bool { return strings.HasPrefix(path, "owner/") })
 		slices.Sort(paths)
+		var reads map[string]time.Time
+		if events != nil {
+			reads, err = events.LastMemoryReads(ctx, store.Dir(), paths)
+			if err != nil {
+				return "", err
+			}
+		}
 		var input strings.Builder
 		input.WriteString(frame)
-		input.WriteString("\nMemory files (bytes):\n")
+		input.WriteString("\nMemory files (last read in local time):\n")
 		for _, path := range paths {
-			if strings.HasPrefix(path, "owner/") {
-				continue
-			}
 			text, err := store.Read(ctx, path)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -55,11 +61,15 @@ func Procedure(store domain.MemoryStore) func(context.Context, string) (string, 
 			if err != nil {
 				return "", err
 			}
-			fmt.Fprintf(&input, "- %s: %d", path, len(text))
+			fmt.Fprintf(&input, "- %s — bytes: %d", path, len(text))
 			if path == "short-term.md" {
-				fmt.Fprintf(&input, ", %d entries", len(entryMarker.FindAllString(text, -1)))
+				fmt.Fprintf(&input, ", entries: %d", len(entryMarker.FindAllString(text, -1)))
 			}
-			input.WriteByte('\n')
+			if at, ok := reads[path]; ok {
+				fmt.Fprintf(&input, ", read %s\n", at.Local().Format(time.DateOnly))
+			} else {
+				input.WriteString(", never read\n")
+			}
 		}
 		return input.String(), nil
 	}

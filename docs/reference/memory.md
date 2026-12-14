@@ -10,7 +10,7 @@ Edit and commit `owner/` directly in `memory.dir`, not in another clone or a web
 
 ## schedules/heartbeat.md
 
-Your steps for the [heartbeat](../configuration.md#heartbeat), added to the [heartbeat procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/heartbeat.md) that noctiluca ships. Name the section of the shipped procedure that each step joins, or quote the sentence that it replaces.
+Your steps for the [heartbeat](../configuration.md#heartbeat), added to the [heartbeat procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/heartbeat.md) that noctiluca ships. Name the section of the shipped procedure that each step joins, or quote word for word the sentence that it replaces.
 
 ## schedules/rest.md
 

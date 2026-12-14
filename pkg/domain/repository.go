@@ -34,6 +34,7 @@ type EventRepository interface {
 	LatestMessageTime(ctx context.Context, conversation ConversationRef) (time.Time, error)
 	ListOutbound(ctx context.Context, conversation ConversationRef, limit int) ([]SentMessage, error)
 	SaveModel(ctx context.Context, record ModelRecord) error
+	LastMemoryReads(ctx context.Context, dir string, paths []string) (map[string]time.Time, error)
 }
 
 type InputContext struct {

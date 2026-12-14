@@ -5,8 +5,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
@@ -15,34 +17,34 @@ import (
 )
 
 func TestProcedureRest(t *testing.T) {
-	frame, err := memoryusecase.Procedure(newStore(t))(t.Context(), domain.RestSchedule)
+	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.RestSchedule)
 	require.NoError(t, err)
 	require.Contains(t, frame, "If schedules/rest.md exists in memory, read it first. Each of its steps says where it fits in this procedure, or quotes the sentence here that it replaces. Write a step that replaces a sentence here only when the owner asks for it.")
-	require.Contains(t, frame, "- Delete any step in schedules/rest.md that only repeats a step here.")
+	require.Contains(t, frame, "`short-term.md`")
+	require.Contains(t, frame, "`core.md`")
+	require.Contains(t, frame, "Do not change `owner/`")
+	require.Contains(t, frame, "## Save what the next process needs\n")
+	require.Contains(t, frame, "## Learn general principles\n")
 	require.Contains(t, frame, "## Forget\n")
-	require.Contains(t, frame, "Review three pages under private/ or schedules/ with the oldest last commit, and each memory file that a commit changed in the last 24 hours.")
-	require.Contains(t, frame, "Delete each page about a task that ended.")
-	require.Contains(t, frame, "Keep the steps in a schedules/ file while a schedule or noctiluca opens that file by path.")
-	require.Contains(t, frame, "Add an entry for each pending `watch` command that says what its result is for and where to post it.")
-	require.Contains(t, frame, "- Keep a task in progress that no input will bring back, and the entry of each pending `watch`.")
-	require.Contains(t, frame, "In each file over 8 KB, find the stale or misplaced facts that the memory notes say it holds, and delete or move them.")
+	require.Contains(t, frame, "## Restructure\n")
+	require.Contains(t, frame, "## Check and report\n")
+	require.Contains(t, frame, "## Rest\n")
 	require.NotContains(t, frame, "<!--")
 }
 
 func TestProcedureHeartbeat(t *testing.T) {
-	frame, err := memoryusecase.Procedure(newStore(t))(t.Context(), domain.HeartbeatSchedule)
+	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.HeartbeatSchedule)
 	require.NoError(t, err)
 	require.Contains(t, frame, "If schedules/heartbeat.md exists in memory, read it first. Each of its steps says where it fits in this procedure, or quotes the sentence here that it replaces. Write a step that replaces a sentence here only when the owner asks for it.")
-	require.Contains(t, frame, "Delete any step in schedules/heartbeat.md that only repeats a step here.")
-	require.Contains(t, frame, "Report an item only when a person must act on it before it can move on.")
-	require.Contains(t, frame, "Edit an item only when its next action changed")
-	require.Contains(t, frame, "If you changed nothing, commit nothing.")
-	require.Contains(t, frame, "If its next action is yours and nothing blocks it, take that action.")
+	require.Contains(t, frame, "`short-term.md`")
+	require.Contains(t, frame, "## Check each item\n")
+	require.Contains(t, frame, "## Report\n")
+	require.Contains(t, frame, "## Record\n")
 	require.NotContains(t, frame, "<!--")
 }
 
 func TestProcedureUnknown(t *testing.T) {
-	text, err := memoryusecase.Procedure(nil)(t.Context(), "unknown")
+	text, err := memoryusecase.Procedure(nil, nil)(t.Context(), "unknown")
 	require.ErrorContains(t, err, "unknown")
 	require.Empty(t, text)
 }
@@ -54,9 +56,25 @@ func newStore(t *testing.T) domain.MemoryStore {
 	return store
 }
 
+type readHistory struct {
+	domain.EventRepository
+	dir string
+}
+
+func (h readHistory) LastMemoryReads(_ context.Context, dir string, paths []string) (map[string]time.Time, error) {
+	if dir != h.dir || !slices.Contains(paths, "private/a.md") {
+		return nil, fs.ErrNotExist
+	}
+	return map[string]time.Time{"private/a.md": time.Date(2026, 12, 1, 0, 0, 0, 0, time.Local).UTC()}, nil
+}
+
 func TestProcedureMemoryFiles(t *testing.T) {
+	local := time.Local
+	time.Local = time.FixedZone("UTC+9", 9*60*60)
+	t.Cleanup(func() { time.Local = local })
+
 	store := newStore(t)
-	procedure := memoryusecase.Procedure(store)
+	procedure := memoryusecase.Procedure(store, readHistory{dir: store.Dir()})
 	require.NoError(t, os.Mkdir(filepath.Join(store.Dir(), "private"), 0700))
 	for path, text := range map[string]string{
 		"owner/soul.md": "Owner instructions",
@@ -69,11 +87,11 @@ func TestProcedureMemoryFiles(t *testing.T) {
 	}
 	const block = `
 
-Memory files (bytes):
-- core.md: 5
-- private.md: 0
-- private/a.md: 7
-- short-term.md: 47, 3 entries
+Memory files (last read in local time):
+- core.md — bytes: 5, never read
+- private.md — bytes: 0, never read
+- private/a.md — bytes: 7, read 2026-12-01
+- short-term.md — bytes: 47, entries: 3, never read
 `
 	for _, schedule := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
 		input, err := procedure(t.Context(), schedule)
@@ -83,7 +101,13 @@ Memory files (bytes):
 	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "short-term.md"), []byte("+ a\n+ b"), 0600))
 	input, err := procedure(t.Context(), domain.HeartbeatSchedule)
 	require.NoError(t, err)
-	require.Contains(t, input, "- short-term.md: 7, 2 entries")
+	require.Contains(t, input, "- short-term.md — bytes: 7, entries: 2")
+}
+
+func TestProcedureHistoryError(t *testing.T) {
+	input, err := memoryusecase.Procedure(newStore(t), readHistory{})(t.Context(), domain.RestSchedule)
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	require.Empty(t, input)
 }
 
 type unreadableStore struct{ domain.MemoryStore }
@@ -95,7 +119,7 @@ func (unreadableStore) Read(context.Context, string) (string, error) {
 func TestProcedureReadError(t *testing.T) {
 	store := unreadableStore{newStore(t)}
 	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "core.md"), nil, 0600))
-	input, err := memoryusecase.Procedure(store)(t.Context(), domain.RestSchedule)
+	input, err := memoryusecase.Procedure(store, nil)(t.Context(), domain.RestSchedule)
 	require.ErrorIs(t, err, fs.ErrPermission)
 	require.Empty(t, input)
 }
@@ -115,7 +139,7 @@ func TestProcedureSkipsDisappearingFile(t *testing.T) {
 	for _, schedule := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
 		t.Run(schedule, func(t *testing.T) {
 			store := disappearingStore{newStore(t)}
-			procedure := memoryusecase.Procedure(store)
+			procedure := memoryusecase.Procedure(store, nil)
 			for _, path := range []string{"core.md", "short-term.md"} {
 				require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), path), []byte("- task"), 0600))
 			}
