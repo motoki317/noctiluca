@@ -23,12 +23,10 @@ func TestProcedureRest(t *testing.T) {
 	require.Contains(t, frame, "`short-term.md`")
 	require.Contains(t, frame, "`core.md`")
 	require.Contains(t, frame, "Do not change `owner/`")
-	require.Contains(t, frame, "## Save what the next process needs\n")
-	require.Contains(t, frame, "## Learn general principles\n")
-	require.Contains(t, frame, "## Forget\n")
-	require.Contains(t, frame, "## Restructure\n")
-	require.Contains(t, frame, "## Check and report\n")
-	require.Contains(t, frame, "## Rest\n")
+	require.Contains(t, frame, "## 1. Organize memory\n")
+	require.Contains(t, frame, "Move what others may see to where most of the people and agents allowed to see it will look")
+	require.Contains(t, frame, "## 2. Generalize and learn\n")
+	require.Contains(t, frame, "## 3. Check, report, and rest\n")
 	require.NotContains(t, frame, "<!--")
 }
 
