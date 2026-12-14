@@ -19,3 +19,5 @@ Your steps for the nightly [rest](../configuration.md#rest), added to the shippe
 ## Git remote
 
 Optional. The agent pushes after each commit. When the remote rejects a push, the agent overwrites the remote with its local history (`git push --force-with-lease`), dropping commits pushed from elsewhere. noctiluca's Unix user must be able to push without a prompt.
+
+A copy of the memory directory keeps the Git remote. Before another instance uses a copy, such as a test instance, remove or change its remote, or that instance overwrites the original's remote.

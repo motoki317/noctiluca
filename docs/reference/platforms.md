@@ -10,6 +10,8 @@ What each platform's bot needs. [`messaging`](../configuration.md#messaging) hol
 
 For an existing app, enable **Interactivity & Shortcuts** to receive button clicks. Socket Mode needs no Request URL.
 
+Applying the manifest to an existing app replaces the app's scopes and removes any scopes that you added only in the app settings, so add them to the manifest first.
+
 ### Slack choice buttons
 
 On a text post, `slack_send` accepts `choices`, a list of one to five button labels of up to 75 characters each. The first click that passes the channel's trust rules sends a new input to the agent in the post's thread. A click does not count as a mention.
@@ -67,6 +69,10 @@ MESSAGE_CREATED  MENTION_MESSAGE_CREATED  MESSAGE_UPDATED  MESSAGE_DELETED
 DIRECT_MESSAGE_CREATED  DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
 BOT_MESSAGE_STAMPS_UPDATED
 ```
+
+## Messages sent while noctiluca was down
+
+When an adapter connects, it reads the messages posted since the last message that noctiluca stored for each conversation it knows, and the owner DM. It reads at most the last 24 hours and 200 messages per conversation, and handles each new message as if it had just arrived. With a new database, it knows only the owner DM and reads its last 24 hours, up to 200 messages.
 
 ## One connection per token
 
