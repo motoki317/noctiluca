@@ -8,13 +8,13 @@ If schedules/heartbeat.md exists in memory, read it first. Each of its steps say
 
 Read `short-term.md`. If it is missing or lists no open work, end the turn without checking any source.
 
-Skip an item until its next check. The wait is not a lack of progress.
-Check every item that you do not skip at the sources it links, such as a conversation, a pull request, or a ticket.
+Check each item at the sources it links, such as a conversation, a pull request, or a ticket.
 Judge whether the item is done by the done condition written in it. Delete the item when it is done or cancelled.
+If its next action is yours and nothing blocks it, take that action.
 
 ## Report
 
-Report an item that is blocked, waits on someone, or has made no progress for a day.
+Report an item only when a person must act on it before it can move on.
 Do not report an item again on the same day unless its state changed.
 Post each report in the item's conversation.
 For an item without a conversation, use the tool and channel that an "Owner DM" line in the messaging notes names.
@@ -22,8 +22,9 @@ Before you post, read your last report on the item there.
 
 ## Record
 
-Update each item that you checked to the form that the memory notes describe, with its new next check.
+Edit an item only when its next action changed, and keep the form that the memory notes describe.
+If `short-term.md` lists more than ten entries, place the entries that the memory notes keep out of short-term memory by their rule, and delete them.
 Delete any step in schedules/heartbeat.md that only repeats a step here.
-Commit your edits in one commit.
+If you changed nothing, commit nothing. Otherwise commit your edits in one commit.
 
 If nothing needs a report, post nothing.
