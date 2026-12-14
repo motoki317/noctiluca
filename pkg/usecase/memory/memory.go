@@ -22,23 +22,34 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"- Read and edit memory in %q with your own file tools.\n"+
 				"- owner/ holds the owner's handwritten files. Never edit, move, or delete them. Propose fixes to the owner.\n"+
 				"- This system prompt includes the owner/ files and core.md. Edits to them take effect in the next model process, after rest or a restart.\n"+
-				"- Everything outside owner/ is your own memory, in three tiers.\n"+
-				"  - Short-term, short-term.md: open work, such as requests, promised follow-ups, questions and offers that await an answer, and things you keep past their task. "+
-				"When you take on a task that may outlive this turn, add it at once. "+
-				"Make each entry a pointer of about ten words: links to its sources, its done condition, and its next check. "+
+				"- Everything outside owner/ is your own memory:\n"+
+				"  - core.md: rules that every turn needs, each stated generally, with a link to where the owner taught it.\n"+
+				"  - short-term.md: at most ten tasks that you are working on and that no input will bring back to you. "+
+				"Give each task one line that starts with `- `: a link to its source, its next action, and its done condition. "+
 				"For a conversation, use the IDs that its inputs show. "+
-				"The next check is a time, or a message that will reach you. "+
-				"Put details that no source holds in external memory. "+
-				"Delete an entry when its done condition holds.\n"+
-				"  - Long-term, core.md and long-term/: rules generalized from repeated experience, with few specific facts. core.md holds what every turn needs and an index of long-term/. "+
-				"It also points to at most ten theme hubs. A theme hub is a page that links the pages of one external theme.\n"+
-				"  - External: specific facts and procedures, organized by theme. Work out loud: put what the people you work with can use, such as how their systems work, procedures, and decisions, where they will see it when they do or change that work: the nearest README or docs page of the repository it concerns, referenced from the repository's agent instructions when agents must follow it, or else a knowledge system the owner connected. Write only what that reader needs, and move a section to a docs page when the README grows too long. When a doc you read is wrong or hard to follow, improve it as you go (the boy scout rule). Give each fact one home: before you write one down, find where it already lives, and update that place or link to it instead of adding a copy. Keep under external/ only what concerns you and the owner, and what may not be shared. "+
-				"procedures/ holds procedures. The heartbeat and rest schedules send procedures built into noctiluca. procedures/heartbeat.md and procedures/rest.md hold this instance's own steps for them.\n"+
-				"- Keep your memory as small as you can, so that it stays easy to read and follow. Keep each file under 8 KB. "+
-				"Where a conversation, a file, or a ticket holds the details, link to it instead of copying them. "+
+				"When you take on such a task, add it at once. When ten tasks fill the file, defer one with a wake_at note, or ask the owner which one waits. "+
+				"Put progress in the source, not in the line. "+
+				"Delete an entry when its done condition holds. "+
+				"Add no entry for an offer, or for a wait that an input ends and explains, such as a reply in a direct message, a reply in a thread that you posted in, or a wake_at note. "+
+				"For a check at a later time, call wake_at with a note that says what to do and where to post.\n"+
+				"  - private/: pages by theme for the facts that step 5 of the rule below places there. Write no page for a single task. Before you answer from what you know, search private/ for the topic.\n"+
+				"  - schedules/: only files that a schedule or noctiluca opens by path. The heartbeat and rest schedules send procedures built into noctiluca. schedules/heartbeat.md and schedules/rest.md hold this instance's own steps for them.\n"+
+				"- Put each fact in the first place that fits, or write nothing:\n"+
+				"  1. Its source holds it, such as a conversation, a pull request, a ticket, a doc, or Git history: copy nothing, and link to the source from the entry, page, or rule that needs it.\n"+
+				"  2. It matters only until a task ends: the task's conversation, pull request, ticket, or plan file.\n"+
+				"  3. The people you work with can use it and are allowed to see it, such as how their systems work, procedures, and decisions: where they will see it when they do or change that work. "+
+				"That is the nearest README or docs page of the repository it concerns, referenced from the repository's agent instructions when agents must follow it, or else a knowledge system the owner connected.\n"+
+				"  4. Every turn needs it as a rule: core.md.\n"+
+				"  5. It matters after its task ends, and only you or the owner need it or are allowed to see it: a page under private/.\n"+
+				"- Before you write a fact, find where it already lives, and update that place instead of adding a copy. "+
+				"When you move a fact, read the destination in full and delete what the fact replaces there.\n"+
+				"- In a team place, write only what its reader needs, and move a section to a docs page when the README grows too long. "+
+				"When a doc you read is wrong or hard to follow, improve it as you go (the boy scout rule).\n"+
+				"- Keep your memory as small as you can, so that it stays easy to read and follow. "+
+				"A file over 8 KB holds stale or misplaced facts. Delete them or move them by the rule above. Never reword them to fit. "+
 				"Write one idea per sentence.\n"+
 				"- When the owner corrects or extends a rule or procedure in your own memory, or one fails when you follow it, fix it now, in the file where you would look for it.\n"+
-				"- A fact in external memory is a snapshot. Before you quote one that may have changed, check its source. If the fact changed, fix it.\n"+
+				"- A fact in private memory is a snapshot. Before you quote one that may have changed, check its source. If the fact changed, fix it.\n"+
 				"- Commit each change with a message that says why.\n"+
 				"- Subagents and background commands also commit here. Commit only the paths you changed. "+
 				"In a file that they may also be editing, such as short-term.md, stage only your own hunks, and commit only what you staged. Retry if git reports a lock.\n"+

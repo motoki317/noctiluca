@@ -227,11 +227,11 @@ The heartbeat makes the agent check its open work regularly.
 | `enabled` | Default `true`. |
 | `interval` | Time between heartbeats. Default `1h`. |
 
-To add steps, write [`procedures/heartbeat.md`](reference/memory.md#procedures-heartbeat-md).
+To add steps, write [`schedules/heartbeat.md`](reference/memory.md#schedules-heartbeat-md).
 
 ## rest
 
-The nightly rest saves session context, turns your corrections into rules, tidies memory, and starts a fresh session. To add steps, write [`procedures/rest.md`](reference/memory.md#procedures-rest-md).
+The nightly rest saves session context, turns your corrections into rules, moves or deletes facts that belong elsewhere or nowhere, and starts a fresh session. To add steps, write [`schedules/rest.md`](reference/memory.md#schedules-rest-md).
 
 | Key | Description |
 |---|---|
@@ -248,7 +248,7 @@ cron:
   - name: morning
     cron: '0 9 * * *'
     tz: Asia/Tokyo
-    prompt: Read procedures/morning.md in your memory and follow it.
+    prompt: Read schedules/morning.md in your memory and follow it.
 ```
 
 | Key | Description |
