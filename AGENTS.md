@@ -53,7 +53,6 @@ Reuse the database across runs. A new database has no record of earlier messages
 - The fake Slack (`cmd/noctiluca/run_slack_test.go`) fails the test on any API path that it does not handle, even when every subtest passes. When the Slack tool notes start telling the model to call another Slack method, add its path to the fake.
 - When an input arrives during a tool call, the CLI reads it only after that tool returns. The model then answers it in the same turn or the next, so accept either.
 - Never ask the model for something that the system prompt forbids. Name the channel for each reply, because the fake Slack gives the owner several DMs.
-- CI lints without the `live` build tag. After you edit a live test file, also run `golangci-lint run --build-tags live ./...`.
 
 ## Release
 
