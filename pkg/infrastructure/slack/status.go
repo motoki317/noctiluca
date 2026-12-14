@@ -14,7 +14,7 @@ import (
 // Serialize writes per channel so a refresh cannot arrive after the post that clears it.
 type channelStatuses struct {
 	sync.Mutex
-	threads map[string]*statusLease
+	leases map[statusKey]*statusLease
 }
 
 type statusLease struct {
@@ -24,18 +24,25 @@ type statusLease struct {
 }
 
 func (a *adapter) lockStatuses(channel string) *channelStatuses {
-	value, _ := a.statuses.LoadOrStore(channel, &channelStatuses{threads: make(map[string]*statusLease)})
+	value, _ := a.statuses.LoadOrStore(channel, &channelStatuses{leases: make(map[statusKey]*statusLease)})
 	s := value.(*channelStatuses)
 	s.Lock()
 	return s
 }
 
-func (in toolInput) topLevel() bool {
-	return in.Timestamp != "" && in.Thread == in.Timestamp
+type statusKey struct {
+	thread, timestamp string
+}
+
+func (in toolInput) statusKey() statusKey {
+	if in.Thread != "" {
+		return statusKey{thread: in.Thread}
+	}
+	return statusKey{timestamp: in.Timestamp}
 }
 
 func (a *adapter) setStatusReaction(in toolInput, remove bool) {
-	if !in.topLevel() {
+	if in.Thread != "" {
 		return
 	}
 	in.Emoji = "eyes"
@@ -57,28 +64,31 @@ func (a *adapter) setStatusReaction(in toolInput, remove bool) {
 }
 
 func (a *adapter) posted(s *channelStatuses, thread string) {
-	for ts, lease := range s.threads {
-		if thread == ts || (thread == "" && lease.input.topLevel()) {
+	for key, lease := range s.leases {
+		if key.thread == thread {
 			lease.cancel()
-			delete(s.threads, ts)
+			delete(s.leases, key)
 			a.setStatusReaction(lease.input, true)
 		}
 	}
 }
 
 func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
+	if in.Thread == "" && in.Timestamp == "" {
+		return nil, errors.New("timestamp is required without thread_ts")
+	}
 	s := a.lockStatuses(in.Channel)
 	defer s.Unlock()
-	if err := a.writeStatus(ctx, in); err != nil {
-		return nil, err
-	}
-	if old := s.threads[in.Thread]; old != nil {
-		old.cancel()
-		delete(s.threads, in.Thread)
-		if in.Timestamp == "" {
-			in.Timestamp = old.input.Timestamp
+	if in.Thread != "" {
+		if err := a.writeStatus(ctx, in); err != nil {
+			return nil, err
 		}
-		if in.Status == "" || !in.topLevel() {
+	}
+	key := in.statusKey()
+	if old := s.leases[key]; old != nil {
+		old.cancel()
+		delete(s.leases, key)
+		if in.Status == "" {
 			a.setStatusReaction(old.input, true)
 		}
 	}
@@ -90,15 +100,15 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 		expires := time.Now().Add(time.Hour)
 		lifetime, cancel := context.WithDeadline(lifetime, expires)
 		lease := &statusLease{input: in, expires: expires, cancel: cancel}
-		s.threads[in.Thread] = lease
+		s.leases[key] = lease
 		a.setStatusReaction(in, false)
 		go func() {
 			defer finish()
 			defer cancel()
-			a.refreshStatus(lifetime, s, lease)
+			a.refreshStatus(lifetime, s, key, lease)
 		}()
 	}
-	if in.Title != "" {
+	if in.Thread != "" && in.Title != "" {
 		params := sdk.AgentSessionRenameParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Title: in.Title}
 		if _, err := a.bot.RenameAgentSessionContext(ctx, params); err != nil {
 			slog.WarnContext(ctx, "Slack thread title failed", "error", slackError("rename Slack session failed", err))
@@ -107,19 +117,23 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-func (a *adapter) refreshStatus(ctx context.Context, s *channelStatuses, lease *statusLease) {
-	ticker := time.NewTicker(90 * time.Second)
-	defer ticker.Stop()
+func (a *adapter) refreshStatus(ctx context.Context, s *channelStatuses, key statusKey, lease *statusLease) {
+	var ticks <-chan time.Time
+	if key.thread != "" {
+		ticker := time.NewTicker(90 * time.Second)
+		defer ticker.Stop()
+		ticks = ticker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
-		case <-ticker.C:
+		case <-ticks:
 		}
 		s.Lock()
 		expired := !time.Now().Before(lease.expires)
 		if ctx.Err() != nil || expired {
-			if s.threads[lease.input.Thread] == lease {
-				delete(s.threads, lease.input.Thread)
+			if s.leases[key] == lease {
+				delete(s.leases, key)
 				if expired {
 					a.setStatusReaction(lease.input, true)
 				}
@@ -138,12 +152,15 @@ func (a *adapter) refreshStatus(ctx context.Context, s *channelStatuses, lease *
 }
 
 func (a *adapter) updateStatus(ctx context.Context, in toolInput) (any, error) {
+	if in.Thread == "" {
+		return nil, errors.New("update_status requires thread_ts")
+	}
 	if in.Status == "" {
 		return nil, errors.New("only set_status can clear a status")
 	}
 	s := a.lockStatuses(in.Channel)
 	defer s.Unlock()
-	lease := s.threads[in.Thread]
+	lease := s.leases[in.statusKey()]
 	if lease == nil || !time.Now().Before(lease.expires) {
 		return nil, errors.New("no active status in this thread")
 	}

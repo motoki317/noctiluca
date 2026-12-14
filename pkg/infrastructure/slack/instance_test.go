@@ -89,7 +89,9 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "For work, set thread_ts to timestamp")
 	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text, including file captions, in Markdown")
-	require.Contains(t, notes, "For a thread, including one that you start, call support_2_set_status once")
+	require.Contains(t, notes, "call support_2_set_status once when you decide to answer")
+	require.Contains(t, notes, "same thread_ts as support_2_send")
+	require.Contains(t, notes, "omit thread_ts and pass the input timestamp")
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {

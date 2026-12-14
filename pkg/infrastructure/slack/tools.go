@@ -43,6 +43,10 @@ type toolInput struct {
 	Choices         labels `json:"choices"`
 }
 
+func (a *adapter) statusGuidance() string {
+	return fmt.Sprintf(`Use the same thread_ts as %s_send for a thread status. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set status="", or one hour passes.`, a.name)
+}
+
 func (a *adapter) ToolNotes(ctx context.Context) string {
 	notes := fmt.Sprintf(`Use bare Slack channel IDs. The input's channel, thread_ts, and timestamp identify the channel, thread, and message.
 For a top-level input, omit thread_ts for chat and quick answers. For work, set thread_ts to timestamp to start a thread.
@@ -53,11 +57,10 @@ Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not 
 - Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
 - Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
-If an answer needs any tool besides %[1]s_send and %[1]s_edit, first show that you started, in the place where you will answer.
-For a thread, including one that you start, call %[1]s_set_status once when you decide to answer. At top level, call it with the input timestamp as both timestamp and thread_ts. This also adds a reaction that clears with the status. Use %[1]s_react for lasting reactions.
-Status lasts until you post there (up to one hour). Set it again if work continues after a progress post. Clear it with status="" if you decide not to answer. Subagents can change the text with %[1]s_update_status.
+If you need tools besides %[1]s_send and %[1]s_edit, call %[1]s_set_status once when you decide to answer, before using those tools. %[2]s
+Set it again if work continues after a progress post. Clear it with status="" if you decide not to answer. Subagents can change thread status text with %[1]s_update_status. Use %[1]s_react for lasting reactions.
 In a channel, you take part in a thread once you post in it or add a reaction to its parent message. You then receive the replies posted after that. To follow a thread without posting in it, react to its parent.
-Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name)
+Any reaction on the parent counts, including one that marks the message as started or done. A reaction on a reply does not. If you remove all your reactions from the parent and never posted in the thread, its replies stop reaching you.`, a.name, a.statusGuidance())
 	if a.owner == "" {
 		return notes
 	}
@@ -137,7 +140,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", `Show a thread status until you post there, clear it with status="", or one hour passes. For a top-level input, pass its timestamp as both timestamp and thread_ts to add a reaction that clears with the status. A top-level post then clears both.`, map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "thread_ts", "status"}, a.setStatus),
+		tool("set_status", a.statusGuidance(), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "status"}, a.setStatus),
 		tool("update_status", "Change the progress text of a thread status the main session already set. Subagents can use this tool. It cannot start, extend, or clear a status.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
 		tool("send", domain.PostingGuidance+" Set choices on a text post to show buttons. A click arrives as a new input. Omit thread_ts for a top-level post. To mention someone outside the thread other than the owner or this bot, set confirm_mentions to true. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption. Broadcasting a file requires a PNG, JPEG, or GIF image; read tools show no files on a broadcast image.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
