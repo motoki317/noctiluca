@@ -406,8 +406,9 @@ func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, file
 		blocks = append(blocks, sdk.NewMarkdownBlock("", in.Text))
 	}
 	blocks = append(blocks, sdk.NewImageBlockSlackFile(&sdk.SlackFileObject{ID: fileID}, filename, "", nil))
+	options := postOptions(in.Thread, true, sdk.MsgOptionBlocks(blocks...))
 	for attempt := 0; ; attempt++ {
-		_, timestamp, err := a.bot.PostMessageContext(ctx, in.Channel, sdk.MsgOptionTS(in.Thread), sdk.MsgOptionBroadcast(), sdk.MsgOptionBlocks(blocks...))
+		_, timestamp, err := a.bot.PostMessageContext(ctx, in.Channel, options...)
 		if err == nil {
 			return timestamp, nil
 		}

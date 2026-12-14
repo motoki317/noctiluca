@@ -186,6 +186,17 @@ func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message 
 	return a.post(ctx, ref, message, false)
 }
 
+func postOptions(thread string, broadcast bool, content sdk.MsgOption) []sdk.MsgOption {
+	options := []sdk.MsgOption{content, sdk.MsgOptionDisableLinkUnfurl(), sdk.MsgOptionDisableMediaUnfurl()}
+	if thread != "" {
+		options = append(options, sdk.MsgOptionTS(thread))
+	}
+	if broadcast {
+		options = append(options, sdk.MsgOptionBroadcast())
+	}
+	return options
+}
+
 func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage, broadcast bool) (string, error) {
 	channel, thread, err := a.destination(ref)
 	if err != nil {
@@ -194,13 +205,7 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message 
 	if broadcast && thread == "" {
 		return "", errors.New("broadcast requires a thread")
 	}
-	options := []sdk.MsgOption{sdk.MsgOptionMarkdownText(message.Text)}
-	if thread != "" {
-		options = append(options, sdk.MsgOptionTS(thread))
-	}
-	if broadcast {
-		options = append(options, sdk.MsgOptionBroadcast())
-	}
+	options := postOptions(thread, broadcast, sdk.MsgOptionMarkdownText(message.Text))
 	statuses := a.lockStatuses(channel)
 	defer statuses.Unlock()
 	_, id, err := a.bot.PostMessageContext(ctx, channel, options...)

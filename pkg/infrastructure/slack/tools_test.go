@@ -424,7 +424,15 @@ func TestSendUploadAndHistory(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file"}}`))
 		case "/chat.postMessage":
-			require.Equal(t, url.Values{"token": {"xoxb-test"}, "channel": {"CTEST"}, "thread_ts": {"123.000001"}, "reply_broadcast": {"true"}, "markdown_text": {"[Photo](https://example.test/file)"}}, r.PostForm)
+			require.Equal(t, url.Values{
+				"token":           {"xoxb-test"},
+				"channel":         {"CTEST"},
+				"thread_ts":       {"123.000001"},
+				"reply_broadcast": {"true"},
+				"unfurl_links":    {"false"},
+				"unfurl_media":    {"false"},
+				"markdown_text":   {"[Photo](https://example.test/file)"},
+			}, r.PostForm)
 			_, _ = w.Write([]byte(`{"ok":true,"ts":"124.000001"}`))
 		default:
 			t.Errorf("unexpected API %s", r.URL.Path)
