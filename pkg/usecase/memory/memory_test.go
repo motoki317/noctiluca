@@ -30,6 +30,8 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.Contains(t, prompt, "Session and messaging notes:\nMessaging instructions")
 	require.Contains(t, prompt, "Hook instructions")
 	require.Contains(t, prompt, "owner/ holds the owner's handwritten files. Never edit, move, or delete them.")
+	require.Contains(t, prompt, "Memory holds three kinds of things that you still need: the concrete tasks you are working on, the general principles you act by, and private facts")
+	require.Contains(t, prompt, "Put every other fact once, where most of the people and agents allowed to see it will look")
 	require.Contains(t, prompt, "core.md:")
 	require.Contains(t, prompt, "short-term.md: at most ten tasks")
 	require.Contains(t, prompt, "Give each task one line that starts with `- `")
