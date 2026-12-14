@@ -111,6 +111,8 @@ func TestBroadcastUpload(t *testing.T) {
 						require.Equal(t, "CTEST", r.Form.Get("channel"))
 						require.Equal(t, "123.000001", r.Form.Get("thread_ts"))
 						require.Equal(t, "true", r.Form.Get("reply_broadcast"))
+						require.Equal(t, "false", r.PostForm.Get("unfurl_links"))
+						require.Equal(t, "false", r.PostForm.Get("unfurl_media"))
 						require.NotContains(t, r.Form, "text")
 						require.NotContains(t, r.Form, "markdown_text")
 						var blocks []map[string]any
