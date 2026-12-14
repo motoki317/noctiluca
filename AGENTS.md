@@ -1,6 +1,7 @@
 # Rules for working on noctiluca
 
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
+- In texts that the model reads, such as memory notes, built-in procedures, and tool descriptions, state the goal and why it matters. Present any method only as one option. The model and each instance find their own way to the goal, whereas a prescribed step list goes stale. Prescribe exact steps only where noctiluca depends on them, such as paths that it opens, formats that it parses, and tool contracts.
 - One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
 - Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `wake_at`) and ends its turn.

@@ -231,7 +231,7 @@ To add steps, write [`schedules/heartbeat.md`](reference/memory.md#schedules-hea
 
 ## rest
 
-The nightly rest saves session context, turns your corrections into rules, moves or deletes facts that belong elsewhere or nowhere, and starts a fresh session. To add steps, write [`schedules/rest.md`](reference/memory.md#schedules-rest-md).
+The nightly rest saves session context, turns your corrections into general rules, forgets what is old or unused, and starts a fresh session. To add steps, write [`schedules/rest.md`](reference/memory.md#schedules-rest-md).
 
 | Key | Description |
 |---|---|
