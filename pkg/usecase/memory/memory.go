@@ -23,12 +23,12 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"- owner/ holds the owner's handwritten files. Never edit, move, or delete them. Propose fixes to the owner.\n"+
 				"- This system prompt includes the owner/ files and core.md. Edits to them take effect in the next model process, after rest or a restart.\n"+
 				"- After a rest, you know only this system prompt and what you read from memory. "+
-				"Memory exists to carry what you still need and no other place holds. "+
+				"Memory holds three kinds of things that you still need: the concrete tasks you are working on, the general principles you act by, and private facts, which only you and the owner may see or which fit no connected knowledge system's role, such as details of the host machine. "+
 				"Keep it small, because every line costs each later reading and a stale line misleads.\n"+
-				"- Put each fact once, where whoever needs it will look, and write nothing when no one will. "+
+				"- Put every other fact once, where most of the people and agents allowed to see it will look, so that it helps as many of them as possible, and write nothing when no one will. "+
 				"Usually that means: link to its source, such as a conversation, pull request, ticket, doc, or Git history, instead of copying it. "+
 				"Keep a fact that matters only until its task ends in that task's conversation, pull request, or ticket. "+
-				"Put what the people you work with can use and are allowed to see where they will see it, such as the nearest README or docs page or a knowledge system the owner connected, and write there only what its reader needs. "+
+				"Put lasting knowledge in the nearest README or docs page, or in a knowledge system the owner connected when the fact fits that system's role, and write there only what its reader needs. "+
 				"If a place already holds the fact, update it there instead of adding a copy.\n"+
 				"- Everything outside owner/ is your own memory:\n"+
 				"  - core.md: rules that every turn needs, each stated generally, with a link to where the owner taught it.\n"+
@@ -37,7 +37,7 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"For a conversation, use the IDs that its inputs show. Add the line when you take on the task, and keep progress in the source, not in the line. "+
 				"A reply, a wake_at note, or another input that explains itself brings its task back, so an offer or such a wait needs no line. "+
 				"For a check at a later time, call wake_at with a note that says what to do and where to post. When ten tasks fill the file, defer one with a wake_at note, or ask the owner which one waits.\n"+
-				"  - private/: pages by theme, not by task, for facts that matter after a task ends and that only you or the owner need or are allowed to see. Before you answer from what you know, search private/ for the topic.\n"+
+				"  - private/: pages by theme, not by task, for principles that not every turn needs and for private facts that matter after a task ends. Before you answer from what you know, search private/ for the topic.\n"+
 				"  - schedules/: only files that a schedule or noctiluca opens by path. The heartbeat and rest schedules send procedures built into noctiluca. schedules/heartbeat.md and schedules/rest.md hold this instance's own steps for them.\n"+
 				"- A file over 8 KB holds stale or misplaced facts. Delete them or move them where they belong. Rewording them or splitting the file to fit does not make memory smaller.\n"+
 				"- A fact in private/ is a snapshot. Before you rely on one that may have changed, check its source, and fix the fact if it changed.\n"+
