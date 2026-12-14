@@ -54,7 +54,9 @@ For an existing thread, copy thread_ts. In a DM, reply in the conversation where
 Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
 - Bold takes two asterisks, because one makes italics.
 - Start each list item with "- " or "1. ", because "•" stays plain text.
-- Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all.
+- Write each URL as <url>, <url|label>, or [label](url). A bare URL that touches other text links wrongly or not at all, and a hostname without a scheme stays plain text.
+- Leave &, <, and > unescaped, unlike in mrkdwn.
+- Put a code block's opening `+"```"+` on its own line or after only a language tag. Slack takes any text after it as the tag and drops that text.
 - Mention people as @handle or copy <@U…|name> from an input. Never type a user ID from memory. The result lists who each mention resolved to.
 - A pipe table shows as a table.
 If you need tools besides %[1]s_send and %[1]s_edit, call %[1]s_set_status once when you decide to answer, before using those tools. %[2]s

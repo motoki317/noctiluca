@@ -130,7 +130,7 @@ Who can start turns. Every turn can run shell commands, so read [Trust](design.m
 
 - `users`: user IDs.
 - `groups`: Slack user group IDs (`S…`), Discord role IDs, or traQ group UUIDs. Discord roles need the [Server Members intent](reference/platforms.md#discord-intents).
-- `bots`: bot sender IDs. A Slack post without a user ID, such as an incoming webhook post, carries only its bot ID (`B…`). If unsure, list both the bot's user ID and bot ID.
+- `bots`: bot sender IDs. A Slack post without a user ID, such as an incoming webhook post, carries only its bot ID (`B…`). If unsure, list both the bot's user ID and bot ID. A Slack post that a person makes through an app with their own user token carries their user ID and a bot ID. noctiluca treats it as a bot post from that user ID, even for the owner, so list the user ID in `bots` to trust such posts.
 
 noctiluca trusts a bot in `bots` in every channel. If people you do not trust can make a bot post, list that bot only in a [conversation override](#conversations).
 
@@ -277,10 +277,10 @@ mcp_servers:
 
 | Key | Description |
 |---|---|
-| `name` | **Required.** Unique, 1 to 64 letters, digits, `.`, `_`, or `-`. |
+| `name` | **Required.** Unique, 1 to 64 letters, digits, `.`, `_`, or `-`. noctiluca stores each login under its name, so two entries with the same `url` can log in to two accounts. |
 | `url` | **Required.** HTTPS URL, or HTTP on a loopback host. No credentials or fragment. |
 | `scopes` | OAuth scopes that `mcp-login` requests. Omit to request every scope the server lists. |
-| `tools` | Tools to load. Omit to load all. |
+| `tools` | Tools to load. Omit to load all. The list hides tools from the agent, but it does not limit the agent's shell, which can read the stored login ([Trust](design.md#trust)). Limit what the login can do with `scopes`. |
 | `client_id` | [Your own OAuth client](reference/mcp-servers.md#your-own-oauth-client), for a server that does not allow dynamic client registration. |
 | `client_secret` | The client's [secret](#tokens). Requires `client_id`. Omit it if the client has none. |
 | `authorization_server` | **Required** with `client_id`. Issuer URL of the authorization server. `mcp-login` stops if the server reports a different issuer. |
