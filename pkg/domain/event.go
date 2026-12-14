@@ -49,7 +49,8 @@ type Attachment struct {
 type InboundEvent struct {
 	// SourceKey deduplicates inbox rows. Adapters can leave it empty for the core to fill.
 	SourceKey string
-	// Accepted is the core's accept decision. Adapters leave it nil.
+	// Adapters can supply a receipt for a shared source key. Only a new, trusted input
+	// sets it to true. Rejected attempts must leave the key available to other senders.
 	Accepted *bool
 	Deleted  bool
 	Kind     InboundEventKind
