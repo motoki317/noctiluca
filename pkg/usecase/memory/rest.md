@@ -37,6 +37,7 @@ Then add the item, update the entry that covers it, delete entries that it makes
 
 ## Forget
 
+The list of memory files at the end of this input gives the size of each file.
 Review three pages under private/ or schedules/ with the oldest last commit, and each memory file that a commit changed in the last 24 hours.
 For each fact on them, apply the rule in the memory notes: keep it, move it where the rule sends it, or delete it.
 Keep the steps in a schedules/ file while a schedule or noctiluca opens that file by path. If you cannot tell whether one does, ask the owner.

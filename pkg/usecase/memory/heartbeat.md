@@ -23,7 +23,7 @@ Before you post, read your last report on the item there.
 ## Record
 
 Edit an item only when its next action changed, and keep the form that the memory notes describe.
-If `short-term.md` lists more than ten entries, place the entries that the memory notes keep out of short-term memory by their rule, and delete them.
+The list of memory files at the end of this input counts the entries in `short-term.md`. If there are more than ten, turn each check at a later time into a wake_at note, and delete each entry that the memory notes keep out of short-term memory.
 Delete any step in schedules/heartbeat.md that only repeats a step here.
 If you changed nothing, commit nothing. Otherwise commit your edits in one commit.
 
