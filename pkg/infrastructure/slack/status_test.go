@@ -51,7 +51,7 @@ func TestStatusUntilPost(t *testing.T) {
 		require.NoError(t, err)
 		cancel()
 		advance(3 * time.Minute)
-		require.Equal(t, []string{"parent", "/reactions.add C1 1 eyes", "parent", "parent"}, calls)
+		require.Equal(t, []string{"parent", "parent", "parent"}, calls)
 		_, err = a.setStatus(t.Context(), toolInput{Channel: "C1", Thread: "2", Timestamp: "3", Status: "reply"})
 		require.NoError(t, err)
 		post := func(channel, thread string) {
@@ -61,12 +61,14 @@ func TestStatusUntilPost(t *testing.T) {
 		post("C2", "1")
 		post("C1", "3")
 		advance(90 * time.Second)
-		require.ElementsMatch(t, []string{"parent", "reply"}, calls[5:])
+		require.ElementsMatch(t, []string{"parent", "reply"}, calls[4:])
 		post("C1", "")
 		advance(90 * time.Second)
+		require.ElementsMatch(t, []string{"parent", "reply"}, calls[6:])
+		post("C1", "1")
 		post("C1", "2")
 		advance(3 * time.Minute)
-		require.Equal(t, []string{"/reactions.remove C1 1 eyes", "reply"}, calls[7:])
+		require.Len(t, calls, 8)
 	})
 }
 
@@ -138,41 +140,63 @@ func TestStatusFailedPostAndShutdown(t *testing.T) {
 }
 
 func TestStatusReactionLifetime(t *testing.T) {
-	for _, end := range []string{"thread post", "clear", "expiry", "reply replaces parent"} {
+	for _, end := range []string{"top-level post", "clear", "expiry"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				var calls []string
 				a := statusAdapter(t, &calls)
 				defer a.Shutdown(t.Context())
-
-				in := toolInput{Channel: "C1", Thread: "1", Timestamp: "1", Status: "working"}
+				in := toolInput{Channel: "C1", Timestamp: "1", Status: "working", Title: "ignored"}
 				_, err := a.setStatus(t.Context(), in)
 				require.NoError(t, err)
-				in.Timestamp = ""
-				in.Status = "progress"
-				_, err = a.updateStatus(t.Context(), in)
-				require.NoError(t, err)
+				post := func(channel, thread string) {
+					_, err := a.Send(t.Context(), Conversation(a.name, channel, thread), domain.OutboundMessage{Text: "done"})
+					require.NoError(t, err)
+				}
+				post("C1", "1")
+				post("C2", "")
+				advance(59 * time.Minute)
+				statuses := a.lockStatuses(in.Channel)
+				before := len(calls)
+				statuses.Unlock()
+				require.Equal(t, 1, before)
 				switch end {
-				case "thread post":
-					_, err = a.Send(t.Context(), Conversation(a.name, "C1", "1"), domain.OutboundMessage{Text: "done"})
+				case "top-level post":
+					post("C1", "")
 				case "clear":
 					in.Status = ""
 					_, err = a.setStatus(t.Context(), in)
+					require.NoError(t, err)
 				case "expiry":
-					advance(time.Hour)
-				case "reply replaces parent":
-					in.Timestamp = "2"
-					_, err = a.setStatus(t.Context(), in)
+					advance(time.Minute)
 				}
-				require.NoError(t, err)
-				synctest.Wait()
-				require.GreaterOrEqual(t, len(calls), 4)
-				require.Equal(t, []string{"working", "/reactions.add C1 1 eyes", "progress"}, calls[:3])
-				require.NotContains(t, calls[:len(calls)-1], "/reactions.remove C1 1 eyes")
-				require.Equal(t, "/reactions.remove C1 1 eyes", calls[len(calls)-1])
+				require.Equal(t, []string{"/reactions.add C1 1 eyes", "/reactions.remove C1 1 eyes"}, calls)
 			})
 		})
 	}
+}
+
+func TestStatusReactionTargets(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls []string
+		a := statusAdapter(t, &calls)
+		defer a.Shutdown(t.Context())
+		in := toolInput{Channel: "C1", Status: "working"}
+		_, err := a.setStatus(t.Context(), in)
+		require.ErrorContains(t, err, "timestamp")
+		for _, ts := range []string{"1", "2"} {
+			in.Timestamp = ts
+			_, err = a.setStatus(t.Context(), in)
+			require.NoError(t, err)
+		}
+		_, err = a.updateStatus(t.Context(), in)
+		require.ErrorContains(t, err, "thread_ts")
+		in.Status = ""
+		_, err = a.setStatus(t.Context(), in)
+		require.NoError(t, err)
+		advance(time.Hour)
+		require.Equal(t, []string{"/reactions.add C1 1 eyes", "/reactions.add C1 2 eyes", "/reactions.remove C1 2 eyes", "/reactions.remove C1 1 eyes"}, calls)
+	})
 }
 
 func TestStatusReactionErrors(t *testing.T) {
@@ -198,7 +222,7 @@ func TestStatusReactionErrors(t *testing.T) {
 					fmt.Fprint(w, `{"ok":true}`)
 				}
 			}, false)
-			in := toolInput{Channel: "C1", Thread: "1", Timestamp: "1", Status: "working"}
+			in := toolInput{Channel: "C1", Timestamp: "1", Status: "working"}
 			_, err := a.setStatus(t.Context(), in)
 			require.NoError(t, err)
 			in.Status = ""

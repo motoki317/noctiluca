@@ -26,9 +26,12 @@ Links in messages the bot posts stay clickable without link or media previews.
 
 ### Slack thread status
 
-Slack clears a working status when the bot posts in the thread or after two minutes. When the main session calls `slack_set_status`, noctiluca refreshes the text every 90 seconds across turns. Refreshes stop when the bot posts, the main session sets an empty status, one hour passes since the last set, or noctiluca exits. For a top-level input, passing its message timestamp as both `timestamp` and `thread_ts` also stops refreshes on a top-level post in that channel.
+The main session calls `slack_set_status` with the same `thread_ts` it will use for `slack_send`.
 
-After a progress post, the main session can set the status again. Subagents can use `slack_update_status` to change the text of an active status without extending the hour.
+- **Thread reply:** Pass `thread_ts` to show a thread status. Slack clears the text when the bot posts in the thread or after two minutes, so noctiluca refreshes it every 90 seconds across turns. Refreshes stop if noctiluca exits. Subagents can change the text with `slack_update_status` without extending the one-hour limit.
+- **Top-level reply:** Omit `thread_ts` and pass the input message's `timestamp` to add a temporary `:eyes:` reaction instead. Slack shows no thread status. noctiluca ignores `title`.
+
+The bot stops refreshing the thread status or removes the reaction when it posts in the same place, the main session sets `status=""`, or one hour passes since the last set. Only a top-level post in the same channel counts for a reaction. After a progress post, the main session can set the status again.
 
 ## Discord
 
