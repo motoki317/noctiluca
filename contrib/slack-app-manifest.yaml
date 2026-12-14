@@ -48,6 +48,8 @@ oauth_config:
     #   - files:read
 settings:
   socket_mode_enabled: true
+  interactivity:
+    is_enabled: true
   event_subscriptions:
     bot_events:
       - message.channels

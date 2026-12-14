@@ -162,6 +162,8 @@ func blockText(blocks sdk.Blocks) string {
 		switch b := block.(type) {
 		case *sdk.RichTextBlock:
 			return ""
+		case *sdk.MarkdownBlock:
+			parts = append(parts, b.Text)
 		case *sdk.SectionBlock:
 			appendText(b.Text)
 			for _, field := range b.Fields {
