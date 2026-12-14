@@ -32,3 +32,31 @@
 - Split each topic into a guide and a reference. A guide (`docs/<topic>.md`) shows how to do a task with commands and a few sentences, and links to the reference for each setting it uses. Settings-like details (options, flags, environment variables, file layouts, tables of values) go into dictionary-style sections, one per item, in `docs/configuration.md` for config keys or in `docs/reference/<topic>.md` otherwise.
 - Write YAML in docs and examples in block style, one key or `- item` per line, never `{k: v}` or `[a, b]`. The one exception is `trust: {}`: YAML has no block form for an empty mapping, and omitting `trust` lets anyone start turns. For any other empty map or list, omit the key.
 - After a docs change, run `npm ci && npm run build` in `docs/`. The build fails on dead links. `docs/Dockerfile` pins the Node version and builds the deployed image from the repository root: `docker run --rm -p 8080:80 $(docker build -q -f docs/Dockerfile .)` serves the site at http://localhost:8080.
+
+## Development
+
+Run `mise run test` and `mise run lint` as CI does. Test a change in a separate chat app before it reaches the instance that you rely on. A second instance with its own chat app can run alongside the first without interference:
+
+1. Copy the config. In the copy, give the second instance its own `database.path`, `memory.dir`, and `model.workdir`.
+2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Git remote](docs/reference/memory.md#git-remote)).
+3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/reference/service.md#path)), for example in a `systemd-run --user` unit.
+
+Reuse the database across runs. A new database has no record of earlier messages, so on connect noctiluca reads up to 24 hours of the owner DM and answers the old test messages again ([Messages sent while noctiluca was down](docs/reference/platforms.md#messages-sent-while-noctiluca-was-down)).
+
+## Live test
+
+`mise run test-live` runs the real `claude` CLI with the haiku model against a fake Slack. Run it before a release, and on `main` after you change a test.
+
+- Keep the `^TestLiveRun$` filter. The subtests run in order and share the session that the first one starts, so a subtest filter breaks them.
+- Assert what noctiluca does, not which of several valid answers the model picks.
+- Before you report a flake rate or a fix for a flake, run the test at least six times on the same commit.
+- The fake Slack (`cmd/noctiluca/run_slack_test.go`) fails the test on any API path that it does not handle, even when every subtest passes. When the Slack tool notes start telling the model to call another Slack method, add its path to the fake.
+- When an input arrives during a tool call, the CLI reads it only after that tool returns. The model then answers it in the same turn or the next, so accept either.
+- Never ask the model for something that the system prompt forbids. Name the channel for each reply, because the fake Slack gives the owner several DMs.
+- CI lints without the `live` build tag. After you edit a live test file, also run `golangci-lint run --build-tags live ./...`.
+
+## Release
+
+On an up-to-date `main`, run `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. The tag's workflow builds the release and writes the notes from the merged pull requests. A release with a new feature bumps the minor version, and a release with only fixes bumps the patch version.
+
+Release merged changes soon, so that `main` does not stay unreleased for long. When several related pull requests land in a row, release them together after the last one, because many small releases make upgrades harder for users to follow.
