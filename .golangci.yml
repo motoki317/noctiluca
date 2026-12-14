@@ -2,6 +2,10 @@
 # Copyright and license: THIRD_PARTY_NOTICES.md.
 
 version: "2"
+run:
+  # Lint the live tests too; untagged runs skip them.
+  build-tags:
+    - live
 linters:
   default: none
   enable:
