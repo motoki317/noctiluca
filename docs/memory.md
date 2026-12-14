@@ -11,7 +11,7 @@ $EDITOR owner/soul.md owner/user.md
 git add owner && git commit -m 'Add owner files'
 ```
 
-Restart noctiluca to load these files. To add your own steps to the heartbeat or the nightly rest, write [`procedures/heartbeat.md`](reference/memory.md#procedures-heartbeat-md) or [`procedures/rest.md`](reference/memory.md#procedures-rest-md) the same way.
+Restart noctiluca to load these files. To add your own steps to the heartbeat or the nightly rest, write [`schedules/heartbeat.md`](reference/memory.md#schedules-heartbeat-md) or [`schedules/rest.md`](reference/memory.md#schedules-rest-md) the same way.
 
 ## Back up to a private Git remote
 
