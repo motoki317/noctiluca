@@ -4,6 +4,8 @@
 
 A lightweight wrapper that lets your coding agent live in your chat and learn by itself.
 
-**Docs: https://noctiluca.toki317.dev** ([Design](https://noctiluca.toki317.dev/design.html), [Quickstart](https://noctiluca.toki317.dev/quickstart.html), [Configuration](https://noctiluca.toki317.dev/configuration.html)). The site builds from [docs/](docs/).
+Instead of a separate agent per channel, noctiluca brings one agent to Slack, Discord, and more, so it knows every conversation you have with it. Each night, it updates its own memory from your corrections.
+
+For details, read the [docs](https://noctiluca.toki317.dev), starting with [Design](https://noctiluca.toki317.dev/design.html) and [Quickstart](https://noctiluca.toki317.dev/quickstart.html). The site builds from [docs/](docs/).
 
 noctiluca uses the [MIT License](LICENSE). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) credits the projects and papers behind it.

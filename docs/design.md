@@ -1,6 +1,6 @@
 # Design
 
-noctiluca is not a heavy harness but a lightweight wrapper around your coding agent, such as Claude Code. The coding agent is already the harness, so noctiluca adds only a lightweight self-learning memory and adapters to your messaging tools.
+noctiluca is not a heavy harness but a lightweight wrapper around your coding agent, such as Claude Code. The coding agent is already the harness, so noctiluca adds only a lightweight self-learning memory feature and provides adapters to your favorite chat tools so you can talk to the agent from there.
 
 ## Trust the model {#trust}
 
