@@ -81,8 +81,8 @@ func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
 }
 
 func TestToolGuide(t *testing.T) {
-	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read_message", Description: "Read a message"}, {Name: "send", Description: "Post a message", MainSessionOnly: true}, {Name: "external_tool", Description: "untrusted", OnDemand: true}, {Name: "watch", MainSessionOnly: true}})
-	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "read_message", "send, watch"} {
+	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read_message", Description: "Read a message"}, {Name: "send", Description: "Post a message"}, {Name: "external_tool", Description: "untrusted", OnDemand: true}, {Name: "watch", MainSessionOnly: true}})
+	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "read_message, send", "watch"} {
 		require.Contains(t, note, text)
 	}
 	require.NotContains(t, note, "external_tool")

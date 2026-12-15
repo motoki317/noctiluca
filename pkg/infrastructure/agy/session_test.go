@@ -283,8 +283,6 @@ func TestOpen(t *testing.T) {
 				f := p.recv(method)
 				var params object
 				require.NoError(t, json.Unmarshal(f.Params, &params))
-				prompt := params["_meta"].(object)["antigravity"].(object)["systemPrompt"].(object)["append"].(string)
-				require.Contains(t, prompt, `TypeName "worker"`)
 				expected := object{"cwd": p.config.Workdir, "_meta": object{"antigravity": object{"systemPrompt": object{"append": "session instructions\n\n" + harnessNotes}}}}
 				if method != "session/new" {
 					expected["sessionId"] = saved

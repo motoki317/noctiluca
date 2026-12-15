@@ -112,8 +112,7 @@ The heartbeat and rest procedure texts in `pkg/usecase/memory/` are original and
 | [Letta sleep-time compute](https://arxiv.org/abs/2504.13171) | Scheduled rest saves context and restructures memory. |
 | [Voyager](https://arxiv.org/abs/2305.16291) | A library of reusable procedures. |
 | [Claude Code memory](https://code.claude.com/docs/en/memory) | A short memory index with documents read on demand. |
-| [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Background delegation with standalone briefs, bounded results, and follow-ups to the same subagent. |
-| [Anthropic's multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) | Selective delegation, disjoint work, and evidence checks before the main session uses a draft. |
+| [Anthropic's multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) | Delegation to subagents that keeps the main session's context small. |
 | [Mem0](https://arxiv.org/abs/2504.19413) | Each new memory item compared with its existing home and resolved by one of four operations: add, update, delete, or nothing. |
 | [Generative Agents](https://arxiv.org/abs/2304.03442) | Memories folded into higher-level principles that guide later behavior. |
 | [Richards and Frankland, "The Persistence and Transience of Memory"](https://doi.org/10.1016/j.neuron.2017.04.037) | Forgetting detail that does not change later decisions, so that memory generalizes. |

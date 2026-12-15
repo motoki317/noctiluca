@@ -5,7 +5,6 @@ package claude
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,19 +23,10 @@ import (
 
 const MinimumVersion = "2.1.316"
 
-const subagentInstruction = `Claude Code delegation: use the Agent tool only with subagent_type "worker" and run_in_background: true.`
-
-// In claude -p, a background nested subagent reports to the main session if it outlasts its spawner.
+// Unlike an interactive session, claude -p routes these results past the spawning subagent.
 // https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents
-const workerForegroundRule = "Run subagents with run_in_background: false so that their results reach you, and call several in one message to run them at once." +
-	" To follow up on a finished subagent, start a new one with the context it needs."
-
-func systemPrompt(prompt string) string {
-	if prompt == "" {
-		return subagentInstruction
-	}
-	return prompt + "\n\n" + subagentInstruction
-}
+const subagentNotes = "In this session, a background subagent that you start reports to the main session instead of to you if it outlasts you, " +
+	"and an agent that you resume with SendMessage can report there too."
 
 type adapter struct {
 	command []string
@@ -116,32 +106,10 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		}
 	}
 	promptPath := filepath.Join(dir, "prompt.txt")
-	if err := os.WriteFile(promptPath, []byte(systemPrompt(config.SystemPrompt)), 0o600); err != nil {
+	if err := os.WriteFile(promptPath, []byte(config.SystemPrompt), 0o600); err != nil {
 		return nil, fmt.Errorf("write claude prompt: %w", err)
 	}
-	args = append(args, "--append-system-prompt-file", promptPath)
-	// In claude -p, SendMessage can resume a subagent in the background and send its result to the main session.
-	// https://code.claude.com/docs/en/sub-agents#resume-subagents
-	agents, err := json.Marshal(map[string]any{"worker": map[string]any{
-		"description":     "Complete a delegated task and return the result to the main session.",
-		"prompt":          "Complete the delegated task with read-only noctiluca tools, and never post. Return your findings and any reply draft to the main session. " + workerForegroundRule,
-		"disallowedTools": []string{"SendMessage"},
-		// Measured on CLI 2.1.330: Agent(run_in_background:true) in disallowedTools removes the whole Agent tool,
-		// and a hook "if" field with that rule never fires. So the hook command reads the tool input itself.
-		"hooks": map[string][]map[string]any{
-			"PreToolUse": {{
-				"matcher": "Agent",
-				"hooks": []map[string]string{{
-					"type":    "command",
-					"command": `grep -Eq '"run_in_background" *: *true' || exit 0; echo '` + workerForegroundRule + `' >&2; exit 2`,
-				}},
-			}},
-		},
-	}})
-	if err != nil {
-		return nil, fmt.Errorf("encode claude agents: %w", err)
-	}
-	args = append(args, "--agents", string(agents))
+	args = append(args, "--append-system-prompt-file", promptPath, "--append-subagent-system-prompt", subagentNotes)
 	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config, dir)
 	if err != nil {
 		var exited *initializationExit

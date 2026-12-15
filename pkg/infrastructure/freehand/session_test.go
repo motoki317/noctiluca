@@ -273,7 +273,7 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	}
 	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\n"))
 	quoted := path + ` --profile 'owner'\''s workspace' ''`
-	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
+	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p -`")
 	require.True(t, strings.HasSuffix(calls[0].Stdin, "\n\nfirst input"))
 	require.Equal(t, "same instructions", calls[1].Stdin)
 	for _, i := range []int{2, 3} {
@@ -324,7 +324,7 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	calls := readInvocations(t, log)
 	require.Len(t, calls, 2)
 	require.Equal(t, []string{"-p", "-", "--json"}, calls[0].Args)
-	require.Contains(t, calls[0].Stdin, path+" -p - < brief.md")
+	require.Contains(t, calls[0].Stdin, path+" -p -`")
 	require.Equal(t, []string{"--resume", "freehand-session", "-p", "-", "--json"}, calls[1].Args)
 	text := calls[1].Stdin
 	require.True(t, strings.HasPrefix(text, "This message was sent while your previous turn was running.\n\nsecond"))

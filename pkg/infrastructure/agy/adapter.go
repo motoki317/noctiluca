@@ -22,7 +22,7 @@ var workerFile []byte
 
 const harnessNotes = `agy harness notes:
 - Use run_command for the noctiluca CLI.
-- To delegate, call invoke_subagent with TypeName "worker". It returns at once, and the worker's findings and reply draft wake you when it finishes, so end the turn instead of waiting.
+- invoke_subagent returns at once, and the subagent's result arrives as a new input when it finishes. Subagent type "worker" has run_command for the noctiluca CLI.
 - Leave /swarm, /teamwork, /boost, and run_workflow unused, because they spend the subscription quota at scale.
 - Run any command that can outlast the turn with noctiluca's watch tool instead of an agy background or daemon task. For later work, use wake_at, because /schedule timers end when agy exits.`
 
