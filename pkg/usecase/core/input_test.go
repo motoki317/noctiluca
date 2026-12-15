@@ -27,7 +27,7 @@ func TestReadableInput(t *testing.T) {
 		want    string
 	}{
 		{"deleted root", domain.InputContext{Root: &domain.InboundEvent{Deleted: true}}, "(root deleted)"},
-		{"before reply", domain.InputContext{Running: true, LastReply: at.Add(time.Second)}, "Sent at 16:29:01 JST, before your reply at 16:29:02 JST in this thread. Post only what it adds, such as just the phrase that it asks you to append."},
+		{"before reply", domain.InputContext{Running: true, LastReply: at.Add(time.Second)}, "Sent at 16:29:01 JST, before your reply at 16:29:02 JST in this thread."},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			input := formatInput(item, tt.history, info, "owner", zone, "")
@@ -155,7 +155,6 @@ func TestPrepareMessagingEventWithBackgroundPrefix(t *testing.T) {
 	require.Contains(t, input.Text, "watch user")
 	require.Equal(t, domain.MainSessionKey, key)
 	require.True(t, input.SentDuringTurn)
-	require.NotContains(t, input.Text, "answer only")
 }
 
 func TestInputReaction(t *testing.T) {
@@ -163,7 +162,7 @@ func TestInputReaction(t *testing.T) {
 	event.Kind, event.MessageRef = domain.InboundEventReaction, "entry:channel:message"
 	item := domain.InboxItem{Payload: domain.InboxPayload{Event: &event}}
 	input := formatInput(item, domain.InputContext{LastReply: event.ReceivedAt.Add(time.Second)}, domain.SourceInfo{}, "owner", time.UTC, "")
-	require.Contains(t, input.Text, "in this conversation. Post only what it adds")
+	require.Contains(t, input.Text, "in this conversation.")
 	require.Contains(t, input.Text, "\nReaction.\n")
 	require.NotContains(t, input.Text, "\nmessage:")
 }

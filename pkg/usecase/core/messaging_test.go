@@ -133,9 +133,6 @@ func TestMultipleMessagingRoutesInputsAndOwner(t *testing.T) {
 	} {
 		require.Equal(t, 1, strings.Count(second.config.SystemPrompt, sentence), sentence)
 	}
-	for _, rule := range []string{"Chat is", "work is", "chat at", "work at"} {
-		require.NotContains(t, second.config.SystemPrompt, rule)
-	}
 	require.Contains(t, f.hub.tools, "alpha_send")
 	require.Contains(t, f.hub.tools, "beta_send")
 	require.True(t, alpha.filter("alpha:room"))

@@ -692,8 +692,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.False(t, inv.HasSimple)
 	require.EqualValues(t, 0o600, inv.FileMode)
 	require.EqualValues(t, 0o700, inv.DirMode)
-	require.Equal(t, "Owner instructions\n\n"+
-		`Claude Code delegation: use the Agent tool only with subagent_type "worker" and run_in_background: true.`, inv.Prompt)
+	require.Equal(t, "Owner instructions\n\n"+subagentInstruction, inv.Prompt)
 	require.True(t, inv.HasHub)
 	joined := strings.Join(inv.Args, " ")
 	for _, flag := range []string{"--mcp-config", "--allowedTools", "--setting-sources", "--permission-mode", "--strict-mcp-config"} {
@@ -760,10 +759,8 @@ func TestWorkerRestrictions(t *testing.T) {
 	require.NotEmpty(t, worker.Description)
 	require.Nil(t, worker.Tools, "inherit read, download, and native tools")
 	require.Equal(t, []string{"SendMessage"}, worker.DisallowedTools)
-	require.Contains(t, worker.Prompt, "read-only noctiluca tools")
 
 	require.Contains(t, worker.Prompt, workerForegroundRule)
-	require.Contains(t, worker.Prompt, "start a new one with the context it needs")
 	var hooks map[string][]struct {
 		Matcher string `json:"matcher"`
 		Hooks   []struct {

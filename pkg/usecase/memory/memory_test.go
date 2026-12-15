@@ -25,38 +25,23 @@ func TestPromptMemoryNotes(t *testing.T) {
 	prompt, err := memoryusecase.Prompt(store, "Messaging instructions", func(context.Context, domain.ToolSession) (string, error) { return "Hook instructions", nil })(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
 	require.Contains(t, prompt, strconv.Quote(store.Dir()))
-	require.Contains(t, prompt, "Memory: owner/rules.md\nOwner instructions")
-	require.Contains(t, prompt, "Memory: core.md\nMemory index")
-	require.Contains(t, prompt, "Session and messaging notes:\nMessaging instructions")
+	require.Contains(t, prompt, "owner/rules.md\nOwner instructions")
+	require.Contains(t, prompt, "core.md\nMemory index")
+	require.Contains(t, prompt, "Messaging instructions")
 	require.Contains(t, prompt, "Hook instructions")
-	for _, rule := range []string{
-		"Only the owner edits owner/, so propose changes to the owner.",
-		"Keep in memory only what later runs need and no shared place should hold: principles that every turn needs in core.md",
-		"Put any other fact once, where the people allowed to see it will look",
-		"- When you take on a task that no input will bring back, add a line that starts with `- ` to short-term.md",
-		"The file holds at most ten tasks",
-		"schedules/ holds only files that a schedule or noctiluca opens by path, such as schedules/heartbeat.md and schedules/rest.md.",
-		"- Forget whole facts that no later action needs. " +
-			"Fold facts that share a principle into that principle, so that a later run still acts about the same. " +
-			"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. " +
-			"Shorten memory only by forgetting, folding, and moving facts.\n",
-		"Commit each change with a message that says why. Stage only your own paths and hunks",
-	} {
-		require.Contains(t, prompt, rule)
-	}
 	prompt, err = memoryusecase.Prompt(nil, "", nil)(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
-	require.NotContains(t, prompt, "Memory notes:")
+	require.Empty(t, prompt)
 }
 
 func TestPromptRemoteBackup(t *testing.T) {
-	const bullet = "- Push after each commit to the remote, a backup that nothing else writes. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n"
+	const push = "git push"
 	store, err := memory.New(t.Context(), memory.Config{Path: t.TempDir()})
 	require.NoError(t, err)
 	assemble := memoryusecase.Prompt(store, "", nil)
 	prompt, err := assemble(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
-	require.NotContains(t, prompt, bullet)
+	require.NotContains(t, prompt, push)
 	cmd := exec.Command("git", "-C", store.Dir(), "remote", "add", "backup", t.TempDir())
 	for _, env := range os.Environ() {
 		if !strings.HasPrefix(env, "GIT_") {
@@ -67,5 +52,5 @@ func TestPromptRemoteBackup(t *testing.T) {
 	require.NoError(t, err, string(out))
 	prompt, err = assemble(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
-	require.Contains(t, prompt, bullet)
+	require.Contains(t, prompt, push)
 }

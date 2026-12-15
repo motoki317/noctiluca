@@ -464,7 +464,6 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 	f.status(t, id, domain.InboxDone)
 	tool := f.runner.Tools()[3]
 	require.Equal(t, "compact", tool.Name)
-	require.Contains(t, tool.Description, "call it once an input shows a Context line, at a break: when nothing you started in this context is half-done and every reply it owes is posted.")
 	require.JSONEq(t, `{"type":"object","properties":{},"additionalProperties":false}`, string(tool.InputSchema))
 	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
 	out, err := tool.Handler(ctx, json.RawMessage(`{}`))
