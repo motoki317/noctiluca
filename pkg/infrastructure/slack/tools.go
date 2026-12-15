@@ -129,7 +129,7 @@ func (a *adapter) Tools() []domain.Tool {
 - Put a code block's opening `+"```"+` on its own line or after only a language tag.
 - Mention people as @handle or with a <@U…|name> copied from an input. The result lists who each mention resolved to.
 - A pipe table shows as a table.
-`+"Set choices on a text post to show buttons, whose clicks arrive as new inputs. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
+`+"Set choices on a text post to show buttons, whose clicks arrive as new inputs. Slack cuts a long label off on screen, so keep each to a few words. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Rewrite a message that you posted as clean final text that reads as if first posted. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }
