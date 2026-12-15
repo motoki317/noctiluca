@@ -26,10 +26,12 @@
 
 - `docs/` is the source of the site at https://noctiluca.toki317.dev (VitePress, `docs/.vitepress/config.mts`). README.md says what noctiluca is and links to the site.
 - `docs/quickstart.md` holds the only quick start: one worked example (Slack, Claude Code, every other setting at its default), commands first, readable in 3 minutes. Cut anything a reader does not need to get noctiluca running. `config.example.yaml` is its config, and `TestExampleConfig` checks it.
-- `docs/configuration.md` is the only reference for config keys: one section per key or group, with type, default, and effect. Other pages link to it instead of restating a key.
+- The sidebar runs in this order: Design (why noctiluca works this way), Quickstart, Configuration, and Run as a service. Siblings at each level are of one kind and named in the reader's words.
+- One topic, one page. A page shows how to set the topic up with commands and a few sentences, then lists its config keys, flags, and values in dictionary-style sections. A parent page holds what its children share, and each child holds one variant, as in `docs/platforms/` (Slack, Discord, traQ), `docs/models/` (Claude Code, FreeHand, agy), and `docs/service/` (systemd, launchd, Docker).
+- Each config key has exactly one home page, with its type, default, and effect. The key table in `docs/configuration.md` links every top-level key to its home. Other pages link to the home instead of restating a key.
+- Write only what a reader needs to use, understand, or configure noctiluca. Link to vendor docs for facts they own, such as how to use the Slack app settings, and leave out tool behavior that the model learns from tool descriptions.
 - Write each quick-start step once. Where the binary and Docker setups differ, show both variants side by side in a code group. If the two variants differ much, fix the cause (often the image) instead of documenting the difference.
-- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in `docs/docker.md`.
-- Split each topic into a guide and a reference. A guide (`docs/<topic>.md`) shows how to do a task with commands and a few sentences, and links to the reference for each setting it uses. Settings-like details (options, flags, environment variables, file layouts, tables of values) go into dictionary-style sections, one per item, in `docs/configuration.md` for config keys or in `docs/reference/<topic>.md` otherwise.
+- The Docker variant runs the published image with a host directory mounted as its home and downloads the model CLI and other tools into that directory. Building a custom image belongs in `docs/service/docker.md`.
 - Write YAML in docs and examples in block style, one key or `- item` per line, never `{k: v}` or `[a, b]`. The one exception is `trust: {}`: YAML has no block form for an empty mapping, and omitting `trust` lets anyone start turns. For any other empty map or list, omit the key.
 - After a docs change, run `npm ci && npm run build` in `docs/`. The build fails on dead links. `docs/Dockerfile` pins the Node version and builds the deployed image from the repository root: `docker run --rm -p 8080:80 $(docker build -q -f docs/Dockerfile .)` serves the site at http://localhost:8080.
 
@@ -38,10 +40,10 @@
 Run `mise run test` and `mise run lint` as CI does. Test a change in a separate chat app before it reaches the instance that you rely on. A second instance with its own chat app can run alongside the first without interference:
 
 1. Copy the config. In the copy, give the second instance its own `database.path`, `memory.dir`, and `model.workdir`.
-2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Git remote](docs/reference/memory.md#git-remote)).
-3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/reference/service.md#path)), for example in a `systemd-run --user` unit.
+2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Git remote](docs/memory.md#back-up-to-a-git-remote)).
+3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/service/index.md#before-you-start)), for example in a `systemd-run --user` unit.
 
-Reuse the database across runs. A new database has no record of earlier messages, so on connect noctiluca reads up to 24 hours of the owner DM and answers the old test messages again ([Messages sent while noctiluca was down](docs/reference/platforms.md#messages-sent-while-noctiluca-was-down)).
+Reuse the database across runs. A new database has no record of earlier messages, so on connect noctiluca reads up to 24 hours of the owner DM and answers the old test messages again ([Messages sent while noctiluca was down](docs/platforms/index.md#messages-sent-while-noctiluca-was-down)).
 
 ## Tests
 

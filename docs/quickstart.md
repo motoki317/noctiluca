@@ -36,8 +36,6 @@ go build -o bin/noctiluca ./cmd/noctiluca   # Go 1.26.10 or newer
 
 ## 2. Create the Slack app
 
-To switch an existing app, turn on **Agents** and **Interactivity & Shortcuts** in [your app settings](https://api.slack.com/apps), then reinstall the app in your workspace. With Socket Mode, leave the Request URL blank. Slack shows thread titles only in paid workspaces.
-
 1. Open [Create New App](https://api.slack.com/apps?new_app=1), choose **From a manifest**, paste the contents of [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml), and install the app to your workspace.
 2. Save the two tokens. **OAuth & Permissions** shows the Bot User OAuth Token (`xoxb-…`). Under **Basic Information**, generate an app-level token (`xapp-…`) with the `connections:write` scope.
 
@@ -55,7 +53,7 @@ Save this as `~/.config/noctiluca/config.yaml`, and replace `U_OWNER_ID` with yo
 
 <<< @/../config.example.yaml
 
-`trust: {}` lets only you start turns. Every turn can run shell commands, so read [Trust](design.md#trust) before you let others in. noctiluca creates the database, the `memory/` directory, and the model's `work/` directory next to the config on the first run.
+`trust: {}` lets only you start turns. Every turn can run shell commands, so read [Trust](design.md#trust) before you let others in.
 
 ## 4. Run
 
@@ -73,10 +71,19 @@ docker run --rm -it --init -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki
 
 :::
 
-Send the bot a DM in Slack. noctiluca logs to the terminal, and Ctrl-C stops noctiluca, the model CLI, and the commands that it started.
+Send the bot a DM in Slack.
+
+## What is running
+
+- noctiluca connects to Slack over Socket Mode and starts `claude` as its child process. One Claude Code session handles every message.
+- noctiluca stores each incoming message in `noctiluca.db` before the model sees it. The agent replies only by calling a send tool.
+- On the first run, noctiluca creates `noctiluca.db`, the agent's `memory/` Git repository, and the model's `work/` directory next to the config.
+- noctiluca logs to the terminal. Ctrl-C (or SIGTERM) stops noctiluca, the model CLI, and the commands that the agent started.
+
+[Design](design.md) explains why noctiluca works this way.
 
 ## Next
 
-- [Run as a service](service.md) so that noctiluca survives logouts and reboots.
-- Tell the agent who it is and who you are in [Memory](memory.md).
-- Every setting: [Configuration](configuration.md). Other chat platforms: [Discord and traQ](discord-traq.md). Other CLIs: [Model CLIs](models.md).
+- [Run as a service](service/) so that noctiluca survives logouts and reboots.
+- Tell the agent who it is and who you are in [Memory](memory.md#tell-the-agent-who-it-is-and-who-you-are).
+- [Configuration](configuration.md) lists every key and the page that explains it.

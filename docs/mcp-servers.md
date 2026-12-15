@@ -1,6 +1,10 @@
 # MCP servers
 
-Add the server to [`mcp_servers`](configuration.md#mcp-servers), log in once, and restart noctiluca:
+The agent can use the tools of external MCP servers listed in `mcp_servers`.
+
+## Add a server
+
+Add the server to the config, log in once, and restart noctiluca:
 
 ```yaml
 mcp_servers:
@@ -8,22 +12,47 @@ mcp_servers:
     url: https://tracker.example/mcp
 ```
 
-```sh
+::: code-group
+
+```sh [Binary]
 noctiluca --config ~/.config/noctiluca/config.yaml mcp-login tracker
 ```
 
-In Docker, log in with host networking because the login redirects to `127.0.0.1` in the container:
-
-```sh
+```sh [Docker]
+# The login redirects to 127.0.0.1 in the container, so use host networking.
 docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca \
   ghcr.io/motoki317/noctiluca noctiluca mcp-login tracker
 ```
 
-If the login fails because the server does not allow dynamic client registration, [register your own client](reference/mcp-servers.md#your-own-oauth-client).
+:::
+
+`mcp-login` opens the login URL in a browser, also prints it, and saves the login in the database. When a login expires, noctiluca tells you in chat. Run `mcp-login` again and restart noctiluca.
+
+## Keys
+
+| Key | Description |
+|---|---|
+| `name` | **Required.** Unique, 1 to 64 letters, digits, `.`, `_`, or `-`. noctiluca stores each login under its name, so two entries with the same `url` can log in to two accounts. |
+| `url` | **Required.** HTTPS URL, or HTTP on a loopback host. No credentials or fragment. |
+| `scopes` | OAuth scopes that `mcp-login` requests. Omit to request every scope the server lists. |
+| `tools` | Tools to load. Omit to load all. The list hides tools from the agent, but it does not limit the agent's shell, which can read the stored login ([Trust](design.md#trust)). Limit what the login can do with `scopes`. |
+| `client_id` | [Your own OAuth client](#your-own-oauth-client). |
+| `client_secret` | The client's [secret](configuration.md#tokens). Requires `client_id`. Omit it if the client has none. |
+| `authorization_server` | **Required** with `client_id`. Issuer URL of the authorization server. `mcp-login` stops if the server reports a different issuer. |
+
+## Your own OAuth client
+
+By default, `mcp-login` registers noctiluca with the authorization server by itself. If the server does not allow dynamic client registration, the login fails, and you need your own client.
+
+Register it as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port. Open the login URL in a browser that can reach that address, typically on the same machine.
 
 ## Example: Gmail
 
-Google's servers need your own client ([values](reference/mcp-servers.md#google-workspace)):
+Google's MCP servers need your own client. Follow [Google's guide](https://developers.google.com/workspace/guides/configure-mcp-servers):
+
+- Create a Desktop app client with **Use this client for an AI-powered agent** selected. For a personal account, the guide's Quick setup for personal use creates this client. Check that the option is selected.
+- Use the `/mcp/v1` URL from the guide, and `https://accounts.google.com` as `authorization_server`.
+- Set `scopes`. Without it, `mcp-login` requests every scope, which for Gmail includes sending mail and full mailbox access.
 
 ```yaml
 mcp_servers:
@@ -36,3 +65,5 @@ mcp_servers:
       file: gmail-client-secret
     authorization_server: https://accounts.google.com
 ```
+
+Gmail asks you to approve reads of mail that Google marks as external, such as a GitHub notification. The model asks you in chat and retries once you allow it. Google keeps **Always allow this tool**, so later calls with the same login can read external mail without asking, including from other programs.

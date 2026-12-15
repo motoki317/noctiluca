@@ -12,8 +12,8 @@ hero:
       text: Quickstart
       link: /quickstart
     - theme: alt
-      text: Configuration
-      link: /configuration
+      text: Design
+      link: /design
     - theme: alt
       text: GitHub
       link: https://github.com/motoki317/noctiluca
