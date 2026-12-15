@@ -13,6 +13,9 @@ import (
 func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler) domain.PromptAssembler {
 	return func(ctx context.Context, session domain.ToolSession) (string, error) {
 		var context strings.Builder
+		if notes != "" {
+			context.WriteString("Session and messaging notes:\n" + notes + "\n\n")
+		}
 		if memory != nil {
 			hasRemote, err := memory.HasRemote(ctx)
 			if err != nil {
@@ -21,18 +24,13 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 			fmt.Fprintf(&context, "Memory notes:\n"+
 				"- Your memory is the Git repository in %q. After a rest, you know only this system prompt and what you read there. "+
 				"This prompt includes core.md and owner/ as of process start. Only the owner edits owner/, so propose changes to the owner.\n"+
-				"- Keep in memory only what later runs need and no shared place should hold: principles that every turn needs in core.md, each linked to where the owner taught it, other principles and private facts in pages by theme under private/, and tasks in short-term.md. "+
-				"Put any other fact once, where the people allowed to see it will look: its source, the task's conversation, pull request, or ticket, the nearest docs, or a connected knowledge system whose role fits. "+
-				"schedules/ holds only files that a schedule or noctiluca opens by path, such as schedules/heartbeat.md and schedules/rest.md.\n"+
-				"- Search private/ before you answer from what you know, and check the source of a fact that may have changed.\n"+
-				"- When you take on a task that no input will bring back, add a line that starts with `- ` to short-term.md, so that the heartbeat brings it back: a link to its source (for a conversation, the IDs that its inputs show), its next action, and its done condition. "+
-				"Keep progress in the source. The file holds at most ten tasks, so when it is full, defer one with wake_at or ask the owner which one waits.\n"+
-				"- Forget whole facts that no later action needs. Fold facts that share a principle into that principle, so that a later run still acts about the same. "+
-				"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. Shorten memory only by forgetting, folding, and moving facts.\n"+
-				"- When a rule or doc that you rely on fails, misleads, or is corrected by the owner, fix it now where you would look for it.\n"+
-				"- Commit each change with a message that says why. Stage only your own paths and hunks, because subagents and background commands also commit here.\n", memory.Dir())
+				"- Memory holds what no shared place should hold: in core.md the principles that every turn needs, each linked to where the owner taught it; in private/ other principles and private facts, by theme; in short-term.md the open tasks. "+
+				"Keep it small, because every later run reads it: forget detail that no later action needs, and fold facts that share a principle into that principle, so that a later run still acts about the same. "+
+				"Keep the exact commands, numbers, and names in what stays, and shorten only by forgetting, folding, and moving.\n"+
+				"- The heartbeat reads short-term.md to bring back the tasks that no input will bring back. Give each one line that starts with `- ` and lets a fresh session resume it from its source, and keep the file to the few tasks in progress.\n"+
+				"- Subagents and background commands also commit here, so stage only your own paths and hunks, and commit each change with a message that says why.\n", memory.Dir())
 			if hasRemote {
-				context.WriteString("- Push after each commit to the remote, a backup that nothing else writes. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n")
+				context.WriteString("- Push after each commit to the remote, a backup that only you write. If a push is rejected, run `git push --force-with-lease`.\n")
 			}
 			context.WriteString("\n")
 			names, err := memory.List(ctx, "owner")
@@ -51,9 +49,6 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 					context.WriteString("Memory: " + name + "\n" + text + "\n\n")
 				}
 			}
-		}
-		if notes != "" {
-			context.WriteString("Session and messaging notes:\n" + notes + "\n\n")
 		}
 		if next != nil {
 			text, err := next(ctx, session)

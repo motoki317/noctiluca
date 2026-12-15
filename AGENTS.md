@@ -1,7 +1,7 @@
 # Rules for working on noctiluca
 
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
-- In texts that the model reads, such as memory notes, built-in procedures, and tool descriptions, state the goal and why it matters. Present any method only as one option. The model and each instance find their own way to the goal, whereas a prescribed step list goes stale. Prescribe exact steps only where noctiluca depends on them, such as paths that it opens, formats that it parses, and tool contracts.
+- Text that the model reads, such as the system prompt, built-in procedures, input headers, and tool descriptions, carries two things: the owner's intents, stated as intents, and the mechanism facts that a capable model cannot infer, such as where memory lives, how inputs arrive, and the paths, formats, and tool contracts that noctiluca depends on. Everything else is a means. Write for the strongest current model, add a method only when that model fails without it, and remove it once models outgrow it. State what to do, without emphasis.
 - One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
 - Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `wake_at`) and ends its turn.
@@ -43,12 +43,18 @@ Run `mise run test` and `mise run lint` as CI does. Test a change in a separate 
 
 Reuse the database across runs. A new database has no record of earlier messages, so on connect noctiluca reads up to 24 hours of the owner DM and answers the old test messages again ([Messages sent while noctiluca was down](docs/reference/platforms.md#messages-sent-while-noctiluca-was-down)).
 
+## Tests
+
+- Test essential specs and behaviour from the outside. Write a white-box test only for a complex function, and leave the wording of prompts and descriptions untested.
+- Tests and specs do not only grow. When you change an area, remove the tests and specs that are unneeded, low in importance against noctiluca's core intents, or about what the model decides by itself.
+- List each test or spec that you add or remove in the pull request, one line each with its reason.
+
 ## Live test
 
-`mise run test-live` runs the real `claude` CLI with the haiku model against a fake Slack. Run it before a release, and on `main` after you change a test.
+`mise run test-live` runs the real `claude` CLI with the latest Opus model (`opus`) against a fake Slack. It checks the mechanisms that noctiluca owns, such as tool calls through the CLI, resume, queued inputs, routing, background and `watch` results, worker reads, and shutdown. Run it before a release, and on `main` after you change a test.
 
 - Keep the `^TestLiveRun$` filter. The subtests run in order and share the session that the first one starts, so a subtest filter breaks them.
-- Assert what noctiluca does, not which of several valid answers the model picks.
+- Assert what noctiluca does. Leave whether the model answers, and which valid answer it picks, to the model.
 - Before you report a flake rate or a fix for a flake, run the test at least six times on the same commit.
 - The fake Slack (`cmd/noctiluca/run_slack_test.go`) fails the test on any API path that it does not handle, even when every subtest passes. When the Slack tool notes start telling the model to call another Slack method, add its path to the fake.
 - When an input arrives during a tool call, the CLI reads it only after that tool returns. The model then answers it in the same turn or the next, so accept either.

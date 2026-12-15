@@ -175,7 +175,7 @@ func TestProviders(t *testing.T) {
 	require.Equal(t, "team: channel=channel message_id=message", info.Location)
 	a.config.Owner = "owner"
 	notes := a.ToolNotes(t.Context())
-	require.Contains(t, notes, "Owner DM: use team_send with channel=dm and no quote_message_id.")
+	require.Contains(t, notes, "channel=dm")
 	require.Equal(t, "#parent/child", info.Conversation)
 	require.Equal(t, "Owner", info.Sender)
 	require.Equal(t, "request", info.ThreadText)

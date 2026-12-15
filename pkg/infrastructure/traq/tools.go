@@ -36,7 +36,7 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 Post chat and quick answers to channel. For a report on requested work, set quote_message_id to message_id. In a DM, omit quote_message_id.
 Text uses Markdown and @username mentions. The 10000-character limit includes file and quote URLs.
 A file ID is the UUID in a /files/<id> URL in message text.
-Before an answer uses any tool besides %[1]s_send, show that you started: add a stamp to the input message_id with %[1]s_react.`, a.name)
+When an answer takes more than a quick reply, first add a stamp to the input message_id with %[1]s_react, so that people see you are on it.`, a.name)
 	if a.config.Owner == "" {
 		return notes
 	}

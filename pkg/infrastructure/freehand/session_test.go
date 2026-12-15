@@ -271,11 +271,9 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	for _, i := range []int{1, 2, 3} {
 		require.Equal(t, resume, calls[i].Args)
 	}
-	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\nFreeHand harness notes:"))
+	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\n"))
 	quoted := path + ` --profile 'owner'\''s workspace' ''`
-	require.Contains(t, calls[0].Stdin, "Include the CLI path and read-only instructions in the brief.")
 	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
-	require.Contains(t, calls[0].Stdin, "Keep these instructions in the transcript.")
 	require.True(t, strings.HasSuffix(calls[0].Stdin, "\n\nfirst input"))
 	require.Equal(t, "same instructions", calls[1].Stdin)
 	for _, i := range []int{2, 3} {
@@ -330,7 +328,6 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	require.Equal(t, []string{"--resume", "freehand-session", "-p", "-", "--json"}, calls[1].Args)
 	text := calls[1].Stdin
 	require.True(t, strings.HasPrefix(text, "This message was sent while your previous turn was running.\n\nsecond"))
-	require.Contains(t, text, "Attachment references (use the messaging tools to download):\n")
 	require.Contains(t, text, `"Name":"photo.png"`)
 	require.True(t, strings.HasSuffix(text, "\n\n---\n\nthird"))
 }

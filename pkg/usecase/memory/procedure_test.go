@@ -20,10 +20,7 @@ func TestProcedureRest(t *testing.T) {
 	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.RestSchedule)
 	require.NoError(t, err)
 	require.Contains(t, frame, "If schedules/rest.md exists in memory, read it first. Its steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.")
-	require.Contains(t, frame, "Give each pending `watch` a `short-term.md` line")
-	require.Contains(t, frame, "proposals (for `owner/`")
 	require.Contains(t, frame, "## 1. Organize memory\n")
-	require.Contains(t, frame, "in line with the memory notes")
 	require.Contains(t, frame, "## 2. Generalize and learn\n")
 	require.Contains(t, frame, "## 3. Check, report, and rest\n")
 	require.NotContains(t, frame, "<!--")
@@ -33,10 +30,8 @@ func TestProcedureHeartbeat(t *testing.T) {
 	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.HeartbeatSchedule)
 	require.NoError(t, err)
 	require.Contains(t, frame, "If schedules/heartbeat.md exists in memory, read it first. Its steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.")
-	require.Contains(t, frame, "`short-term.md`")
 	require.Contains(t, frame, "## Check each item\n")
 	require.Contains(t, frame, "## Report\n")
-	require.Contains(t, frame, "## Record\n")
 	require.NotContains(t, frame, "<!--")
 }
 
