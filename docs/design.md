@@ -1,5 +1,7 @@
 # Design
 
+noctiluca is not a heavy harness but a lightweight wrapper around your coding agent, such as Claude Code. The coding agent is already the harness, so noctiluca adds only a lightweight self-learning memory and adapters to your messaging tools.
+
 ## Trust the model {#trust}
 
 Strong models such as Claude Opus 5.5 can now decide from their owner's instructions whether to run an action. Building those judgments into the harness, as OpenClaw did, creates endless settings. noctiluca leaves judgment to the model and adds a feature only when a real workload needs it.

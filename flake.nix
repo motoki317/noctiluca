@@ -1,5 +1,5 @@
 {
-  description = "A minimal, self-hosted agent harness";
+  description = "A lightweight wrapper around your coding agent";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
@@ -26,7 +26,7 @@
             runHook postCheck
           '';
           meta = {
-            description = "A minimal, self-hosted agent harness";
+            description = "A lightweight wrapper around your coding agent";
             license = pkgs.lib.licenses.mit;
             mainProgram = "noctiluca";
             platforms = systems;

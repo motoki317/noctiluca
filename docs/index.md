@@ -2,7 +2,7 @@
 layout: home
 hero:
   name: noctiluca
-  tagline: A self-hosted agent harness that sleeps, dreams, and learns by itself.
+  tagline: A lightweight wrapper around your coding agent that sleeps, dreams, and learns by itself.
   image:
     light: /logo.svg
     dark: /logo-dark.svg
@@ -19,11 +19,10 @@ hero:
       link: https://github.com/motoki317/noctiluca
 ---
 
-noctiluca runs one agent as a chat bot on Slack, Discord, or [traQ](https://github.com/traPtitech/traQ). The agent is Claude Code, [FreeHand](https://github.com/microsoft/FreeHand), or [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI), running on your own subscription.
+noctiluca is not a heavy harness but a lightweight wrapper around your coding agent: Claude Code, [FreeHand](https://github.com/microsoft/FreeHand), or [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI), on your own subscription. It adds only a lightweight self-learning memory and adapters to Slack, Discord, and [traQ](https://github.com/traPtitech/traQ).
 
-- **One session.** Every chat message, schedule, and background result reaches one model session, keeping the full state in view.
-- **Durable SQLite inbox.** Every message and task is a row in SQLite. noctiluca retries a row that fails before the model starts on it and reports failures to you.
-- **Memory in Git.** The agent edits Markdown memory files with the CLI's own tools, giving every change a Git diff.
-- **Nightly rest.** The agent turns your corrections into rules, tidies memory, and starts a fresh session.
+- **[Trust the model.](design.md#trust)** The model decides what to run from your instructions. noctiluca has no approval prompts or judgment settings, and it restricts only who can talk to the agent.
+- **[One agent, one session.](design.md#one-agent-one-session)** Every conversation, schedule, and background result goes to one session, so the agent knows everything it has received and posted. The agent delegates work to subagents and background commands so that it can keep answering.
+- **[Remember little, find it when needed.](design.md#memory-remember-little-find-it-when-needed)** The agent keeps a few principles and the tasks in progress, and looks up the rest in your pull requests, tickets, and docs. Each night it turns your corrections into rules.
 
 noctiluca uses the [MIT License](https://github.com/motoki317/noctiluca/blob/main/LICENSE). [THIRD_PARTY_NOTICES.md](https://github.com/motoki317/noctiluca/blob/main/THIRD_PARTY_NOTICES.md) credits the projects and papers behind it.

@@ -2,7 +2,7 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   title: 'noctiluca',
-  description: 'A self-hosted agent harness that sleeps, dreams, and learns by itself.',
+  description: 'A lightweight wrapper around your coding agent that sleeps, dreams, and learns by itself.',
   // plans/ holds gitignored working notes, and brand.md is for contributors.
   srcExclude: ['plans/**', 'brand.md'],
   head: [

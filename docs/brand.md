@@ -49,6 +49,6 @@ For each size, the script runs:
 
 `assets/social/tagline.svg` stores the tagline as outlines. To change it:
 
-1. Set the text in Fraunces at 44 px, weight 500, optical size 30, SOFT 0, WONK 0, 0.004 em letter spacing, and 58 px between baselines.
-2. Convert to outlines in 1280×640 coordinates with the first baseline at y = 362.
+1. Download `Fraunces[SOFT,WONK,opsz,wght].ttf` from [google/fonts](https://github.com/google/fonts/tree/main/ofl/fraunces).
+2. Run `uv run --with uharfbuzz --with fonttools python assets/social/tagline.py <font> <line>...` with one argument per line. It sets the text in Fraunces at 44 px, weight 500, optical size 30, SOFT 0, WONK 0, 0.004 em letter spacing, and 58 px between baselines, with the first baseline at y = 362 in 1280×640 coordinates. It prints one `<path>` per line, and the right edge of each line and the bounding box on stderr.
 3. Replace the paths in `tagline.svg`. Set `viewBox` starting at `TAGLINE_VIEWPORT_LEFT_PX` and `TAGLINE_VIEWPORT_TOP_PX` from `layout.py` to enclose the paths, and set `width` and `height` equal to the `viewBox` size.
