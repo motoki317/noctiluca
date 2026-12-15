@@ -5,7 +5,18 @@ export default defineConfig({
   description: 'A self-hosted agent harness that sleeps, dreams, and learns by itself.',
   // plans/ holds gitignored working notes, and brand.md is for contributors.
   srcExclude: ['plans/**', 'brand.md'],
-  head: [['link', { rel: 'icon', href: '/logo.svg' }]],
+  head: [
+    ['link', { rel: 'icon', href: '/logo.svg' }],
+    // Link previews such as Slack's need an absolute image URL.
+    ['meta', { property: 'og:image', content: 'https://noctiluca.toki317.dev/social-2x1.png' }],
+    ['meta', { property: 'og:image:width', content: '1280' }],
+    ['meta', { property: 'og:image:height', content: '640' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+  ],
+  transformHead: ({ title, description }) => [
+    ['meta', { property: 'og:title', content: title }],
+    ['meta', { property: 'og:description', content: description }],
+  ],
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     // Each parent page holds what its children share, and each child holds one variant.

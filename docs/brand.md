@@ -27,7 +27,7 @@ Logo and lockup SVGs have transparent backgrounds.
 - `assets/logo.svg`, `assets/logo-dark.svg`: the mark.
 - `assets/lockup.svg`, `assets/lockup-dark.svg`: mark with wordmark.
 - `assets/avatar.svg`, `assets/avatar.png` (512×512): mark on Night for chat accounts. The mark stays intact under circular crops.
-- `assets/social-2x1.png` (1280×640): GitHub social preview. After changing it, re-upload it under Settings → General → Social preview (GitHub does not read it from the repository).
+- `assets/social-2x1.png` (1280×640): GitHub social preview and the docs site's link preview (`og:image`). After changing it, re-upload it under Settings → General → Social preview (GitHub does not read it from the repository).
 - `assets/social-16x9.png` (1280×720): README header image.
 
 ## Social images
