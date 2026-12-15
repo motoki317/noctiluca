@@ -292,7 +292,14 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	}
 	matches := make([]map[string]any, 0, len(result.Matches))
 	for _, m := range result.Matches {
-		match := map[string]any{"channel": m.Channel.ID, "user": a.mention(ctx, m.User), "text": a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), "ts": m.Timestamp, "permalink": m.Permalink}
+		match := map[string]any{
+			"channel":   m.Channel.ID,
+			"private":   m.Channel.IsPrivate || m.Channel.IsMPIM || strings.HasPrefix(m.Channel.ID, "D"),
+			"user":      a.mention(ctx, m.User),
+			"text":      a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)),
+			"ts":        m.Timestamp,
+			"permalink": m.Permalink,
+		}
 		if attachments := a.attachmentsView(ctx, m.Attachments); len(attachments) > 0 {
 			match["attachments"] = attachments
 		}

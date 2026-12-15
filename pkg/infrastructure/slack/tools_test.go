@@ -91,6 +91,26 @@ func TestReadTools(t *testing.T) {
 	require.Contains(t, string(result), `"text":"Block-only match"`)
 }
 
+func TestSearchChannelPrivacy(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/search.messages", r.URL.Path)
+		_, _ = io.WriteString(w, `{"ok":true,"messages":{"total":4,"matches":[
+			{"channel":{"id":"CPUBLIC","is_private":false}},
+			{"channel":{"id":"CPRIVATE","is_private":true}},
+			{"channel":{"id":"GGROUP","is_mpim":true}},
+			{"channel":{"id":"DDIRECT"}}
+		]}}`)
+	}, true)
+	result := invoke(t, a, "slack_search", map[string]string{"query": "report"})
+	var response struct{ Matches []map[string]any }
+	require.NoError(t, json.Unmarshal(result, &response))
+	require.Len(t, response.Matches, 4)
+	for i, want := range []bool{false, true, true, true} {
+		match := response.Matches[i]
+		assert.Equal(t, want, match["private"], "channel %s", match["channel"])
+	}
+}
+
 func TestReadThreadFiltersTimeBounds(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/conversations.info" {
@@ -310,6 +330,7 @@ func TestReadToolsAttachments(t *testing.T) {
 					want := map[string]any{"text": "", "ts": "123.000001"}
 					if tool.key == "matches" {
 						want["channel"], want["user"], want["permalink"] = "", "", ""
+						want["private"] = false
 					}
 					if tc.want != nil {
 						want["attachments"] = tc.want
