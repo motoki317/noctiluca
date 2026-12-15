@@ -114,7 +114,7 @@ func TestMCPLoginReadsSecretReference(t *testing.T) {
 	}
 }
 
-func TestMCPLoginPassesClientSecret(t *testing.T) {
+func TestMCPLogin(t *testing.T) {
 	const secret = "test-client-secret"
 	mux := http.NewServeMux()
 	server := httptest.NewServer(mux)
@@ -140,25 +140,64 @@ func TestMCPLoginPassesClientSecret(t *testing.T) {
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		assert.NoError(t, r.ParseForm())
 		assert.Equal(t, secret, r.PostForm.Get("client_secret"))
+		assert.Equal(t, "test", r.PostForm.Get("code"))
 		w.Header().Set("Content-Type", "application/json")
 		fmt.Fprint(w, `{"access_token":"test-access","token_type":"Bearer"}`)
 	})
 	previous := openBrowser
 	t.Cleanup(func() { openBrowser = previous })
-	openBrowser = func(authURL string) error {
-		resp, err := (&http.Client{Timeout: 5 * time.Second}).Get(authURL)
-		if err != nil {
-			return err
-		}
-		return resp.Body.Close()
-	}
 	path := writeConfig(t, fmt.Sprintf("mcp_servers:\n  - {name: tracker, url: %s/mcp, client_id: client, authorization_server: %s, client_secret: {file: client-secret}}\n", server.URL, server.URL))
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "client-secret"), []byte(secret+"\n"), 0600))
-	cmd := newRootCommand()
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs([]string{"--config", path, "mcp-login", "tracker"})
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	require.NoError(t, cmd.ExecuteContext(ctx))
+
+	for _, test := range []struct {
+		name       string
+		paste      bool
+		wrongState bool
+		denied     bool
+	}{
+		{name: "browser"},
+		{name: "paste", paste: true},
+		{name: "retry wrong state", paste: true, wrongState: true},
+		{name: "denied", paste: true, denied: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var input bytes.Buffer
+			openBrowser = func(authURL string) error {
+				client := http.Client{Timeout: 5 * time.Second}
+				if test.paste {
+					client.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
+						if test.wrongState {
+							wrong := *req.URL
+							wrong.RawQuery = "state=wrong&code=wrong"
+							fmt.Fprintln(&input, &wrong)
+						}
+						if test.denied {
+							req.URL.RawQuery += "&error=private-error"
+						}
+						fmt.Fprintln(&input, req.URL)
+						return http.ErrUseLastResponse
+					}
+				}
+				resp, err := client.Get(authURL)
+				if err != nil {
+					return err
+				}
+				return resp.Body.Close()
+			}
+			cmd := newRootCommand()
+			cmd.SetIn(&input)
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs([]string{"--config", path, "mcp-login", "tracker"})
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			err := cmd.ExecuteContext(ctx)
+			if test.denied {
+				require.ErrorContains(t, err, "authorization denied")
+				assert.NotContains(t, err.Error(), "private-error")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
 }

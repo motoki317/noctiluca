@@ -19,14 +19,27 @@ noctiluca --config ~/.config/noctiluca/config.yaml mcp-login tracker
 ```
 
 ```sh [Docker]
-# The login redirects to 127.0.0.1 in the container, so use host networking.
-docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca \
+docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
   ghcr.io/motoki317/noctiluca noctiluca mcp-login tracker
 ```
 
 :::
 
-`mcp-login` opens the login URL in a browser, also prints it, and saves the login in the database. When a login expires, noctiluca tells you in chat. Run `mcp-login` again and restart noctiluca.
+If the browser does not open automatically, open the URL that `mcp-login` prints. After you sign in, the browser redirects to `127.0.0.1`. If it cannot connect, as in Docker or on a remote host, copy the full URL from the address bar, paste it into the terminal running `mcp-login`, and press Enter.
+
+`mcp-login` saves the login in the database. When a login expires, noctiluca tells you in chat. Run `mcp-login` again and restart noctiluca.
+
+### Log in through the agent
+
+If the agent started the login, send the failed redirect URL back to the agent in a private chat. With PKCE (S256), the code is useless without the verifier held by that `mcp-login` process.
+
+`watch` has no interactive stdin and returns output only when the command exits. In Docker, the agent can create a private directory with `mktemp -d` and run this command with `watch` in that directory:
+
+```sh
+mkfifo redirect && noctiluca --config "$HOME/config.yaml" mcp-login tracker 0<>redirect >login-url
+```
+
+Opening the FIFO for reading and writing (`0<>`) lets the command start before the agent has a URL to write. Before starting `watch`, the agent can schedule a turn with `wake_at` to read `login-url` and send you the login link. When you reply, the agent writes the full URL to `redirect` as one line and removes the directory after login.
 
 ## Keys
 
@@ -44,7 +57,7 @@ docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca \
 
 By default, `mcp-login` registers noctiluca with the authorization server by itself. If the server does not allow dynamic client registration, the login fails, and you need your own client.
 
-Register it as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port. Open the login URL in a browser that can reach that address, typically on the same machine.
+Register it as a desktop or native app with no redirect URI. `mcp-login` receives the redirect at `http://127.0.0.1:<random port>/callback`, and only a desktop or native client accepts any loopback port.
 
 ## Example: Gmail
 

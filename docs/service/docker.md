@@ -49,9 +49,11 @@ To send [events](../events.md) from the Docker host, set `events.listen` to `0.0
 
 ## Host networking
 
-`--network host` shares the host's network. Use it for logins that redirect the browser to `127.0.0.1`: [`freehand login`](../models/freehand.md#set-up) and [`mcp-login`](../mcp-servers.md#add-a-server).
+`--network host` shares the host's network. Use it for [`freehand login`](../models/freehand.md#set-up), which redirects the browser to `127.0.0.1`.
 
-It works on Docker Engine on Linux. Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
+For [`mcp-login`](../mcp-servers.md#add-a-server), paste the failed redirect URL into the terminal instead of using `--network host`.
+
+`--network host` works on Docker Engine on Linux. Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
 
 ## Upgrade
 

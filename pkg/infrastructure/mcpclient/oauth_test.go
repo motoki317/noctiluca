@@ -464,10 +464,7 @@ func TestPreregisteredLoginRejectsMismatchedIssuer(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 
-			err := Login(ctx, config, f.clientSecret, repo, &output, func(string) error {
-				cancel()
-				return nil
-			})
+			err := Login(ctx, config, f.clientSecret, repo, &output, func(string, func(string) bool) { cancel() })
 			require.ErrorContains(t, err, "does not match pre-registered credentials issuer")
 			assert.Empty(t, output.String())
 			assert.Positive(t, f.metadataGets.Load())
