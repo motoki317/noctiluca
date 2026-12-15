@@ -458,7 +458,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	missingInfo = true
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"Uploaded, but could not read the permalink."}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)

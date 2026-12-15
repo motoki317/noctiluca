@@ -382,7 +382,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	response := a.resultContext(ctx, in, nil)
 	response["id"] = fileID
 	if err != nil {
-		response["warning"] = "Uploaded, but could not read the permalink."
+		response["warning"] = "The file was posted, but the permalink is unavailable. Do not send the file again."
 	} else {
 		response["permalink"] = info.Permalink
 	}
