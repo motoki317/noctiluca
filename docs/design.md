@@ -9,7 +9,9 @@ Strong models such as Claude Opus 5.5 can now decide from their owner's instruct
 
 ## One agent, one session
 
-You talk to one agent, so it must know everything it has received and posted. Every conversation, schedule, and background result goes to one session, one turn at a time. A turn never waits, because a waiting turn blocks every conversation. Long work runs in the background and reports back.
+You talk to one agent, so it must know everything it has received and posted. Every conversation, schedule, and background result goes to one session, one turn at a time. A turn never waits, because a waiting turn blocks every conversation.
+
+The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work. noctiluca gives only this intent and leaves how to delegate to the model.
 
 ## Memory: remember little, find it when needed
 
