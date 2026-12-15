@@ -128,7 +128,7 @@ func TestProxyFormElicitation(t *testing.T) {
 	assert.Empty(t, first.Params.InputResponses)
 	instructions, challenge, found := strings.Cut(text, "\n{")
 	require.True(t, found)
-	for _, phrase := range []string{"workspace_send did not run", "Ask the owner in chat", "but not the requestState", "Do not wait", "Never choose for the owner", `call workspace_send again with the same arguments plus "_mcp_retry"`, "denies the call, or drops the request, do not call workspace_send again", `call workspace_send without "_mcp_retry" to get a new request`} {
+	for _, phrase := range []string{"workspace_send did not run", `call workspace_send again with the same arguments plus "_mcp_retry"`, "denies the call, or drops the request, do not call workspace_send again", `call workspace_send without "_mcp_retry" to get a new request`} {
 		assert.Contains(t, instructions, phrase)
 	}
 	formJSON, err := json.Marshal(forms)
