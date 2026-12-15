@@ -1,0 +1,25 @@
+#!/bin/bash
+# Usage: gmail-events <gog account or alias>
+# Posts the IDs of Gmail messages added since the last run to noctiluca's events endpoint.
+set -euo pipefail
+account=$1
+cursor=${XDG_STATE_HOME:-$HOME/.local/state}/gmail-events/$account
+token=$(cat ~/.config/noctiluca/events-token)
+if [[ ! -s $cursor ]]; then
+  # The first run starts from the newest message and posts nothing.
+  mkdir -p "${cursor%/*}"
+  id=$(gog gmail messages search in:anywhere --max 1 --json -a "$account" | jq -r '.messages[0].id')
+  gog gmail get "$id" --format metadata --json -a "$account" | jq -r .message.historyId > "$cursor"
+  exit
+fi
+history=$(gog gmail history --since "$(cat "$cursor")" --all --json -a "$account")
+next=$(jq -r .historyId <<<"$history")
+if [[ $(jq '.messages | length' <<<"$history") -gt 0 ]]; then
+  jq -c --arg account "$account" '{account: $account, messages}' <<<"$history" |
+    curl -fsS --data-binary @- \
+      -H "Idempotency-Key: $account:$next" \
+      -H @<(printf 'Authorization: Bearer %s' "$token") \
+      http://127.0.0.1:8790/events/gmail
+fi
+# Advance the cursor only after noctiluca accepted the post.
+echo "$next" > "$cursor"
