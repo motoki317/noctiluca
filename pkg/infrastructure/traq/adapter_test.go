@@ -402,12 +402,11 @@ func TestConstructorValidation(t *testing.T) {
 }
 
 func TestToolPermissionsAndSendSchema(t *testing.T) {
-	type permissions struct{ mainSessionOnly, readOnly bool }
 	tools := (&adapter{name: "entry"}).Tools()
 	require.Len(t, tools, 6)
-	got := map[string]permissions{}
+	got := map[string]bool{}
 	for _, tool := range tools {
-		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
+		got[tool.Name] = tool.ReadOnly
 		if tool.Name == "entry_send" {
 			require.JSONEq(t, `{
                 "type":"object","required":["channel"],"additionalProperties":false,
@@ -420,12 +419,12 @@ func TestToolPermissionsAndSendSchema(t *testing.T) {
             }`, string(tool.InputSchema))
 		}
 	}
-	require.Equal(t, map[string]permissions{
-		"entry_send":          {mainSessionOnly: true},
-		"entry_read_history":  {readOnly: true},
-		"entry_read_message":  {readOnly: true},
-		"entry_search":        {readOnly: true},
-		"entry_download_file": {},
-		"entry_react":         {mainSessionOnly: true},
+	require.Equal(t, map[string]bool{
+		"entry_send":          false,
+		"entry_read_history":  true,
+		"entry_read_message":  true,
+		"entry_search":        true,
+		"entry_download_file": false,
+		"entry_react":         false,
 	}, got)
 }

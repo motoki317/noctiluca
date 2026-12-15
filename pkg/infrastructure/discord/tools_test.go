@@ -430,13 +430,12 @@ func TestPermissionAndCancellationErrors(t *testing.T) {
 }
 
 func TestToolPermissionsAndSchemas(t *testing.T) {
-	type permissions struct{ mainSessionOnly, readOnly bool }
 	tools := (&adapter{name: "entry"}).Tools()
 	require.Len(t, tools, 5)
-	got := map[string]permissions{}
+	got := map[string]bool{}
 	str := map[string]any{"type": "string", "minLength": 1}
 	for _, tool := range tools {
-		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
+		got[tool.Name] = tool.ReadOnly
 		var props map[string]any
 		switch tool.Name {
 		case "entry_send":
@@ -450,11 +449,11 @@ func TestToolPermissionsAndSchemas(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, string(want), string(tool.InputSchema), tool.Name)
 	}
-	require.Equal(t, map[string]permissions{
-		"entry_send":          {mainSessionOnly: true},
-		"entry_read":          {readOnly: true},
-		"entry_search":        {readOnly: true},
-		"entry_react":         {mainSessionOnly: true},
-		"entry_download_file": {},
+	require.Equal(t, map[string]bool{
+		"entry_send":          false,
+		"entry_read":          true,
+		"entry_search":        true,
+		"entry_react":         false,
+		"entry_download_file": false,
 	}, got)
 }

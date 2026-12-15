@@ -65,7 +65,7 @@ func (m *namedMessaging) ToolNotes(context.Context) string {
 }
 func (m *namedMessaging) Tools() []domain.Tool {
 	return []domain.Tool{
-		{Name: m.name + "_send", MainSessionOnly: true, Description: "Send a message.", InputSchema: json.RawMessage(`{"type":"object"}`)},
+		{Name: m.name + "_send", Description: "Send a message.", InputSchema: json.RawMessage(`{"type":"object"}`)},
 		{Name: m.name + "_read", ReadOnly: true, Description: "Read messages.", InputSchema: json.RawMessage(`{"type":"object"}`)},
 	}
 }

@@ -721,19 +721,18 @@ func TestHistoryTokenFallbackAndErrors(t *testing.T) {
 }
 
 func TestToolPermissions(t *testing.T) {
-	type permissions struct{ mainSessionOnly, readOnly bool }
-	got := map[string]permissions{}
+	got := map[string]bool{}
 	for _, tool := range (&adapter{name: "entry"}).Tools() {
-		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
+		got[tool.Name] = tool.ReadOnly
 	}
-	require.Equal(t, map[string]permissions{
-		"entry_read":          {readOnly: true},
-		"entry_search":        {readOnly: true},
-		"entry_download_file": {},
-		"entry_send":          {mainSessionOnly: true},
-		"entry_edit":          {mainSessionOnly: true},
-		"entry_set_status":    {mainSessionOnly: true},
-		"entry_react":         {mainSessionOnly: true},
+	require.Equal(t, map[string]bool{
+		"entry_read":          true,
+		"entry_search":        true,
+		"entry_download_file": false,
+		"entry_send":          false,
+		"entry_edit":          false,
+		"entry_set_status":    false,
+		"entry_react":         false,
 	}, got)
 }
 
