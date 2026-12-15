@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,8 +22,9 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-// Login ignores errors from open because the authorization URL is already written to output.
-func Login(ctx context.Context, config ServerConfig, clientSecret string, repository domain.OAuthTokenRepository, output io.Writer, open func(string) error) error {
+type LoginPrompt func(authorizationURL string, paste func(string) bool)
+
+func Login(ctx context.Context, config ServerConfig, clientSecret string, repository domain.OAuthTokenRepository, output io.Writer, prompt LoginPrompt) error {
 	if err := Validate([]ServerConfig{config}); err != nil {
 		return err
 	}
@@ -34,11 +36,11 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 	// Keep one listener alive because the MCP SDK may re-authorize after a scope challenge.
 	callbacks := serveCallbacks(listener)
 	defer callbacks.close()
-	redirect := "http://" + listener.Addr().String() + "/callback"
+	var callbackErr error
 	var reg *registration
 	var audience string
 	handlerConfig := &auth.AuthorizationCodeHandlerConfig{
-		RedirectURL:         redirect,
+		RedirectURL:         callbacks.redirect,
 		RequestRefreshToken: true,
 		// Slite returns a matching iss without advertising RFC 9207 support. The SDK still rejects a mismatch.
 		AcceptUnadvertisedIss: true,
@@ -50,12 +52,18 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 		},
 		Client: httpClient,
 		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
+			// The SDK can retry a denied login when it falls back from discover to initialize.
+			if callbackErr != nil {
+				return nil, callbackErr
+			}
 			u, err := url.Parse(args.URL)
 			if err != nil || !validURL(args.URL) {
 				return nil, errors.New("invalid OAuth authorization URL")
 			}
 			audience = u.Query().Get("resource")
-			return callbacks.receive(ctx, args.URL, output, open)
+			result, err := callbacks.receive(ctx, u, output, prompt)
+			callbackErr = err
+			return result, err
 		},
 		NewTokenSource: func(refreshCtx context.Context, cfg *oauth2.Config, token *oauth2.Token) (oauth2.TokenSource, error) {
 			reg = &registration{Resource: config.URL, Audience: audience, LoginID: uuid.NewString(), OAuth: *cfg}
@@ -65,7 +73,7 @@ func Login(ctx context.Context, config ServerConfig, clientSecret string, reposi
 	}
 	if config.ClientID == "" {
 		handlerConfig.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			ClientName: "noctiluca", RedirectURIs: []string{redirect},
+			ClientName: "noctiluca", RedirectURIs: []string{callbacks.redirect},
 			GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"}, TokenEndpointAuthMethod: "none",
 		}}
 	} else {
@@ -136,6 +144,7 @@ type callbackResult struct {
 }
 
 type callbackServer struct {
+	redirect     string
 	server       *http.Server
 	serve        chan error
 	mu           sync.Mutex
@@ -144,28 +153,13 @@ type callbackServer struct {
 }
 
 func serveCallbacks(listener net.Listener) *callbackServer {
-	c := &callbackServer{serve: make(chan error, 1), results: make(chan callbackResult, 1)}
+	c := &callbackServer{redirect: "http://" + listener.Addr().String() + "/callback", serve: make(chan error, 1), results: make(chan callbackResult, 1)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /callback", func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		c.mu.Lock()
-		valid := c.awaitedState != "" && q.Get("state") == c.awaitedState
-		if valid {
-			c.awaitedState = ""
-		}
-		c.mu.Unlock()
-		if !valid {
+		if !c.accept(r.URL.Query()) {
 			http.Error(w, "Invalid authorization state", http.StatusBadRequest)
 			return
 		}
-		var result callbackResult
-		if q.Get("error") != "" || q.Get("code") == "" {
-			// The SDK only validates iss on successful callbacks. Never display an unvalidated error response.
-			result.err = errors.New("authorization denied or code missing")
-		} else {
-			result.result = &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}
-		}
-		c.results <- result
 		fmt.Fprintln(w, "Authorization response received. Check the terminal for the login result.")
 	})
 	c.server = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -173,19 +167,39 @@ func serveCallbacks(listener net.Listener) *callbackServer {
 	return c
 }
 
-func (c *callbackServer) receive(ctx context.Context, authorizationURL string, output io.Writer, open func(string) error) (*auth.AuthorizationResult, error) {
-	u, err := url.Parse(authorizationURL)
-	if err != nil {
-		return nil, err
-	}
+func (c *callbackServer) accept(q url.Values) bool {
 	c.mu.Lock()
-	c.awaitedState = u.Query().Get("state")
+	valid := c.awaitedState != "" && q.Get("state") == c.awaitedState
+	if valid {
+		c.awaitedState = ""
+	}
+	c.mu.Unlock()
+	if !valid {
+		return false
+	}
+	var result callbackResult
+	if q.Get("error") != "" || q.Get("code") == "" {
+		// The SDK only validates iss on successful callbacks. Never display an unvalidated error response.
+		result.err = errors.New("authorization denied or code missing")
+	} else {
+		result.result = &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}
+	}
+	c.results <- result
+	return true
+}
+
+func (c *callbackServer) receive(ctx context.Context, authorizationURL *url.URL, output io.Writer, prompt LoginPrompt) (*auth.AuthorizationResult, error) {
+	c.mu.Lock()
+	c.awaitedState = authorizationURL.Query().Get("state")
 	c.mu.Unlock()
 	if _, err := fmt.Fprintln(output, authorizationURL); err != nil {
 		return nil, err
 	}
-	if open != nil {
-		_ = open(authorizationURL)
+	if prompt != nil {
+		prompt(authorizationURL.String(), func(line string) bool {
+			u, err := url.Parse(line)
+			return err == nil && strings.HasPrefix(line, c.redirect+"?") && c.accept(u.Query())
+		})
 	}
 	select {
 	case r := <-c.results:

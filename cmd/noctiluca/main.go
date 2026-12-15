@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
+	"sync"
 	"syscall"
 
 	"github.com/cli/browser"
@@ -102,7 +105,13 @@ func newRootCommand() *cobra.Command {
 				defer db.Close()
 				ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 				defer stop()
-				if err := mcpclient.Login(ctx, server.ServerConfig, clientSecret, repository.NewOAuthTokenRepository(db), cmd.OutOrStdout(), openBrowser); err != nil {
+				var readInput sync.Once
+				prompt := func(raw string, paste func(string) bool) {
+					fmt.Fprintln(cmd.ErrOrStderr(), "If the redirect fails, paste the full URL from the browser here and press Enter.")
+					_ = openBrowser(raw)
+					readInput.Do(func() { go readRedirects(cmd.InOrStdin(), cmd.ErrOrStderr(), paste) })
+				}
+				if err := mcpclient.Login(ctx, server.ServerConfig, clientSecret, repository.NewOAuthTokenRepository(db), cmd.OutOrStdout(), prompt); err != nil {
 					return err
 				}
 				_, err = fmt.Fprintln(cmd.ErrOrStderr(), "MCP login saved")
@@ -126,4 +135,16 @@ func main() {
 var openBrowser = func(url string) error {
 	browser.Stdout, browser.Stderr = io.Discard, io.Discard
 	return browser.OpenURL(url)
+}
+
+func readRedirects(input io.Reader, output io.Writer, paste func(string) bool) {
+	scanner := bufio.NewScanner(input)
+	for scanner.Scan() {
+		if !paste(strings.TrimSpace(scanner.Text())) {
+			fmt.Fprintln(output, "Invalid redirect URL or state. Paste the full URL for this login.")
+		}
+	}
+	if scanner.Err() != nil {
+		fmt.Fprintln(output, "Cannot read a redirect URL. Use the browser callback or restart mcp-login.")
+	}
 }
