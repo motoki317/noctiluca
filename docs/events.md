@@ -1,6 +1,6 @@
 # Events
 
-A local program can push an event to the agent with an HTTP POST. The request body reaches the agent as one input, like a chat message.
+A program can push an event to the agent with an HTTP POST. The request body reaches the agent as one input, like a chat message.
 
 ## Set up
 
@@ -19,10 +19,16 @@ events:
 
 | Key | Description |
 |---|---|
-| `listen` | `127.0.0.1:<port>`, with a fixed port from 1 to 65535. Events are off unless `listen` is set. |
+| `listen` | `host:port` (for example, `127.0.0.1:8790` or `[::1]:8790`), with a fixed port from 1 to 65535. Events are off unless `listen` is set. |
 | `token` | **Required** with `listen`. The [token](configuration.md#tokens) that every sender presents. |
 
-Describe how to handle each event name in a file under `owner/` in the [memory directory](memory.md). In Docker, a sender outside the container needs [host networking](service/docker.md#host-networking).
+::: warning
+The bearer token is the only access check. HTTP sends the token and body in plain text. Anyone with the token can send input to an [agent that can run shell commands](design.md#trust).
+
+Bind only to the address your senders need. For a sender on the [Docker host](service/docker.md#publish-the-events-port), publish the port with `-p 127.0.0.1:8790:8790`. For senders in other pods, restrict access with a NetworkPolicy. If requests cross a network, put a TLS proxy in front of noctiluca.
+:::
+
+Describe how to handle each event name in a file under `owner/` in the [memory directory](memory.md).
 
 ## Send an event
 
@@ -40,7 +46,7 @@ Event build | external | 09:12:03 JST
 nightly build failed
 ```
 
-noctiluca passes the body to the agent without filtering it. Text that strangers can write, such as an email subject, can steer the agent, and every turn has a shell ([Trust](design.md#trust)). The sender decides whether pushed content is safe for the agent.
+noctiluca passes the body to the agent without filtering it. Text that strangers can write, such as an email subject, can steer the agent. The sender decides whether pushed content is safe for the agent.
 
 [contrib/gmail-events](https://github.com/motoki317/noctiluca/tree/main/contrib/gmail-events) is a complete sender that posts new Gmail messages every minute.
 

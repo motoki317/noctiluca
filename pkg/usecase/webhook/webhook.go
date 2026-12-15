@@ -29,7 +29,7 @@ type server struct {
 }
 
 func New(listen, token string, inbox domain.InboxRepository, notify func()) (domain.Background, error) {
-	listener, err := net.Listen("tcp4", listen)
+	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		return nil, fmt.Errorf("listen for events (events.listen): %w", err)
 	}

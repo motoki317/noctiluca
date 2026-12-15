@@ -35,6 +35,12 @@ func newTestServer(t *testing.T, inbox domain.InboxRepository, notify func()) *s
 	return background.(*server)
 }
 
+func TestIPv6Listener(t *testing.T) {
+	s, err := New("[::1]:0", testToken, nil, nil)
+	require.NoError(t, err)
+	require.NoError(t, s.Shutdown(t.Context()))
+}
+
 func TestListenerBindsBeforeStart(t *testing.T) {
 	s := newTestServer(t, nil, nil)
 	addr := s.listener.Addr().String()
