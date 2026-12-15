@@ -26,7 +26,6 @@ type toolInput struct {
 	Thread          string `json:"thread_ts"`
 	Timestamp       string `json:"timestamp"`
 	Text            string `json:"text"`
-	Status          string `json:"status"`
 	ConfirmMentions bool   `json:"confirm_mentions"`
 	Broadcast       bool   `json:"broadcast"`
 	Query           string `json:"query"`
@@ -98,14 +97,10 @@ func (a *adapter) Tools() []domain.Tool {
 			return json.Marshal(result)
 		}}
 	}
-	// setStatus also sends the text as a loading message, and Slack rejects one over 50 characters.
-	status := map[string]any{"type": "string", "maxLength": 50}
 	title := maps.Clone(str)
 	title["maxLength"] = 200
 	title["description"] = "Short summary shown as the thread's title."
 	choices := map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}
-	progress := maps.Clone(status)
-	progress["minLength"] = 1
 	return []domain.Tool{
 		tool("read", "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.", map[string]any{
 			"channel": str, "thread_ts": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
@@ -126,8 +121,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", fmt.Sprintf(`Show that you are working on an input. For a thread, pass the thread_ts that %s_send will use. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set status="", or one hour passes. Call it again if work continues after a progress post, and clear it with status="" if you decide not to answer.`, a.name), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "status"}, a.setStatus),
-		tool("update_status", "Change the progress text of a thread status that the main session set. Subagents can use this tool.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
+		tool("set_status", fmt.Sprintf(`Show that you are working on an input. For a thread, pass the thread_ts that %s_send will use. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set remove, or one hour passes. Call it again if work continues after a progress post, and set remove if you decide not to answer.`, a.name), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "remove": map[string]any{"type": "boolean"}, "title": title}, []string{"channel"}, a.setStatus),
 		tool("send", `Post a message or upload a file. Write text, including a file caption, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
 - Bold takes two asterisks, and list items start with "- " or "1. ".
 - Write each URL with its scheme as <url>, <url|label>, or [label](url).

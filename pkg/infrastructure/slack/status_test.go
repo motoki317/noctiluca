@@ -18,12 +18,8 @@ import (
 func statusAdapter(t *testing.T, calls *[]string) *adapter {
 	transport := uploadTransport(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/assistant.threads.setStatus":
-			text := r.FormValue("status")
-			if text == "" && (!r.PostForm.Has("status") || r.PostForm.Has("loading_messages")) {
-				t.Errorf("invalid clear: %v", r.PostForm)
-			}
-			*calls = append(*calls, text)
+		case "/agents.sessions.setStatus":
+			*calls = append(*calls, fmt.Sprintf("%s %s %s", r.FormValue("channel_id"), r.FormValue("thread_ts"), r.FormValue("status")))
 		case "/reactions.add", "/reactions.remove":
 			*calls = append(*calls, fmt.Sprintf("%s %s %s %s", r.URL.Path, r.FormValue("channel"), r.FormValue("timestamp"), r.FormValue("name")))
 		case "/chat.postMessage":
@@ -47,12 +43,11 @@ func TestStatusUntilPost(t *testing.T) {
 		a := statusAdapter(t, &calls)
 		defer a.Shutdown(t.Context())
 		ctx, cancel := context.WithCancel(t.Context())
-		_, err := a.setStatus(ctx, toolInput{Channel: "C1", Thread: "1", Timestamp: "1", Status: "parent"})
+		_, err := a.setStatus(ctx, toolInput{Channel: "C1", Thread: "1", Timestamp: "1"})
 		require.NoError(t, err)
 		cancel()
 		advance(3 * time.Minute)
-		require.Equal(t, []string{"parent", "parent", "parent"}, calls)
-		_, err = a.setStatus(t.Context(), toolInput{Channel: "C1", Thread: "2", Timestamp: "3", Status: "reply"})
+		_, err = a.setStatus(t.Context(), toolInput{Channel: "C1", Thread: "2", Timestamp: "3"})
 		require.NoError(t, err)
 		post := func(channel, thread string) {
 			_, err := a.Send(t.Context(), Conversation(a.name, channel, thread), domain.OutboundMessage{Text: "post"})
@@ -60,67 +55,49 @@ func TestStatusUntilPost(t *testing.T) {
 		}
 		post("C2", "1")
 		post("C1", "3")
-		advance(90 * time.Second)
-		require.ElementsMatch(t, []string{"parent", "reply"}, calls[4:])
 		post("C1", "")
-		advance(90 * time.Second)
-		require.ElementsMatch(t, []string{"parent", "reply"}, calls[6:])
+		require.Equal(t, []string{"C1 1 processing", "C1 2 processing"}, calls)
+		post("C1", "1")
 		post("C1", "1")
 		post("C1", "2")
-		advance(3 * time.Minute)
-		require.Len(t, calls, 8)
+		advance(2 * time.Hour)
+		require.Equal(t, []string{"C1 1 processing", "C1 2 processing", "C1 1 active", "C1 2 active"}, calls)
 	})
 }
 
-func TestStatusUpdateAndClear(t *testing.T) {
+func TestStatusClear(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls []string
 		a := statusAdapter(t, &calls)
 		set := namedTool(t, a, "slack_set_status")
-		update := namedTool(t, a, "slack_update_status")
-		text := []byte(`{"channel":"C1","thread_ts":"1","status":"progress"}`)
-		clear := []byte(`{"channel":"C1","thread_ts":"1","status":""}`)
-		_, err := update.Handler(t.Context(), text)
-		require.Error(t, err)
-		_, err = set.Handler(t.Context(), []byte(`{"channel":"C1","thread_ts":"1","status":"working"}`))
+		_, err := set.Handler(t.Context(), []byte(`{"channel":"C1","thread_ts":"1"}`))
 		require.NoError(t, err)
-		_, err = update.Handler(t.Context(), clear)
-		require.Error(t, err)
-		_, err = update.Handler(t.Context(), text)
+		_, err = set.Handler(t.Context(), []byte(`{"channel":"C1","thread_ts":"1","remove":true}`))
 		require.NoError(t, err)
-		advance(90 * time.Second)
-		_, err = set.Handler(t.Context(), clear)
+		advance(2 * time.Hour)
+		_, err = a.Send(t.Context(), Conversation(a.name, "C1", "1"), domain.OutboundMessage{Text: "post"})
 		require.NoError(t, err)
-		advance(3 * time.Minute)
-		_, err = update.Handler(t.Context(), text)
-		require.Error(t, err)
-		require.Equal(t, []string{"working", "progress", "progress", ""}, calls)
+		require.Equal(t, []string{"C1 1 processing", "C1 1 active"}, calls)
 	})
 }
 
-func TestStatusCap(t *testing.T) {
+func TestStatusExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls []string
 		a := statusAdapter(t, &calls)
-		in := toolInput{Channel: "C1", Thread: "1", Status: "first"}
+		in := toolInput{Channel: "C1", Thread: "1"}
 		_, err := a.setStatus(t.Context(), in)
 		require.NoError(t, err)
 		advance(40 * time.Minute)
-		start := len(calls)
-		in.Status = "second"
 		_, err = a.setStatus(t.Context(), in)
 		require.NoError(t, err)
 		advance(59 * time.Minute)
-		require.Len(t, calls[start:], 40)
-		require.Equal(t, "second", calls[start+39])
-		update := namedTool(t, a, "slack_update_status")
-		text := []byte(`{"channel":"C1","thread_ts":"1","status":"progress"}`)
-		_, err = update.Handler(t.Context(), text)
-		require.NoError(t, err)
-		advance(4 * time.Minute)
-		_, err = update.Handler(t.Context(), text)
-		require.Error(t, err)
-		require.Len(t, calls[start:], 41)
+		// Read under the lock that the expiring lease takes, so the race detector sees the order.
+		statuses := a.lockStatuses(in.Channel)
+		require.Equal(t, []string{"C1 1 processing", "C1 1 processing"}, calls)
+		statuses.Unlock()
+		advance(time.Minute)
+		require.Equal(t, []string{"C1 1 processing", "C1 1 processing", "C1 1 active"}, calls)
 	})
 }
 
@@ -128,14 +105,15 @@ func TestStatusFailedPostAndShutdown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls []string
 		a := statusAdapter(t, &calls)
-		_, err := a.setStatus(t.Context(), toolInput{Channel: "C1", Thread: "bad", Status: "working"})
+		_, err := a.setStatus(t.Context(), toolInput{Channel: "C1", Thread: "bad"})
+		require.NoError(t, err)
+		_, err = a.setStatus(t.Context(), toolInput{Channel: "C1", Timestamp: "5"})
 		require.NoError(t, err)
 		_, err = a.Send(t.Context(), Conversation(a.name, "C1", "bad"), domain.OutboundMessage{Text: "post"})
 		require.ErrorContains(t, err, "thread_not_found")
-		advance(90 * time.Second)
+		require.Equal(t, []string{"C1 bad processing", "/reactions.add C1 5 eyes"}, calls)
 		require.NoError(t, a.Shutdown(t.Context()))
-		advance(3 * time.Minute)
-		require.Equal(t, []string{"working", "working"}, calls)
+		require.ElementsMatch(t, []string{"C1 bad processing", "/reactions.add C1 5 eyes", "C1 bad active", "/reactions.remove C1 5 eyes"}, calls)
 	})
 }
 
@@ -146,7 +124,7 @@ func TestStatusReactionLifetime(t *testing.T) {
 				var calls []string
 				a := statusAdapter(t, &calls)
 				defer a.Shutdown(t.Context())
-				in := toolInput{Channel: "C1", Timestamp: "1", Status: "working", Title: "ignored"}
+				in := toolInput{Channel: "C1", Timestamp: "1", Title: "ignored"}
 				_, err := a.setStatus(t.Context(), in)
 				require.NoError(t, err)
 				post := func(channel, thread string) {
@@ -164,7 +142,7 @@ func TestStatusReactionLifetime(t *testing.T) {
 				case "top-level post":
 					post("C1", "")
 				case "clear":
-					in.Status = ""
+					in.Remove = true
 					_, err = a.setStatus(t.Context(), in)
 					require.NoError(t, err)
 				case "expiry":
@@ -181,7 +159,7 @@ func TestStatusReactionTargets(t *testing.T) {
 		var calls []string
 		a := statusAdapter(t, &calls)
 		defer a.Shutdown(t.Context())
-		in := toolInput{Channel: "C1", Status: "working"}
+		in := toolInput{Channel: "C1"}
 		_, err := a.setStatus(t.Context(), in)
 		require.ErrorContains(t, err, "timestamp")
 		for _, ts := range []string{"1", "2"} {
@@ -189,9 +167,7 @@ func TestStatusReactionTargets(t *testing.T) {
 			_, err = a.setStatus(t.Context(), in)
 			require.NoError(t, err)
 		}
-		_, err = a.updateStatus(t.Context(), in)
-		require.ErrorContains(t, err, "thread_ts")
-		in.Status = ""
+		in.Remove = true
 		_, err = a.setStatus(t.Context(), in)
 		require.NoError(t, err)
 		advance(time.Hour)
@@ -222,10 +198,10 @@ func TestStatusReactionErrors(t *testing.T) {
 					fmt.Fprint(w, `{"ok":true}`)
 				}
 			}, false)
-			in := toolInput{Channel: "C1", Timestamp: "1", Status: "working"}
+			in := toolInput{Channel: "C1", Timestamp: "1"}
 			_, err := a.setStatus(t.Context(), in)
 			require.NoError(t, err)
-			in.Status = ""
+			in.Remove = true
 			_, err = a.setStatus(t.Context(), in)
 			require.NoError(t, err)
 			if tc.warn {

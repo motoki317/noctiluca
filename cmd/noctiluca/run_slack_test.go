@@ -105,7 +105,7 @@ func newRunSlack(t *testing.T, beforePost func(context.Context, url.Values)) *ru
 				}
 				s.acks <- ack.EnvelopeID
 			}
-		case "/assistant.threads.setStatus", "/agents.sessions.rename", "/reactions.add", "/reactions.remove":
+		case "/agents.sessions.setStatus", "/agents.sessions.rename", "/reactions.add", "/reactions.remove":
 			_, _ = io.WriteString(w, `{"ok":true}`)
 		case "/conversations.open":
 			_, _ = io.WriteString(w, `{"ok":true,"channel":{"id":"D_OWNER"}}`)
