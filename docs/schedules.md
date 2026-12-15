@@ -50,6 +50,6 @@ The agent can also add and remove tasks with its `schedule_add` and `schedule_re
 
 Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in its [memory](memory.md) and links them from `core.md`, the memory page that noctiluca loads into every system prompt. The heartbeat, the rest, and each cron task find their steps through these links.
 
-The shipped [heartbeat procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/heartbeat.md) and [rest procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/rest.md) start by reading `core.md` and the steps that it links to for them. Each added step for those procedures names the section of the shipped procedure that it joins, or quotes word for word the sentence that it replaces.
+The agent fits each step into the shipped [heartbeat procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/heartbeat.md) or [rest procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/rest.md), and makes a step replace one of their sentences only when you ask.
 
 If you edit `core.md` yourself, commit the change in the memory directory. The heartbeat and rest read the new link on their next run, and other turns see it after the next rest or restart.
