@@ -358,7 +358,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					input.Text = fmt.Sprintf("An earlier attempt at this input failed: %s. Check what it already did before you repeat a step.\n\n%s", strings.Join(strings.Fields(item.LastError), " "), input.Text)
 				}
 				if tokens := model.ContextTokens(); p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
-					input.Text = fmt.Sprintf("Context: %dk tokens, over %dk. Call compact at your next break.\n\n%s", tokens/1000, compactNudgeTokens/1000, input.Text)
+					input.Text = fmt.Sprintf("Context: %dk tokens, over the %dk compact threshold.\n\n%s", tokens/1000, compactNudgeTokens/1000, input.Text)
 				}
 				err = model.Send(ctx, input)
 			}

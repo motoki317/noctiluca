@@ -408,8 +408,8 @@ func TestMainContextNudge(t *testing.T) {
 		want   string
 	}{
 		{199999, "below", "below"},
-		{200000, "threshold", "Context: 200k tokens, over 200k. Call compact at your next break.\n\nthreshold"},
-		{201999, "above", "Context: 201k tokens, over 200k. Call compact at your next break.\n\nabove"},
+		{200000, "threshold", "Context: 200k tokens, over the 200k compact threshold.\n\nthreshold"},
+		{201999, "above", "Context: 201k tokens, over the 200k compact threshold.\n\nabove"},
 		{100000, "compacted", "compacted"},
 	} {
 		s.tokens.Store(tc.tokens)
@@ -428,7 +428,7 @@ func TestMainContextNudge(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, dead)
 	f.runner.Notify()
-	require.Equal(t, "Context: 200k tokens, over 200k. Call compact at your next break.\n\n"+
+	require.Equal(t, "Context: 200k tokens, over the 200k compact threshold.\n\n"+
 		"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
 		"task on retry", take(t, s.inputs).Text)
 	f.status(t, id, domain.InboxDone)

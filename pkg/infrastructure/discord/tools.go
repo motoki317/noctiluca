@@ -33,9 +33,9 @@ type toolInput struct {
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
 	notes := fmt.Sprintf(`Pass bare numeric IDs. The input's channel and thread locate the conversation: copy thread to reply in a thread.
-Otherwise, and in a DM, reply at the top level, including quick investigations. Start a thread only for a project that spans days, or when asked, by setting thread to the input's message ID.
+To start a thread from an input, set thread to its message ID. A DM has no threads.
 Only user mentions notify.
-When an answer takes more than a quick reply, react first with %[1]s_react, passing message_channel as channel and message as message, so that people see you are on it.`, a.name)
+A reaction on the input shows people that you are on it: call %[1]s_react with message_channel as channel and message as message.`, a.name)
 	if a.config.Owner == "" {
 		return notes
 	}
