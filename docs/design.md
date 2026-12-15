@@ -1,31 +1,26 @@
 # Design
 
-## A minimal harness that trusts the model
+## Trust the model {#trust}
 
-Larger harnesses such as OpenClaw grew settings and features that made them hard to use. noctiluca adds a feature only when a real workload needs it, and leaves the rest to the model CLI (Claude Code, FreeHand, or agy).
+Larger harnesses such as OpenClaw grew settings and features until they became hard to use. Every judgment a harness builds in becomes one more rule it must maintain, with no end to them. noctiluca instead leaves judgment to the model and its owner's instructions, and adds a feature only when a real workload needs it.
 
-- Prompts state only the owner's intents and the facts about noctiluca that a model cannot infer. The model chooses its own methods.
-- noctiluca adds no approval prompts, because approvals work against minimalism and the agent's autonomy.
-- The core contains no chat platform or model names, so adding a platform or model touches only its adapter. Each platform keeps its own adapter code, because platforms use threads differently.
+- Prompts state only the owner's intents and the facts about noctiluca that a model cannot infer, so the model chooses its own methods.
+- noctiluca has no approval prompts, because the model decides whether an action is safe each time from its owner's instructions.
+- Nothing isolates the model: every turn can run every tool, including a shell as noctiluca's Unix user, with access to noctiluca's config, tokens, and database. Instead, noctiluca controls who can start a turn: [`trust`](platforms/#trust) limits senders, and [`require_mention`](platforms/#require-mention) limits which channel posts start one.
 
 ## One agent, one session
 
-You talk to one agent, and that agent knows everything it received and posted.
+You talk to one agent, so that agent needs access to everything it received and posted.
 
-- Each instance runs one agent. Several agents run as separate instances that talk in chat.
-- Every conversation, schedule, and background result goes to one model session, one turn at a time.
+- Every conversation, schedule, and background result goes to one model session, one turn at a time. Multiple agents run as separate instances that talk in chat.
 - A turn never waits, because a waiting turn blocks every conversation. Long work runs in subagents or background commands and reports back when it finishes.
 
 ## Memory: remember little, find it when needed
 
-Every fact kept in [memory](memory.md) can confuse a later run, so the agent:
+Every fact kept in [memory](memory.md) can confuse a later run, and the agent misses facts stored away from the work they belong to. To avoid both, the agent:
 
 - remembers as little as possible.
-- keeps each fact where it is needed, such as in its pull request or a shared knowledge base, so that it is in view at that moment.
+- keeps each fact where the work happens, such as in a pull request or a shared knowledge base.
 - links what it keeps from `core.md`, which noctiluca loads into every system prompt, so that each task finds what it needs.
 
 In the optional nightly [rest](schedules.md#rest), the agent turns your corrections into general rules, forgets what is old or unused, and starts a fresh session.
-
-## Trust
-
-Anyone who can reach the bot can start turns unless [`trust`](platforms/#trust) limits senders, and [`require_mention`](platforms/#require-mention) limits which channel posts start them. Every turn can run every tool, including a shell as noctiluca's Unix user, and nothing isolates the model from noctiluca's config, tokens, or database.
