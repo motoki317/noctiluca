@@ -367,7 +367,7 @@ func inputRequiredResult(name string, result *mcp.CallToolResult, retryEnabled b
 		return nil, fmt.Errorf("%s did not run because noctiluca could not encode the MCP form", name)
 	}
 	instructions := fmt.Sprintf(`%[1]s did not run: its MCP server needs the owner's answer first.
-Ask the owner in chat. For each input request below, show its message, the title of each property in its requestedSchema, and the names of the choices (enumNames or oneOf titles), but not the requestState. Do not wait for the answer. Never choose for the owner, even if the owner asked for the action. If the reply fits more than one choice, ask again.
+Ask the owner in chat. For each input request below, show its message, the title of each property in its requestedSchema, and the names of the choices (enumNames or oneOf titles), but not the requestState. Do not wait for the answer. The MCP server asks so that the owner, not you, makes this decision; the owner's earlier request for the action came before this question and does not answer it. If the reply fits more than one choice, ask again.
 When the owner picks a choice that allows the call, call %[1]s again with the same arguments plus "%[2]s": {"requestState": <requestState below>, "inputResponses": {<key under inputRequests>: {"action": "accept", "content": {<property in requestedSchema>: <value of the chosen choice, from enum or const>}}}}.
 If the owner picks a choice that denies the call, or drops the request, do not call %[1]s again. If the owner wants other arguments, or you no longer have the requestState, call %[1]s without "%[2]s" to get a new request.
 %[3]s`, name, mcpRetryKey, challenge)
