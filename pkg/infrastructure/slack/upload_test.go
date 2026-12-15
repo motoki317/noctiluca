@@ -201,8 +201,8 @@ func TestUploadRejectsInvalidInput(t *testing.T) {
 		{name: "missing thread", broadcast: true, body: []byte("\x89PNG\r\n\x1a\n"), want: "broadcast requires thread_ts"},
 		{name: "text named png", broadcast: true, thread: "123.000001", body: []byte("not an image"), want: "PNG, JPEG, or GIF"},
 		{name: "empty file", broadcast: true, thread: "123.000001", want: "nonempty regular file"},
-		{name: "broadcast caption over limit", broadcast: true, thread: "123.000001", body: []byte("\x89PNG\r\n\x1a\n"), text: strings.Repeat("界", 12001), want: "caption must be at most 12000 characters"},
-		{name: "caption over limit", body: []byte("file"), text: strings.Repeat("界", 12001), want: "caption must be at most 12000 characters"},
+		{name: "broadcast caption over limit", broadcast: true, thread: "123.000001", body: []byte("\x89PNG\r\n\x1a\n"), text: strings.Repeat("界", 12001), want: "12000 characters"},
+		{name: "caption over limit", body: []byte("file"), text: strings.Repeat("界", 12001), want: "12000 characters"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "image.png")
@@ -211,7 +211,7 @@ func TestUploadRejectsInvalidInput(t *testing.T) {
 				t.Errorf("invalid input called Slack API %s", r.URL.Path)
 				w.WriteHeader(http.StatusBadRequest)
 			}, true)
-			_, err := a.upload(t.Context(), toolInput{Channel: "CTEST", Thread: tc.thread, Path: path, Text: tc.text, Broadcast: tc.broadcast})
+			_, err := a.sendTool(t.Context(), toolInput{Channel: "CTEST", Thread: tc.thread, Path: path, Text: tc.text, Broadcast: tc.broadcast})
 			require.ErrorContains(t, err, tc.want)
 		})
 	}

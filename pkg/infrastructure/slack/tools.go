@@ -333,9 +333,6 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	if in.Broadcast && in.Thread == "" {
 		return nil, errors.New("broadcast requires thread_ts")
 	}
-	if utf8.RuneCountInString(in.Text) > maxMarkdown {
-		return nil, fmt.Errorf("upload caption must be at most %d characters", maxMarkdown)
-	}
 	file, err := os.Open(in.Path)
 	if err != nil {
 		return nil, err
@@ -445,6 +442,19 @@ func (a *adapter) changeReaction(ctx context.Context, in toolInput) error {
 	return err
 }
 
+const maxMarkdown = 12000
+
+func (a *adapter) resolveMarkdown(ctx context.Context, text string) (string, mentions, error) {
+	text, ms, err := a.resolveText(ctx, text)
+	if err != nil {
+		return "", nil, err
+	}
+	if utf8.RuneCountInString(text) > maxMarkdown {
+		return "", nil, fmt.Errorf("text must be at most %d characters; split it into several posts", maxMarkdown)
+	}
+	return text, ms, nil
+}
+
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	if in.Path != "" && in.Choices != nil {
 		return nil, errors.New("choices cannot be used with path")
@@ -457,7 +467,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 			return nil, errors.New("send requires text or path")
 		}
 	}
-	text, ms, err := a.resolveText(ctx, in.Text)
+	text, ms, err := a.resolveMarkdown(ctx, in.Text)
 	if err != nil {
 		return nil, err
 	}
@@ -480,10 +490,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		content, err = choiceContent(in.Text, block)
-		if err != nil {
-			return nil, err
-		}
+		content = choiceContent(in.Text, block)
 	}
 	id, err := a.post(ctx, ref, content, in.Broadcast)
 	if err != nil {
@@ -501,7 +508,7 @@ func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if (in.Text != "") == in.Broadcast {
 		return nil, errors.New("set exactly one of text or broadcast: true")
 	}
-	text, ms, err := a.resolveText(ctx, in.Text)
+	text, ms, err := a.resolveMarkdown(ctx, in.Text)
 	if err != nil {
 		return nil, err
 	}
@@ -517,10 +524,7 @@ func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 		}
 		for _, b := range m.Blocks.BlockSet {
 			if b.ID() == choicesID || b.ID() == chosenID {
-				option, err = choiceContent(text, b)
-				if err != nil {
-					return nil, err
-				}
+				option = choiceContent(text, b)
 				break
 			}
 		}

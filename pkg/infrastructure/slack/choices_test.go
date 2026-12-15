@@ -23,10 +23,10 @@ func TestChoiceLimits(t *testing.T) {
 	b, err := choiceBlock([]string{"A", "B", "C", "D", label})
 	require.NoError(t, err)
 	require.Len(t, b.Elements.ElementSet, 5)
-	_, err = choiceContent(strings.Repeat("界", 12001), b)
-	require.ErrorContains(t, err, "12000")
 	require.Equal(t, label, b.Elements.ElementSet[4].(*sdk.ButtonBlockElement).Text.Text)
 	a := apiAdapter(t, func(_ http.ResponseWriter, r *http.Request) { t.Errorf("invalid choice called %s", r.URL.Path) }, false)
+	_, err = a.sendTool(t.Context(), toolInput{Channel: "C", Text: strings.Repeat("界", 12001), Choices: labels{"A"}})
+	require.ErrorContains(t, err, "12000")
 	for _, tc := range []struct{ args, want string }{
 		{`"choices":null`, "list of strings"}, {`"choices":[1]`, "list of strings"},
 		{`"choices":[]`, "1 to 5"}, {`"choices":["1","2","3","4","5","6"]`, "1 to 5"},
