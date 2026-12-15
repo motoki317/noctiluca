@@ -8,35 +8,47 @@ export default defineConfig({
   head: [['link', { rel: 'icon', href: '/logo.svg' }]],
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
+    // Each parent page holds what its children share, and each child holds one variant.
     sidebar: [
+      { text: 'Design', link: '/design' },
       { text: 'Quickstart', link: '/quickstart' },
-      { text: 'Configuration', link: '/configuration' },
       {
-        text: 'Guides',
+        text: 'Configuration',
+        link: '/configuration',
         items: [
-          { text: 'Run as a service', link: '/service' },
+          {
+            text: 'Chat platforms',
+            link: '/platforms/',
+            items: [
+              { text: 'Slack', link: '/platforms/slack' },
+              { text: 'Discord', link: '/platforms/discord' },
+              { text: 'traQ', link: '/platforms/traq' },
+            ],
+          },
+          {
+            text: 'Model CLIs',
+            link: '/models/',
+            items: [
+              { text: 'Claude Code', link: '/models/claude-code' },
+              { text: 'FreeHand', link: '/models/freehand' },
+              { text: 'agy', link: '/models/agy' },
+            ],
+          },
           { text: 'Memory', link: '/memory' },
-          { text: 'Model CLIs', link: '/models' },
-          { text: 'Discord and traQ', link: '/discord-traq' },
+          { text: 'Schedules', link: '/schedules' },
           { text: 'MCP servers', link: '/mcp-servers' },
           { text: 'Events', link: '/events' },
-          { text: 'Docker', link: '/docker' },
         ],
       },
       {
-        text: 'Reference',
+        text: 'Run as a service',
+        link: '/service/',
         items: [
-          { text: 'Command line', link: '/reference/cli' },
-          { text: 'Service files', link: '/reference/service' },
-          { text: 'Memory directory', link: '/reference/memory' },
-          { text: 'Model CLIs', link: '/reference/model-clis' },
-          { text: 'Chat platforms', link: '/reference/platforms' },
-          { text: 'MCP servers', link: '/reference/mcp-servers' },
-          { text: 'Events API', link: '/reference/events' },
-          { text: 'Docker image', link: '/reference/docker' },
+          { text: 'systemd', link: '/service/systemd' },
+          { text: 'launchd', link: '/service/launchd' },
+          { text: 'Docker', link: '/service/docker' },
         ],
       },
-      { text: 'Design', link: '/design' },
     ],
     outline: [2, 3],
     search: { provider: 'local' },
