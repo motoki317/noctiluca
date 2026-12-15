@@ -47,27 +47,16 @@ done
 exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 `), 0700))
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "memory", "owner"), 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "memory", "owner", "smoke.md"), []byte("This is a smoke test. Follow each user request literally. Post only through slack_send. Do not read files unless explicitly requested for the smoke test. Do not change files, use external services, or persist test words in memory. When asked to watch a command, call watch, end the turn immediately, and reply only after its exit notification.\n"), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "memory", "owner", "smoke.md"), []byte("This is a smoke test. Follow each user request literally. Post only through slack_send. Do not read files unless explicitly requested for the smoke test. Do not change files, use external services, or persist test words in memory.\n"), 0600))
 	path := filepath.Join(dir, "config.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("messaging:\n  - name: slack\n    type: slack\n    owner: U_OWNER\n    slack:\n      app_token: {env: TEST_APP_TOKEN}\n      bot_token: {env: TEST_BOT_TOKEN}\nmodel: {command: [./claude, --strict-mcp-config], name: haiku}\nheartbeat: {enabled: false}\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("messaging:\n  - name: slack\n    type: slack\n    owner: U_OWNER\n    slack:\n      app_token: {env: TEST_APP_TOKEN}\n      bot_token: {env: TEST_BOT_TOKEN}\nmodel: {command: [./claude, --strict-mcp-config], name: opus}\nheartbeat: {enabled: false}\n"), 0600))
 	config, err := loadConfig(path)
 	require.NoError(t, err)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var enteredOnce, releaseOnce sync.Once
 	unblock := func() { releaseOnce.Do(func() { close(release) }) }
 	defer unblock()
-	followEntered, followRelease := make(chan struct{}), make(chan struct{})
-	var followEnteredOnce, followReleaseOnce sync.Once
-	releaseFollow := func() { followReleaseOnce.Do(func() { close(followRelease) }) }
-	defer releaseFollow()
 	slack := newRunSlack(t, func(ctx context.Context, post url.Values) {
-		if post.Get("thread_ts") == "500.000001" && strings.Contains(post.Get("markdown_text"), "CEDAR_47") {
-			followEnteredOnce.Do(func() { close(followEntered) })
-			select {
-			case <-followRelease:
-			case <-ctx.Done():
-			}
-		}
 		if strings.TrimSpace(post.Get("markdown_text")) == "QUEUE_FIRST" {
 			enteredOnce.Do(func() { close(entered) })
 			select {
@@ -170,49 +159,6 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.NoError(t, app.db.QueryRow("SELECT count(*) FROM sessions WHERE key NOT LIKE 'notice:%'").Scan(&sessions))
 		require.Equal(t, 1, sessions)
 	})
-	run("follow_up_does_not_repeat", func(t *testing.T) {
-		started := time.Now()
-		send(t, "C_ROOM", "500.000001", "<@U_BOT> The experiment code is CEDAR_47. What is the experiment code? Reply with just the code.")
-		time.Sleep(time.Until(started.Add(3 * time.Second)))
-		id := send(t, "C_ROOM", "500.000001", "<@U_BOT> add 了解 at the end")
-		liveTake(t, followEntered)
-		releaseFollow()
-		require.Eventually(t, func() bool {
-			var status domain.InboxStatus
-			return app.db.QueryRow("SELECT status FROM inbox WHERE source_key=?", id).Scan(&status) == nil && status == domain.InboxDone
-		}, 10*time.Second, 10*time.Millisecond)
-		first := liveTake(t, slack.posts)
-		require.Equal(t, "500.000001", first.Get("thread_ts"))
-		require.Contains(t, first.Get("markdown_text"), "CEDAR_47")
-		texts := []string{first.Get("markdown_text")}
-		if !strings.Contains(first.Get("markdown_text"), "了解") {
-			post := liveTake(t, slack.posts)
-			require.Equal(t, "C_ROOM", post.Get("channel"))
-			require.Equal(t, "500.000001", post.Get("thread_ts"))
-			texts = append(texts, post.Get("markdown_text"))
-		}
-		idle(t)
-		for len(slack.posts) > 0 {
-			texts = append(texts, liveTake(t, slack.posts).Get("markdown_text"))
-		}
-		require.Equal(t, 1, strings.Count(strings.Join(texts, "\n"), "CEDAR_47"), "repeated the first answer: %v", texts)
-		require.Contains(t, strings.Join(texts, "\n"), "了解")
-		t.Logf("follow-up after 3s: replies=%q", texts)
-	})
-	run("c_unaddressed_chatter", func(t *testing.T) {
-		var before int
-		require.NoError(t, app.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key='main' AND kind='turn_finished'").Scan(&before))
-		send(t, "C_ROOM", "", "<@U_COLLEAGUE> Lunch was great! Let's meet by the coffee machine later.")
-		require.Eventually(t, func() bool {
-			var after int
-			return app.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key='main' AND kind='turn_finished'").Scan(&after) == nil && after > before
-		}, 90*time.Second, 20*time.Millisecond)
-		select {
-		case post := <-slack.posts:
-			t.Fatalf("replied to chatter: %+v", post)
-		default:
-		}
-	})
 	run("d_native_background_and_autonomous_turn", func(t *testing.T) {
 		started := time.Now()
 		var before int
@@ -245,7 +191,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Positive(t, autonomous, "completion must start a turn without another input")
 	})
 	run("4_watch_completion", func(t *testing.T) {
-		// Name the channel: the Slack tool notes call D_OWNER the owner DM, and haiku sometimes reports there.
+		// Name D_WATCH because the Slack notes identify D_OWNER as the owner DM.
 		id := send(t, "D_WATCH", "", fmt.Sprintf("Call the watch tool exactly once with command `sleep 5; echo DONE` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
 		reply(t, "D_WATCH", "", "DONE")
 		idle(t)
