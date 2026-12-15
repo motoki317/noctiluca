@@ -25,7 +25,7 @@ func newRootCommand() *cobra.Command {
 	var configPath string
 	root := &cobra.Command{
 		Use:           "noctiluca",
-		Short:         "A personal agent harness",
+		Short:         "A lightweight wrapper around your coding agent",
 		Version:       fmt.Sprintf("%s (%s)", version, revision),
 		SilenceUsage:  true,
 		SilenceErrors: true,
