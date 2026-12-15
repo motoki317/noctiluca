@@ -17,7 +17,7 @@ git add owner && git commit -m 'Add owner files'
 
 noctiluca loads every file in `owner/` into the system prompt, such as `owner/soul.md` (who the agent is) and `owner/user.md` (who you are). Restart noctiluca to load your edits. Edit and commit `owner/` in the memory directory itself, not in another clone or a web editor, because the agent can overwrite the remote.
 
-To add your own steps to the heartbeat or the nightly rest, see [Schedules](schedules.md).
+To add your own steps to the heartbeat, the nightly rest, or a cron task, see [Add your own steps](schedules.md#add-your-own-steps).
 
 ## Back up to a Git remote
 

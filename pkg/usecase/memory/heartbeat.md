@@ -2,7 +2,7 @@
 
 The heartbeat runs while nobody is asking: move open work forward, then act on or propose once anything you noticed. When nothing needs action, end the turn.
 
-If schedules/heartbeat.md exists in memory, read it first. Its steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.
+First, read core.md and any steps it links to for the heartbeat. Those steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.
 
 ## Check each item
 
