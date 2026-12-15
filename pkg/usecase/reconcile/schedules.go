@@ -52,14 +52,22 @@ func IsBuiltInProcedure(name string) bool {
 	return name == domain.HeartbeatSchedule || name == domain.RestSchedule
 }
 
+func NextRun(s domain.Schedule) (time.Time, error) {
+	next, err := Next(s, time.Now())
+	if err != nil {
+		return time.Time{}, fmt.Errorf("schedule %s: %w", s.Name, err)
+	}
+	return next, nil
+}
+
 func (r *Reconciler) Install(ctx context.Context, schedules []domain.Schedule) error {
 	for _, s := range schedules {
 		if s.Workdir == "" {
 			s.Workdir = r.config.Workdir
 		}
-		next, err := Next(s, time.Now())
+		next, err := NextRun(s)
 		if err != nil {
-			return fmt.Errorf("schedule %s: %w", s.Name, err)
+			return err
 		}
 		s.NextRun = next
 		if err := r.schedules.Save(ctx, s); err != nil {

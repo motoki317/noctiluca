@@ -57,6 +57,21 @@ func newRootCommand() *cobra.Command {
 			return app.Start(ctx)
 		},
 	}, &cobra.Command{
+		Use:   "check-config",
+		Short: "Check the config without starting noctiluca",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			config, err := loadConfig(configPath)
+			if err != nil {
+				return err
+			}
+			if _, err := config.prepareRun(); err != nil {
+				return err
+			}
+			_, err = fmt.Fprintln(cmd.ErrOrStderr(), "Config OK")
+			return err
+		},
+	}, &cobra.Command{
 		Use:   "version",
 		Short: "Print the version",
 		Args:  cobra.NoArgs,

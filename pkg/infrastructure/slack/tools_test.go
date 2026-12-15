@@ -91,6 +91,26 @@ func TestReadTools(t *testing.T) {
 	require.Contains(t, string(result), `"text":"Block-only match"`)
 }
 
+func TestSearchChannelPrivacy(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/search.messages", r.URL.Path)
+		_, _ = io.WriteString(w, `{"ok":true,"messages":{"total":4,"matches":[
+			{"channel":{"id":"CPUBLIC","is_private":false}},
+			{"channel":{"id":"CPRIVATE","is_private":true}},
+			{"channel":{"id":"GGROUP","is_mpim":true}},
+			{"channel":{"id":"DDIRECT"}}
+		]}}`)
+	}, true)
+	result := invoke(t, a, "slack_search", map[string]string{"query": "report"})
+	var response struct{ Matches []map[string]any }
+	require.NoError(t, json.Unmarshal(result, &response))
+	require.Len(t, response.Matches, 4)
+	for i, want := range []bool{false, true, true, true} {
+		match := response.Matches[i]
+		assert.Equal(t, want, match["private"], "channel %s", match["channel"])
+	}
+}
+
 func TestReadThreadFiltersTimeBounds(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/conversations.info" {
@@ -310,6 +330,7 @@ func TestReadToolsAttachments(t *testing.T) {
 					want := map[string]any{"text": "", "ts": "123.000001"}
 					if tool.key == "matches" {
 						want["channel"], want["user"], want["permalink"] = "", "", ""
+						want["private"] = false
 					}
 					if tc.want != nil {
 						want["attachments"] = tc.want
@@ -458,7 +479,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	missingInfo = true
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"Uploaded, but could not read the permalink."}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
@@ -771,4 +792,38 @@ func TestReadableMentions(t *testing.T) {
 			assert.Equal(t, []attachmentView{{Title: want, Text: want, Fallback: want}, {Text: want}}, messages[0].Attachments)
 		})
 	}
+}
+
+func TestMarkdownLimit(t *testing.T) {
+	text := strings.Repeat("界", 12000)
+	for _, tool := range []string{"slack_send", "slack_edit"} {
+		t.Run(tool, func(t *testing.T) {
+			a := apiAdapter(t, func(_ http.ResponseWriter, r *http.Request) {
+				t.Errorf("oversized text called %s", r.URL.Path)
+			}, false)
+			args := map[string]string{"channel": "CTEST", "text": text + "界"}
+			if tool == "slack_edit" {
+				args["timestamp"] = "1.0"
+			}
+			data, err := json.Marshal(args)
+			require.NoError(t, err)
+			_, err = namedTool(t, a, tool).Handler(t.Context(), data)
+			require.ErrorContains(t, err, "12000 characters")
+		})
+	}
+	t.Run("at limit", func(t *testing.T) {
+		a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/chat.postMessage":
+				assert.Equal(t, text, r.FormValue("markdown_text"))
+				_, _ = io.WriteString(w, `{"ok":true,"ts":"1.0"}`)
+			case "/conversations.info":
+				_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"test"}}`)
+			default:
+				t.Errorf("unexpected API %s", r.URL.Path)
+			}
+		}, false)
+		result := invoke(t, a, "slack_send", map[string]string{"channel": "CTEST", "text": text})
+		require.Contains(t, string(result), "1.0")
+	})
 }

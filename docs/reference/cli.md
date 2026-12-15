@@ -12,6 +12,14 @@ The config file to read, also written as `-c`. Without it, noctiluca reads `conf
 
 Runs noctiluca in the foreground until it receives SIGINT (Ctrl-C) or SIGTERM. When noctiluca stops, it also stops the model CLI and the commands that the agent started. noctiluca writes its log to stderr at [`log.level`](../configuration.md#log-level).
 
+## check-config
+
+```sh
+noctiluca --config ~/.config/noctiluca/config.yaml check-config
+```
+
+Checks the config and reads the tokens that `run` needs, without creating files, opening the database, or connecting to any service. It prints `Config OK` to stderr and exits with status 0 on success. On failure it prints the error to stderr and exits with status 1.
+
 ## mcp-login
 
 ```sh
