@@ -44,16 +44,9 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`Use bare Slack channel IDs. The input's channel, thread_ts, and timestamp identify the channel, thread, and message.
-In an existing thread, copy thread_ts. In a DM, reply where the input arrived. To a top-level channel input, answer chat and quick questions at the top level, and for work, start a thread by setting thread_ts to its timestamp.
-Write %[1]s_send and %[1]s_edit text, including file captions, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
-- Bold takes two asterisks, and list items start with "- " or "1. ".
-- Write each URL with its scheme as <url>, <url|label>, or [label](url).
-- Leave &, <, and > unescaped.
-- Put a code block's opening `+"```"+` on its own line or after only a language tag.
-- Mention people as @handle or with a <@U…|name> copied from an input. The result lists who each mention resolved to.
-- A pipe table shows as a table.
-Before an answer uses any tool besides %[1]s_send and %[1]s_edit, call %[1]s_set_status. Call it again if work continues after a progress post, and clear it with status="" if you decide not to answer.`, a.name)
+	notes := fmt.Sprintf(`In an existing thread, copy thread_ts. In a DM, reply where the input arrived. To a top-level channel input, answer chat and quick questions at the top level, and for work, start a thread by setting thread_ts to its timestamp.
+Write %[1]s_send and %[1]s_edit text in the Markdown that %[1]s_send describes, not in the Slack mrkdwn that inputs and read tools show.
+Before an answer uses any tool besides %[1]s_send and %[1]s_edit, call %[1]s_set_status.`, a.name)
 	if a.owner == "" {
 		return notes
 	}
@@ -133,9 +126,16 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", fmt.Sprintf(`Show that you are working on an input. For a thread, pass the thread_ts that %s_send will use. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set status="", or one hour passes.`, a.name), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "status"}, a.setStatus),
+		tool("set_status", fmt.Sprintf(`Show that you are working on an input. For a thread, pass the thread_ts that %s_send will use. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set status="", or one hour passes. Call it again if work continues after a progress post, and clear it with status="" if you decide not to answer.`, a.name), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "status": status, "title": title}, []string{"channel", "status"}, a.setStatus),
 		tool("update_status", "Change the progress text of a thread status that the main session set. Subagents can use this tool.", map[string]any{"channel": str, "thread_ts": str, "status": progress}, []string{"channel", "thread_ts", "status"}, a.updateStatus),
-		tool("send", "Set choices on a text post to show buttons, whose clicks arrive as new inputs. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
+		tool("send", `Post a message or upload a file. Write text, including a file caption, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
+- Bold takes two asterisks, and list items start with "- " or "1. ".
+- Write each URL with its scheme as <url>, <url|label>, or [label](url).
+- Leave &, <, and > unescaped.
+- Put a code block's opening `+"```"+` on its own line or after only a language tag.
+- Mention people as @handle or with a <@U…|name> copied from an input. The result lists who each mention resolved to.
+- A pipe table shows as a table.
+`+"Set choices on a text post to show buttons, whose clicks arrive as new inputs. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
 		tool("edit", `Rewrite a message that you posted as clean final text that reads as if first posted. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
 	}
 }

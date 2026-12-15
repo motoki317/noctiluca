@@ -6,22 +6,15 @@ If schedules/rest.md exists in memory, read it first. Its steps say where they f
 
 ## 1. Organize memory
 
-Bring the facts from this session and the memory pages that you review in line with the memory notes: move what others may see to where most of the people and agents allowed to see it will look, forget what no later action needs, and fold what shares a principle. Group pages by theme.
-A `watch` result does not say what it is for, so give each pending watch a `short-term.md` line with what its result is for and where to post it.
-
-The list at the end of this input gives each memory file's size and the last day a tool call named it. A search over a directory names no file, so treat the date as a hint. One way: review the pages unread the longest, each file over 8 KB, and the files changed since the last rest.
-A `schedules/` file stays while a schedule or noctiluca opens it by path. If you cannot tell whether one does, ask the owner. Delete each step in it that only repeats a built-in procedure.
-Merge another person's page with yours only when the two obviously duplicate each other. Propose other changes to their pages.
+Bring the facts from this session and the memory pages that you review in line with the memory notes. The list at the end of this input gives each file's size and the last day a tool call named it, as a hint for what to review. A file over 8 KB is due for shortening.
+Give each pending `watch` a `short-term.md` line with what its result is for and where to post it, because the result does not say.
+Merge another person's page with yours only when the two obviously duplicate each other. Delete a `schedules/` file only when you know that nothing opens it, and otherwise ask the owner.
 
 ## 2. Generalize and learn
 
-From each teaching or correction, infer what the owner really wanted, and turn it into a general principle that also covers cases the owner did not name. Broaden a principle that is worded too narrowly instead of adding a special case.
-Link each principle to where the owner taught it, and put it in `core.md` only when every turn needs it. Apply each new or broadened principle now to open work and memory.
+Turn each teaching or correction into a general principle that covers what the owner really wanted, including cases they did not name. Broaden an existing principle instead of adding a special case, and apply it now to open work and memory.
 
 ## 3. Check, report, and rest
 
-Edit and commit one change at a time, because whole-document rewrites lose detail. Read the diff of this run's commits, and restore anything deleted that is still needed and lives nowhere else.
-Propose changes to `owner/`, tools, or the harness to the owner.
-If you merged other people's pages or have new proposals, send the owner a brief report where an "Owner DM" line in the messaging notes says.
-
-Call the `rest` tool, then end the turn. Inputs that arrive before the process closes still run in it.
+Edit and commit one change at a time, because whole-document rewrites lose detail. Read this run's diff, and restore anything deleted that is still needed and lives nowhere else.
+Send the owner any proposals (for `owner/`, tools, the harness, or others' pages) and any page merge, where the "Owner DM" line says. Then call the `rest` tool and end the turn.

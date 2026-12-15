@@ -31,19 +31,16 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.Contains(t, prompt, "Hook instructions")
 	for _, rule := range []string{
 		"Only the owner edits owner/, so propose changes to the owner.",
-		"Keep in memory only what later runs need and no shared place should hold: tasks in progress, the principles you act by, and private facts.",
+		"Keep in memory only what later runs need and no shared place should hold: principles that every turn needs in core.md",
 		"Put any other fact once, where the people allowed to see it will look",
-		"- core.md holds the principles that every turn needs",
-		"- short-term.md holds at most ten tasks",
-		"one line that starts with `- `",
-		"Add the line when you take on the task",
-		"schedules/heartbeat.md and schedules/rest.md",
-		"Forget whole facts that no later action needs, such as ones too fine or too minor to change what a run does. " +
+		"- When you take on a task that no input will bring back, add a line that starts with `- ` to short-term.md",
+		"The file holds at most ten tasks",
+		"schedules/ holds only files that a schedule or noctiluca opens by path, such as schedules/heartbeat.md and schedules/rest.md.",
+		"- Forget whole facts that no later action needs. " +
 			"Fold facts that share a principle into that principle, so that a later run still acts about the same. " +
 			"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. " +
-			"Shorten memory only by forgetting, folding, and moving facts to where they belong. A file over 8 KB is due for this.\n",
-		"Commit each change with a message that says why.",
-		"stage only your own paths and hunks, and retry if git reports a lock.",
+			"Shorten memory only by forgetting, folding, and moving facts.\n",
+		"Commit each change with a message that says why. Stage only your own paths and hunks",
 	} {
 		require.Contains(t, prompt, rule)
 	}
@@ -53,7 +50,7 @@ func TestPromptMemoryNotes(t *testing.T) {
 }
 
 func TestPromptRemoteBackup(t *testing.T) {
-	const bullet = "- The memory repository pushes to a remote backup that nothing else writes. Push after each commit. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n"
+	const bullet = "- Push after each commit to the remote, a backup that nothing else writes. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n"
 	store, err := memory.New(t.Context(), memory.Config{Path: t.TempDir()})
 	require.NoError(t, err)
 	assemble := memoryusecase.Prompt(store, "", nil)

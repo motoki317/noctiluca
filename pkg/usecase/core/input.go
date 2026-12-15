@@ -127,7 +127,7 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 		if conversation != channelRef {
 			place = "this thread"
 		}
-		header += fmt.Sprintf("Sent at %s, before your reply at %s in %s.\n", at.In(location).Format(clockLayout), history.LastReply.In(location).Format(clockLayout), place)
+		header += fmt.Sprintf("Sent at %s, before your reply at %s in %s. Post only what it adds, such as just the phrase that it asks you to append.\n", at.In(location).Format(clockLayout), history.LastReply.In(location).Format(clockLayout), place)
 	} else if history.Running {
 		input.SentDuringTurn = true
 	}

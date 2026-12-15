@@ -221,7 +221,7 @@ func TestConversationFlow(t *testing.T) {
 	s := take(t, f.model.opened)
 	require.NotContains(t, take(t, s.inputs).Text, "fresh context")
 	require.Contains(t, s.config.SystemPrompt, "fresh context")
-	require.Contains(t, s.config.SystemPrompt, "- compact: "+f.hub.tools["compact"].Description+"\n")
+	require.Contains(t, s.config.SystemPrompt, ", compact, ")
 	require.True(t, f.hub.active(domain.MainSessionKey))
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}

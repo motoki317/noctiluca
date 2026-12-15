@@ -19,25 +19,20 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				return "", err
 			}
 			fmt.Fprintf(&context, "Memory notes:\n"+
-				"- Your memory is the Git repository in %q. After a rest, you know only this system prompt and what you read there.\n"+
-				"- This prompt includes core.md and the owner's files in owner/ as they were when this process started. Only the owner edits owner/, so propose changes to the owner.\n"+
-				"- Keep in memory only what later runs need and no shared place should hold: tasks in progress, the principles you act by, and private facts. "+
-				"Put any other fact once, where the people allowed to see it will look, or nowhere if no one will: its source, the task's conversation, pull request, or ticket, the nearest docs, or a connected knowledge system whose role fits.\n"+
-				"- core.md holds the principles that every turn needs, each linked to where the owner taught it.\n"+
-				"- short-term.md holds at most ten tasks that no input will bring back, so that the heartbeat brings them back. "+
-				"Each gets one line that starts with `- `: a link to its source (for a conversation, the IDs that its inputs show), its next action, and its done condition. "+
-				"Add the line when you take on the task, and keep progress in the source. A task that waits on a reply or a wake_at note comes back with that input and needs no line. "+
-				"When ten tasks fill the file, defer one with wake_at or ask the owner which one waits.\n"+
-				"- private/ holds pages by theme for other principles and private facts. Search it before you answer from what you know. Before you rely on a fact there that may have changed, check its source.\n"+
-				"- schedules/ holds only files that a schedule or noctiluca opens by path, such as schedules/heartbeat.md and schedules/rest.md, which add this instance's own steps to the built-in procedures.\n"+
-				"- Forget whole facts that no later action needs, such as ones too fine or too minor to change what a run does. "+
-				"Fold facts that share a principle into that principle, so that a later run still acts about the same. "+
-				"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. "+
-				"Shorten memory only by forgetting, folding, and moving facts to where they belong. A file over 8 KB is due for this.\n"+
+				"- Your memory is the Git repository in %q. After a rest, you know only this system prompt and what you read there. "+
+				"This prompt includes core.md and owner/ as of process start. Only the owner edits owner/, so propose changes to the owner.\n"+
+				"- Keep in memory only what later runs need and no shared place should hold: principles that every turn needs in core.md, each linked to where the owner taught it, other principles and private facts in pages by theme under private/, and tasks in short-term.md. "+
+				"Put any other fact once, where the people allowed to see it will look: its source, the task's conversation, pull request, or ticket, the nearest docs, or a connected knowledge system whose role fits. "+
+				"schedules/ holds only files that a schedule or noctiluca opens by path, such as schedules/heartbeat.md and schedules/rest.md.\n"+
+				"- Search private/ before you answer from what you know, and check the source of a fact that may have changed.\n"+
+				"- When you take on a task that no input will bring back, add a line that starts with `- ` to short-term.md, so that the heartbeat brings it back: a link to its source (for a conversation, the IDs that its inputs show), its next action, and its done condition. "+
+				"Keep progress in the source. The file holds at most ten tasks, so when it is full, defer one with wake_at or ask the owner which one waits.\n"+
+				"- Forget whole facts that no later action needs. Fold facts that share a principle into that principle, so that a later run still acts about the same. "+
+				"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. Shorten memory only by forgetting, folding, and moving facts.\n"+
 				"- When a rule or doc that you rely on fails, misleads, or is corrected by the owner, fix it now where you would look for it.\n"+
-				"- Commit each change with a message that says why. Subagents and background commands also commit here, so stage only your own paths and hunks, and retry if git reports a lock.\n", memory.Dir())
+				"- Commit each change with a message that says why. Stage only your own paths and hunks, because subagents and background commands also commit here.\n", memory.Dir())
 			if hasRemote {
-				context.WriteString("- The memory repository pushes to a remote backup that nothing else writes. Push after each commit. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n")
+				context.WriteString("- Push after each commit to the remote, a backup that nothing else writes. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n")
 			}
 			context.WriteString("\n")
 			names, err := memory.List(ctx, "owner")
