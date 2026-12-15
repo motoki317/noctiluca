@@ -190,7 +190,7 @@ func (c *core) Shutdown(ctx context.Context) error {
 }
 func (c *core) accepted(event domain.InboundEvent) (rule, bool) {
 	r, ok := c.findRule(channel(event))
-	if !ok || event.Conversation == "" || (r.requireMention && !event.MentionsMe) {
+	if !ok || event.Conversation == "" || (r.requireMention && !notifies(event)) {
 		return r, false
 	}
 	switch event.Sender.Kind {
@@ -202,6 +202,12 @@ func (c *core) accepted(event domain.InboundEvent) (rule, bool) {
 		return r, false
 	}
 	return r, ok || r.anySender
+}
+
+// notifies reports whether a person gets a notification for event, given the
+// thread and reaction filtering that MessagingAdapter.Start promises.
+func notifies(event domain.InboundEvent) bool {
+	return event.Direct || event.MentionsMe || event.Parent != "" || event.Kind == domain.InboundEventReaction
 }
 func (c *core) receive(ctx context.Context, event domain.InboundEvent) error {
 	if event.ReceivedAt.IsZero() {

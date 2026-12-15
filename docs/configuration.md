@@ -158,7 +158,7 @@ Overrides for single channels or DMs. Each override also covers the threads in t
 |---|---|
 | `id` | **Required.** The channel ID, unique within the entry. Slack: `C…`, `D…`, or `G…`. Discord: a numeric ID. traQ: a UUID. |
 | `ignore` | `true` ignores every message, including the owner's. An ignored conversation allows only `id` and `ignore`. |
-| `require_mention` | `true` starts a turn only on a mention of the bot, even for the owner. Reactions start no turns. |
+| `require_mention` | `true` starts turns only for a mention of the bot, a post in a thread the bot takes part in, a reaction to the bot's post, or a click on its [choice buttons](reference/platforms.md#slack-choice-buttons). A top-level post without a mention does not start a turn, even from the owner. |
 | `trust` | Replaces the entry's `trust` in this conversation. Omit it to keep the entry's `trust`. |
 
 ## model
