@@ -53,7 +53,7 @@ Reuse the database across runs. A new database has no record of earlier messages
 
 ## Live test
 
-`mise run test-live` runs the real `claude` CLI with the latest Opus model (`opus`) against a fake Slack. It checks the mechanisms that noctiluca owns, such as tool calls through the CLI, resume, queued inputs, routing, background and `watch` results, worker reads, and shutdown. Run it before a release, and on `main` after you change a test.
+`mise run test-live` runs the real `claude` CLI with the latest Opus model (`opus`) against a fake Slack. It checks the mechanisms that noctiluca owns, such as tool calls through the CLI, resume, queued inputs, routing, background and `watch` results, subagent reads, and shutdown. Run it before a release, and on `main` after you change a test.
 
 - Keep the `^TestLiveRun$` filter. The subtests run in order and share the session that the first one starts, so a subtest filter breaks them.
 - Assert what noctiluca does. Leave whether the model answers, and which valid answer it picks, to the model.

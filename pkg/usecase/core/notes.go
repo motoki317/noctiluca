@@ -26,8 +26,7 @@ func (c *core) toolNotes(ctx context.Context) string {
 		"How work reaches you:\n" +
 		"- In a channel, you receive top-level messages, mentions of you, posts in threads you take part in, and reactions to your posts. Comments on pull requests or tickets do not reach you, so ask for answers in chat.\n" +
 		"- When a scheduled task, an external event, or other work has no conversation of its own and its instructions name no place, post its output in the owner DM.\n" +
-		"- A subagent, or a command run with watch or a background tool, reports back as a new input. Once the work is started, end the turn, and state its result when that input arrives. " +
-		"A subagent sees none of the chat, so in its brief, name what to read and the IDs of the conversation it serves, and ask for those IDs back with a concise result.\n\n")
+		"- A background subagent, or a command run with watch or a background tool, reports back as a new input. Once the work is started, end the turn, and state its result when that input arrives.\n\n")
 	notes.WriteString(c.toolGuide)
 	for _, instance := range c.messaging.instances {
 		if text := instance.config.Adapter.ToolNotes(ctx); text != "" {
@@ -64,9 +63,9 @@ func toolGuide(binary string, tools []domain.Tool) string {
 			shared = append(shared, tool.Name)
 		}
 	}
-	return fmt.Sprintf("Call noctiluca tools from the shell, and give subagents and delegated runs these instructions. "+
+	return fmt.Sprintf("Call noctiluca tools from the shell. "+
 		"`%[1]s tool list` lists tool names, including external MCP tools (prefix: rest means prefix_rest). Add words to search names and descriptions, or an exact name to read its description and input schema whenever they are not in your context. "+
 		"`%[1]s tool call NAME -` reads a JSON object from stdin, given in a quoted here-document.\n"+
-		"Built-in tools: %[2]s. Main session only: %[3]s. Subagents and delegated runs use only read tools.",
+		"Built-in tools: %[2]s. These act on the main session or report to it, even when a subagent calls them: %[3]s.",
 		shellquote.Command([]string{toolBinary(binary)}), strings.Join(shared, ", "), strings.Join(mainOnly, ", "))
 }

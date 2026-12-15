@@ -204,24 +204,24 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.Equal(t, "sleep 5; echo DONE", command)
 		require.Contains(t, outcome, "DONE")
 	})
-	run("8_worker_reads_via_cli", func(t *testing.T) {
+	run("8_subagent_reads_via_cli", func(t *testing.T) {
 		marker := fmt.Sprintf("There are %d apples in the basket.", rand.IntN(9000)+1000)
 		slack.historyMu.Lock()
 		slack.historyText["D_SUBAGENT"] = marker
 		slack.historyMu.Unlock()
 		before := slack.historyRequests("D_SUBAGENT")
-		id := send(t, "D_SUBAGENT", "", `Delegate to one worker subagent: read channel D_SUBAGENT using slack_read through the noctiluca CLI in Bash. Give it the exact CLI path and ask it to return the message text without posting. Do not read it yourself. When the worker reports, relay the exact message in your private final assistant text. Do not send, react, or set status.`)
+		id := send(t, "D_SUBAGENT", "", `Delegate to one subagent: read channel D_SUBAGENT using slack_read through the noctiluca CLI in Bash. Give it the exact CLI path and ask it to return the message text without posting. Do not read it yourself. When the subagent reports, relay the exact message in your private final assistant text. Do not send, react, or set status.`)
 		since := ` AND recorded_at >= (SELECT ready_at FROM inbox WHERE source_key=?)`
 		var after int64
 		var background bool
 		require.Eventually(t, func() bool {
-			return app.db.QueryRow(`SELECT id, json_extract(tool_call,'$.Input.run_in_background') IS NOT 0 FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent' AND json_extract(tool_call,'$.Input.subagent_type')='worker'`+since, id).Scan(&after, &background) == nil
+			return app.db.QueryRow(`SELECT id, json_extract(tool_call,'$.Input.run_in_background') IS NOT 0 FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent'`+since, id).Scan(&after, &background) == nil
 		}, 90*time.Second, 20*time.Millisecond)
-		// Claude CLI may background a worker without the flag or fold its report into the launch turn.
+		// Claude CLI may background a subagent without the flag or fold its report into the launch turn.
 		if background {
 			require.Eventually(t, func() bool {
 				return app.db.QueryRow(`SELECT id FROM model_events WHERE session_key='main' AND kind='background_done' AND text<>'' AND id>? ORDER BY id LIMIT 1`, after).Scan(&after) == nil
-			}, 120*time.Second, 20*time.Millisecond, "wait for non-empty background_done worker completion")
+			}, 120*time.Second, 20*time.Millisecond, "wait for non-empty background_done subagent completion")
 		}
 		require.Eventually(t, func() bool {
 			var finished int
@@ -232,7 +232,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Agent'`+since, id).Scan(&delegated))
 		require.Equal(t, 1, delegated)
 		require.NoError(t, app.db.QueryRow(`SELECT count(*) FROM model_events WHERE session_key='main' AND kind='tool_call' AND json_extract(tool_call,'$.Name')='Bash' AND json_extract(tool_call,'$.Input.command') LIKE '%slack_read%'`+since, id).Scan(&mainReads))
-		require.Greater(t, slack.historyRequests("D_SUBAGENT")-before, mainReads, "the worker must reach the tool hub for its history read")
+		require.Greater(t, slack.historyRequests("D_SUBAGENT")-before, mainReads, "the subagent must reach the tool hub for its history read")
 		var verdict string
 		require.NoError(t, app.db.QueryRow(`SELECT text FROM model_events WHERE session_key='main' AND kind='turn_finished'`+since+` ORDER BY id DESC LIMIT 1`, id).Scan(&verdict))
 		require.Contains(t, verdict, marker)

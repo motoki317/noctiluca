@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -692,7 +691,8 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.False(t, inv.HasSimple)
 	require.EqualValues(t, 0o600, inv.FileMode)
 	require.EqualValues(t, 0o700, inv.DirMode)
-	require.Equal(t, "Owner instructions\n\n"+subagentInstruction, inv.Prompt)
+	require.Equal(t, "Owner instructions", inv.Prompt)
+	require.Contains(t, inv.Args, "--append-subagent-system-prompt")
 	require.True(t, inv.HasHub)
 	joined := strings.Join(inv.Args, " ")
 	for _, flag := range []string{"--mcp-config", "--allowedTools", "--setting-sources", "--permission-mode", "--strict-mcp-config"} {
@@ -732,77 +732,6 @@ func TestSessionResumeAndConfig(t *testing.T) {
 			_, err := os.Stat(filepath.Dir(inv.Args[i+1]))
 			require.True(t, os.IsNotExist(err))
 		}
-	}
-}
-
-func TestWorkerRestrictions(t *testing.T) {
-	path, dir := fakeCLI(t, "echo")
-	s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{
-		Workdir: dir,
-	})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, s.Close()) })
-	inv := readInvocation(t, dir)
-	index := slices.Index(inv.Args, "--agents")
-	require.NotEqual(t, -1, index)
-	var agents map[string]struct {
-		Description     string          `json:"description"`
-		Prompt          string          `json:"prompt"`
-		DisallowedTools []string        `json:"disallowedTools"`
-		Tools           []string        `json:"tools"`
-		Hooks           json.RawMessage `json:"hooks"`
-	}
-	require.NoError(t, json.Unmarshal([]byte(inv.Args[index+1]), &agents))
-	require.Len(t, agents, 1)
-	worker, ok := agents["worker"]
-	require.True(t, ok)
-	require.NotEmpty(t, worker.Description)
-	require.Nil(t, worker.Tools, "inherit read, download, and native tools")
-	require.Equal(t, []string{"SendMessage"}, worker.DisallowedTools)
-
-	require.Contains(t, worker.Prompt, workerForegroundRule)
-	var hooks map[string][]struct {
-		Matcher string `json:"matcher"`
-		Hooks   []struct {
-			Type    string `json:"type"`
-			Command string `json:"command"`
-		} `json:"hooks"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(worker.Hooks))
-	decoder.DisallowUnknownFields()
-	require.NoError(t, decoder.Decode(&hooks), "decode worker hooks")
-	require.Len(t, hooks, 1)
-	preToolUse := hooks["PreToolUse"]
-	require.Len(t, preToolUse, 1)
-	require.Equal(t, "Agent", preToolUse[0].Matcher)
-	require.Len(t, preToolUse[0].Hooks, 1)
-	hook := preToolUse[0].Hooks[0]
-	require.Equal(t, "command", hook.Type)
-
-	for _, tc := range []struct {
-		name, input string
-		exitCode    int
-		stderr      string
-	}{
-		{"background", `{"tool_input":{"run_in_background":true}}`, 2, workerForegroundRule + "\n"},
-		{"foreground", `{"tool_input":{"run_in_background":false,"prompt":"say \"run_in_background\": true"}}`, 0, ""},
-		{"default", `{"tool_input":{"prompt":"x"}}`, 0, ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			cmd := exec.CommandContext(t.Context(), "sh", "-c", hook.Command)
-			cmd.Stdin = strings.NewReader(tc.input)
-			var stderr bytes.Buffer
-			cmd.Stderr = &stderr
-			err := cmd.Run()
-			if tc.exitCode == 0 {
-				require.NoError(t, err)
-			} else {
-				var exitErr *exec.ExitError
-				require.ErrorAs(t, err, &exitErr)
-				require.Equal(t, tc.exitCode, exitErr.ExitCode())
-			}
-			require.Equal(t, tc.stderr, stderr.String())
-		})
 	}
 }
 
@@ -856,7 +785,7 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 			require.NotContains(t, invocations[1].Args, "--resume")
 			for _, inv := range invocations {
 				require.Contains(t, strings.Join(inv.Args, " "), "--model haiku")
-				require.Equal(t, systemPrompt(config.SystemPrompt), inv.Prompt)
+				require.Equal(t, config.SystemPrompt, inv.Prompt)
 				require.True(t, inv.HasHub)
 			}
 			require.NoError(t, s.Close())
