@@ -24,9 +24,10 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 			fmt.Fprintf(&context, "Memory notes:\n"+
 				"- Your memory is the Git repository in %q. After a rest, you know only this system prompt and what you read there. "+
 				"This prompt includes core.md and owner/ as of process start. Only the owner edits owner/, so propose changes to the owner.\n"+
-				"- Memory holds what no shared place should hold: in core.md the principles that every turn needs, each linked to where the owner taught it; in private/ other principles and private facts, by theme; in short-term.md the open tasks. "+
-				"Keep it small, because every later run reads it: forget detail that no later action needs, and fold facts that share a principle into that principle, so that a later run still acts about the same. "+
+				"- Remember as little as possible, because each fact you keep can confuse a later run. Forget details that no later action needs, and fold facts that share a principle into that principle so that a later run still acts about the same. "+
 				"Keep the exact commands, numbers, and names in what stays, and shorten only by forgetting, folding, and moving.\n"+
+				"- Memory keeps what has no shared place. core.md holds the principles that every turn needs, each linked to where the owner taught it. It also links to the other pages so that each task, schedule, heartbeat, or rest finds what it needs when it needs it. "+
+				"private/ holds the other principles and private facts, organized by theme.\n"+
 				"- The heartbeat reads short-term.md to bring back the tasks that no input will bring back. Give each one line that starts with `- ` and lets a fresh session resume it from its source, and keep the file to the few tasks in progress.\n"+
 				"- Subagents and background commands also commit here, so stage only your own paths and hunks, and commit each change with a message that says why.\n", memory.Dir())
 			if hasRemote {
