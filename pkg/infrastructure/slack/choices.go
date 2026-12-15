@@ -22,7 +22,6 @@ const (
 	chosenID        = "noctiluca_chosen"
 	maxChoices      = 5
 	maxLabel        = 75
-	maxMarkdown     = 12000
 	choiceRefPrefix = "choice-"
 )
 
@@ -37,11 +36,8 @@ func (c *labels) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func choiceContent(text string, footer sdk.Block) (sdk.MsgOption, error) {
-	if utf8.RuneCountInString(text) > maxMarkdown {
-		return nil, fmt.Errorf("text with choices must be at most %d characters", maxMarkdown)
-	}
-	return sdk.MsgOptionBlocks(sdk.NewMarkdownBlock("", text), footer), nil
+func choiceContent(text string, footer sdk.Block) sdk.MsgOption {
+	return sdk.MsgOptionBlocks(sdk.NewMarkdownBlock("", text), footer)
 }
 
 func choiceBlock(labels []string) (*sdk.ActionBlock, error) {

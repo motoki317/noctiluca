@@ -772,3 +772,37 @@ func TestReadableMentions(t *testing.T) {
 		})
 	}
 }
+
+func TestMarkdownLimit(t *testing.T) {
+	text := strings.Repeat("界", 12000)
+	for _, tool := range []string{"slack_send", "slack_edit"} {
+		t.Run(tool, func(t *testing.T) {
+			a := apiAdapter(t, func(_ http.ResponseWriter, r *http.Request) {
+				t.Errorf("oversized text called %s", r.URL.Path)
+			}, false)
+			args := map[string]string{"channel": "CTEST", "text": text + "界"}
+			if tool == "slack_edit" {
+				args["timestamp"] = "1.0"
+			}
+			data, err := json.Marshal(args)
+			require.NoError(t, err)
+			_, err = namedTool(t, a, tool).Handler(t.Context(), data)
+			require.ErrorContains(t, err, "12000 characters")
+		})
+	}
+	t.Run("at limit", func(t *testing.T) {
+		a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/chat.postMessage":
+				assert.Equal(t, text, r.FormValue("markdown_text"))
+				_, _ = io.WriteString(w, `{"ok":true,"ts":"1.0"}`)
+			case "/conversations.info":
+				_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"test"}}`)
+			default:
+				t.Errorf("unexpected API %s", r.URL.Path)
+			}
+		}, false)
+		result := invoke(t, a, "slack_send", map[string]string{"channel": "CTEST", "text": text})
+		require.Contains(t, string(result), "1.0")
+	})
+}
