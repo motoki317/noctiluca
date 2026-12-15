@@ -27,7 +27,7 @@ Scheduled tasks, delayed notes from `wake_at`, background command results from `
 
 ## Trust
 
-- In a DM, every message starts a turn. In a channel the bot joined, top-level messages, mentions of the bot, posts in threads the bot takes part in, and reactions to its posts start a turn. On Slack, the bot takes part in a thread after posting in it or reacting to its parent message.
+- In a DM, every message starts a turn. In a channel the bot joined, top-level messages, mentions of the bot, posts in threads the bot takes part in, and reactions to its posts start a turn. On Slack, the bot takes part in a thread after posting in it or reacting to its parent message. When [`require_mention`](configuration.md#require-mention) is `true`, a top-level message starts a turn only if it mentions the bot.
 - Anyone who can reach the bot can trigger these turns unless an optional `trust` allowlist in the config restricts senders.
 - Every turn has every tool, including a shell running as noctiluca's Unix user, with no approval prompt from noctiluca.
 - An external MCP server on MCP 2026-07-28 or newer can request approval for a tool call. The model asks you in chat, but it can still answer on its own, so this approval does not stop the model from calling the tool.

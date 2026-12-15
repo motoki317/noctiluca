@@ -73,16 +73,19 @@ func (t *trustConfig) rule() domain.AcceptRule {
 type conversationConfig struct {
 	ID             string       `mapstructure:"id"`
 	Ignore         bool         `mapstructure:"ignore"`
-	RequireMention bool         `mapstructure:"require_mention"`
+	RequireMention *bool        `mapstructure:"require_mention"`
 	Trust          *trustConfig `mapstructure:"trust"`
 }
 
-func (c conversationConfig) rule(entry *trustConfig) domain.AcceptRule {
+func (c conversationConfig) rule(entry messagingConfig) domain.AcceptRule {
 	if c.Trust != nil {
-		entry = c.Trust
+		entry.Trust = c.Trust
+	}
+	if c.RequireMention != nil {
+		entry.RequireMention = *c.RequireMention
 	}
 	r := entry.rule()
-	r.Ignore, r.RequireMention = c.Ignore, c.RequireMention
+	r.Ignore = c.Ignore
 	return r
 }
 
@@ -103,8 +106,15 @@ type messagingConfig struct {
 		Origin      string    `mapstructure:"origin"`
 		AccessToken secretRef `mapstructure:"access_token"`
 	} `mapstructure:"traq"`
-	Trust         *trustConfig         `mapstructure:"trust"`
-	Conversations []conversationConfig `mapstructure:"conversations"`
+	Trust          *trustConfig         `mapstructure:"trust"`
+	RequireMention bool                 `mapstructure:"require_mention"`
+	Conversations  []conversationConfig `mapstructure:"conversations"`
+}
+
+func (c messagingConfig) rule() domain.AcceptRule {
+	r := c.Trust.rule()
+	r.RequireMention = c.RequireMention
+	return r
 }
 
 const defaultGroupRefreshInterval = time.Hour

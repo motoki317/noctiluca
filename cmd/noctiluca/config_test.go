@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -246,13 +247,33 @@ func TestEntryAndConversationTrustRules(t *testing.T) {
 			}
 			require.NoError(t, err)
 			entry := c.Messaging[0]
-			require.Equal(t, tc.want, entry.Trust.rule())
+			require.Equal(t, tc.want, entry.rule())
 			inherited := tc.want
 			inherited.RequireMention = true
-			require.Equal(t, inherited, entry.Conversations[0].rule(entry.Trust))
-			require.Equal(t, domain.AcceptRule{}, entry.Conversations[1].rule(entry.Trust))
-			require.Equal(t, domain.AcceptRule{Users: []string{"U_OTHER"}}, entry.Conversations[2].rule(entry.Trust))
+			require.Equal(t, inherited, entry.Conversations[0].rule(entry))
+			require.Equal(t, domain.AcceptRule{}, entry.Conversations[1].rule(entry))
+			require.Equal(t, domain.AcceptRule{Users: []string{"U_OTHER"}}, entry.Conversations[2].rule(entry))
 		})
+	}
+}
+
+func TestRequireMentionOverride(t *testing.T) {
+	for _, entry := range []bool{false, true} {
+		c, err := loadConfig(writeConfig(t, slackEntry+fmt.Sprintf(`    require_mention: %v
+    conversations:
+      - id: CINHERIT
+        trust: {}
+      - id: COFF
+        require_mention: false
+      - id: CON
+        require_mention: true
+`, entry)))
+		require.NoError(t, err)
+		m := c.Messaging[0]
+		require.Equal(t, entry, m.rule().RequireMention)
+		for i, want := range []bool{entry, false, true} {
+			require.Equal(t, want, m.Conversations[i].rule(m).RequireMention, "entry=%v %s", entry, m.Conversations[i].ID)
+		}
 	}
 }
 
