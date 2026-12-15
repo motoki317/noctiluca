@@ -22,10 +22,9 @@ var workerFile []byte
 
 const harnessNotes = `agy harness notes:
 - Use run_command for the noctiluca CLI.
-- To delegate, call invoke_subagent with TypeName "worker". It returns at once, and the worker's result wakes you when the worker finishes, so never wait or poll for it. The worker returns its findings and any reply draft to you. Post them yourself.
-- Do not start /swarm, /teamwork, /boost, or run_workflow. They spend the subscription quota at scale.
-- Run any command that can outlast the turn with noctiluca's watch tool, not as an agy background or daemon task.
-- For later work, use noctiluca's watch and wake_at, not /schedule, whose timers end when agy exits.`
+- To delegate, call invoke_subagent with TypeName "worker". It returns at once, and the worker's findings and reply draft wake you when it finishes, so end the turn instead of waiting.
+- Leave /swarm, /teamwork, /boost, and run_workflow unused, because they spend the subscription quota at scale.
+- Run any command that can outlast the turn with noctiluca's watch tool instead of an agy background or daemon task. For later work, use wake_at, because /schedule timers end when agy exits.`
 
 type adapter struct {
 	command []string

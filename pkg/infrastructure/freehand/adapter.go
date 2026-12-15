@@ -17,8 +17,8 @@ import (
 
 const harnessNotes = "FreeHand harness notes:\n" +
 	"- Use bash for the noctiluca CLI described above.\n" +
-	"- A command that you leave running in the background never reports back to you. Run any command that can outlast the turn with the watch tool, never with nohup or &.\n" +
-	"- This harness has no subagents. To delegate a closed task, start `%s -p - < brief.md > answer.md` with watch, and read answer.md when its result arrives. The delegated run can use noctiluca read tools. Include the CLI path and read-only instructions in its brief.\n" +
+	"- Run any command that can outlast the turn with the watch tool, because only watch reports back when a command ends.\n" +
+	"- To delegate a closed task, start `%s -p - < brief.md > answer.md` with watch, and read answer.md when its result arrives. Include the CLI path and read-only instructions in the brief.\n" +
 	"- A message that arrives while you work reaches you in your next turn.\n" +
 	"- You manage your own context in transcript.json. Prune it at a break, when nothing you started is half-done and every reply you owe is posted. Keep these instructions in the transcript."
 

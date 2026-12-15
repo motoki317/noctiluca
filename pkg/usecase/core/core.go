@@ -42,7 +42,6 @@ type core struct {
 	watcher          domain.Background
 	webhook          domain.Background
 	external         domain.ExternalTools
-	canCompact       bool
 	toolGuide        string
 	mu               sync.Mutex
 	cancel           context.CancelFunc
@@ -58,7 +57,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	if err != nil {
 		return nil, err
 	}
-	c := &core{config: config, messaging: router, events: events, inbox: inbox, hub: hub, external: external, canCompact: model.CanCompact(), done: make(chan struct{})}
+	c := &core{config: config, messaging: router, events: events, inbox: inbox, hub: hub, external: external, done: make(chan struct{})}
 	binary, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("locate tool CLI: %w", err)

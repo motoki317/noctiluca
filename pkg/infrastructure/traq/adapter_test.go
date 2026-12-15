@@ -409,7 +409,6 @@ func TestToolPermissionsAndSendSchema(t *testing.T) {
 	for _, tool := range tools {
 		got[tool.Name] = permissions{tool.MainSessionOnly, tool.ReadOnly}
 		if tool.Name == "entry_send" {
-			require.True(t, strings.HasPrefix(tool.Description, domain.PostingGuidance))
 			require.JSONEq(t, `{
                 "type":"object","required":["channel"],"additionalProperties":false,
                 "properties":{

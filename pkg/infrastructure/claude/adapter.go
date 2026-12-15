@@ -24,12 +24,12 @@ import (
 
 const MinimumVersion = "2.1.316"
 
-const subagentInstruction = `Claude Code delegation: use the Agent tool with subagent_type "worker" and run_in_background: true. Do not use forks or other subagent types.`
+const subagentInstruction = `Claude Code delegation: use the Agent tool only with subagent_type "worker" and run_in_background: true.`
 
 // In claude -p, a background nested subagent reports to the main session if it outlasts its spawner.
 // https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents
-const workerForegroundRule = "Run subagents with run_in_background: false so their results reach you. A background subagent that outlasts you reports to the main session. To run several at once, call them in one message." +
-	" You cannot continue a finished subagent, so start a new foreground subagent with the context it needs."
+const workerForegroundRule = "Run subagents with run_in_background: false so that their results reach you, and call several in one message to run them at once." +
+	" To follow up on a finished subagent, start a new one with the context it needs."
 
 func systemPrompt(prompt string) string {
 	if prompt == "" {
@@ -124,7 +124,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	// https://code.claude.com/docs/en/sub-agents#resume-subagents
 	agents, err := json.Marshal(map[string]any{"worker": map[string]any{
 		"description":     "Complete a delegated task and return the result to the main session.",
-		"prompt":          "Complete the delegated task. Use only read tools through the noctiluca CLI. Never post. Return your findings and any reply draft to the main session. " + workerForegroundRule,
+		"prompt":          "Complete the delegated task with read-only noctiluca tools, and never post. Return your findings and any reply draft to the main session. " + workerForegroundRule,
 		"disallowedTools": []string{"SendMessage"},
 		// Measured on CLI 2.1.330: Agent(run_in_background:true) in disallowedTools removes the whole Agent tool,
 		// and a hook "if" field with that rule never fires. So the hook command reads the tool input itself.

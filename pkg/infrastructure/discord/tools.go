@@ -32,12 +32,10 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`Channel, thread, and message arguments are bare numeric IDs. The input's channel and thread locate the conversation.
-Omit thread for top-level chat, including quick investigations and their results.
-Start a thread only for a project that spans days, or when asked. To start one, set thread to the input's message ID.
-For an existing thread, copy thread. In a DM, omit thread.
+	notes := fmt.Sprintf(`Pass bare numeric IDs. The input's channel and thread locate the conversation: copy thread to reply in a thread.
+Otherwise, and in a DM, reply at the top level, including quick investigations. Start a thread only for a project that spans days, or when asked, by setting thread to the input's message ID.
 Only user mentions notify.
-If an answer needs any tool besides %[1]s_send, first show that you started: call %[1]s_react with message_channel as channel and message as message.`, a.name)
+Before an answer uses any tool besides %[1]s_send, show that you started: react with %[1]s_react, passing message_channel as channel and message as message.`, a.name)
 	if a.config.Owner == "" {
 		return notes
 	}
@@ -105,7 +103,7 @@ func (a *adapter) Tools() []domain.Tool {
 		}}
 	}
 	return []domain.Tool{
-		makeTool("send", domain.PostingGuidance+" Send text or a local file at path, with text as its caption. With thread, post in that thread or start one from the message with that ID.", map[string]any{"channel": str, "thread": str, "text": str, "path": str}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		makeTool("send", "Send text or a local file at path, with text as its caption. With thread, post in that thread or start one from the message with that ID.", map[string]any{"channel": str, "thread": str, "text": str, "path": str}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
 			if in.Path != "" {
 				return a.upload(ctx, in)
 			}
