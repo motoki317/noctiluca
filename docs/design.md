@@ -20,6 +20,6 @@ Facts kept in [memory](memory.md) can confuse later runs, so the agent remembers
 Memory has two parts:
 
 - `core.md` is long-term memory: general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role. noctiluca loads it into every system prompt.
-- `short-term.md` is short-term memory: only the tasks in progress that no notification will bring back, with only the concrete details they need. A person holds about four things in mind at once ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)), and a model follows instructions less reliably as they grow in number ([IFScale](https://arxiv.org/abs/2507.11538)). So the agent keeps about four; when more pile up, it finishes tasks or moves their details to the external stores first.
+- `short-term.md` is short-term memory: only the tasks in progress that no notification will bring back, with only the concrete details they need. A step due at a set time goes to a `wake_at` note instead. A person holds about four things in mind at once ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)), and a model follows instructions less reliably as they grow in number ([IFScale](https://arxiv.org/abs/2507.11538)). So the agent keeps about four; when more pile up, it finishes tasks or moves their details to the external stores first.
 
 In the nightly [rest](schedules.md#rest), the agent turns your corrections into rules and drops outdated details.

@@ -28,7 +28,7 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"Other concrete facts, examples, and source links stay out of it. "+
 				"The heartbeat, the rest, and each scheduled task find the steps that you add for them through links in core.md. "+
 				"short-term.md is your short-term memory: the few tasks in progress. The heartbeat reads it to bring back the tasks that no input will bring back, so give each task one line that starts with `- ` and holds only the concrete details that a fresh session needs to resume it from its source. "+
-				"Leave out a task that a notification will bring back, such as a review you wait for. Keep about four lines; before you add more, finish a task or move its details to its source.\n"+
+				"Leave out a task that a notification will bring back, such as a review you wait for, and hand a step due at a set time to wake_at. Keep about four lines; before you add more, finish a task or move its details to its source.\n"+
 				"- Remember as little as possible, because each fact you keep can confuse a later run. Keep each fact in the external store whose role fits, as the owner's intents say, and read it there when you need it. "+
 				"private/ is that store for what only the owner and you are allowed to see. Organize what you keep with pointers to these stores, in whichever part of memory fits. "+
 				"Forget details that no later action needs, and fold facts that share a principle into that principle so that a later run still acts about the same. "+
