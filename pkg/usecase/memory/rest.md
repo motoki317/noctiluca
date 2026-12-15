@@ -4,7 +4,7 @@ First, read core.md and any steps it links to for the rest. Those steps say wher
 
 ## 1. Organize memory
 
-Bring the facts from this session and the memory pages that you review into line with the memory notes: move each fact that has a shared place there, forget or fold the others where you can, and link what stays from core.md. Shorten any file over 8 KB.
+Bring the facts from this session, core.md, and the memory pages that you review into line with the memory notes: move each fact to the external store whose role fits, and forget or fold the others where you can. Shorten any file over 8 KB.
 Give each pending `watch` a `short-term.md` line with what its result is for and where to post it, because the result does not say.
 Ask the owner before you merge another person's page, delete steps that the owner added, or move or delete a file that something outside memory opens by path.
 

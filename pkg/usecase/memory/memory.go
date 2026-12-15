@@ -24,12 +24,15 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 			fmt.Fprintf(&context, "Memory notes:\n"+
 				"- Your memory is the Git repository in %q. After a rest, you know only this system prompt and what you read there. "+
 				"This prompt includes core.md and owner/ as of process start. Only the owner edits owner/, so propose changes to the owner.\n"+
-				"- Remember as little as possible, because each fact you keep can confuse a later run. Forget details that no later action needs, and fold facts that share a principle into that principle so that a later run still acts about the same. "+
+				"- core.md is your long-term memory: general principles and ways of working that you have learned, abstracted from the cases that taught them, plus a few pointers to which external store to check first and each platform's role. "+
+				"Other concrete facts, examples, and source links stay out of it. "+
+				"The heartbeat, the rest, and each scheduled task find the steps that you add for them through links in core.md. "+
+				"short-term.md is your short-term memory: the few tasks in progress. The heartbeat reads it to bring back the tasks that no input will bring back, so give each task one line that starts with `- ` and holds only the concrete details that a fresh session needs to resume it from its source.\n"+
+				"- Remember as little as possible, because each fact you keep can confuse a later run. Keep each fact in the external store whose role fits, as the owner's intents say, and read it there when you need it. "+
+				"private/ is that store for what only the owner and you are allowed to see. Organize what you keep with pointers to these stores, in whichever part of memory fits. "+
+				"Forget details that no later action needs, and fold facts that share a principle into that principle so that a later run still acts about the same. "+
 				"Keep the exact commands, numbers, and names in what stays, and shorten only by forgetting, folding, and moving.\n"+
-				"- Memory keeps what has no shared place. core.md holds the principles that every turn needs, each linked to where the owner taught it. It also links to the other pages so that each task, schedule, heartbeat, or rest finds what it needs when it needs it. "+
-				"private/ holds the other principles and private facts, organized by theme.\n"+
-				"- The heartbeat reads short-term.md to bring back the tasks that no input will bring back. Give each one line that starts with `- ` and lets a fresh session resume it from its source, and keep the file to the few tasks in progress.\n"+
-				"- Subagents and background commands also commit here, so stage only your own paths and hunks, and commit each change with a message that says why.\n", memory.Dir())
+				"- Subagents and background commands also commit here, so stage only your own paths and hunks, and commit each change with a message that says why and links its source, such as the conversation where the owner taught it.\n", memory.Dir())
 			if hasRemote {
 				context.WriteString("- Push after each commit to the remote, a backup that only you write. If a push is rejected, run `git push --force-with-lease`.\n")
 			}
