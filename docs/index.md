@@ -2,7 +2,7 @@
 layout: home
 hero:
   name: noctiluca
-  tagline: A lightweight wrapper around your coding agent that sleeps, dreams, and learns by itself.
+  tagline: A lightweight wrapper that lets your coding agent live in your chat and learn by itself.
   image:
     light: /logo.svg
     dark: /logo-dark.svg
