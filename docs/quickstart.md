@@ -65,8 +65,7 @@ noctiluca --config ~/.config/noctiluca/config.yaml run
 
 ```sh [Docker]
 # If `id -u` is not 1000, run the chown from step 1 again first.
-# --init reaps the processes that the agent's commands leave behind.
-docker run --rm -it --init -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
+docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
 ```
 
 :::

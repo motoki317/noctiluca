@@ -3,20 +3,19 @@
 ## Run
 
 ```sh
-docker run -d --name noctiluca --init --restart unless-stopped -e TZ=Asia/Tokyo \
+docker run -d --name noctiluca --restart unless-stopped -e TZ=Asia/Tokyo \
   -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
 docker logs -f noctiluca
 ```
 
 - `-v ~/.config/noctiluca:/home/noctiluca` mounts the noctiluca directory as the home directory. The config, tokens, database, memory, model CLI, and its login all live there. The image runs `noctiluca run` with `/home/noctiluca/config.yaml`.
-- `--init` reaps the processes that the agent's commands leave behind. Without it, they remain as zombies.
 - `--restart unless-stopped` restarts the container when it exits and when the Docker daemon starts, unless you stopped it with `docker stop`.
 - `-e TZ` sets the time zone that the agent sees on each input. Default UTC.
 - `--env-file ~/.config/noctiluca/environment` passes the tokens that the config reads with `env`, one unquoted `NAME=value` line each.
 
 After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`.
 
-The image `ghcr.io/motoki317/noctiluca` is published for `linux/amd64` and `linux/arm64`, as `latest` and as each release's version tag, such as `v1.2.3`. It contains noctiluca, Git, curl, CA certificates, and the Debian base commands.
+The image `ghcr.io/motoki317/noctiluca` is published for `linux/amd64` and `linux/arm64`, as `latest` and as each release's version tag, such as `v1.2.3`. It contains noctiluca, tini, Git, curl, CA certificates, and the Debian base commands.
 
 ## File ownership
 
