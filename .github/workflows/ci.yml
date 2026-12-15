@@ -42,7 +42,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: docker build .
+      - run: docker build -t noctiluca .
+      - name: Check that PID 1 reaps orphaned children
+        run: |
+          docker run --rm -i noctiluca sh -eu <<'EOF'
+          test "$(cat /proc/1/comm)" = tini
+          pid=$(sh -c 'sleep 60 >/dev/null & echo $!')
+          grep -E '^PPid:[[:space:]]+1$' /proc/$pid/status
+          kill -KILL "$pid"
+          timeout 5 tail --pid="$pid" -f /dev/null
+          EOF
 
   docs:
     runs-on: ubuntu-latest
