@@ -26,7 +26,6 @@ type backfillTarget struct {
 
 func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 	now := time.Now()
-	oldest := now.Add(-backfillWindow)
 	conversations, err := a.history.ListConversations(ctx, a.name)
 	if err != nil {
 		slog.WarnContext(ctx, "List Slack backfill conversations failed", "error", err)
@@ -43,7 +42,7 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 	for _, conversation := range conversations {
 		refs = append(refs, conversation.Ref)
 	}
-	threads, err := a.history.ListThreads(ctx, a.name, oldest)
+	threads, err := a.history.ListThreads(ctx, a.name, now.Add(-backfillWindow))
 	if err != nil {
 		slog.WarnContext(ctx, "List Slack backfill threads failed", "error", err)
 	}
@@ -58,33 +57,39 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 			continue
 		}
 		seen[ref] = true
-		channel, thread, err := a.destination(ref)
-		if err != nil {
-			slog.WarnContext(ctx, "Resolve Slack backfill conversation failed", "conversation", ref, "error", err)
-			continue
+		if target, ok := a.backfillTarget(ctx, ref, now); ok {
+			targets = append(targets, target)
 		}
-		last, err := a.history.LatestMessageTime(ctx, ref)
-		if err != nil {
-			slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
-			continue
-		}
-		if thread != "" {
-			sent, err := a.history.ListOutbound(ctx, ref, 1)
-			if err != nil {
-				slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
-				continue
-			}
-			if len(sent) > 0 && sent[0].SentAt.After(last) {
-				last = sent[0].SentAt
-			}
-		}
-		since := oldest
-		if last.After(since) {
-			since = last
-		}
-		targets = append(targets, backfillTarget{channel: channel, thread: thread, since: since, until: now})
 	}
 	return targets
+}
+
+func (a *adapter) backfillTarget(ctx context.Context, ref domain.ConversationRef, now time.Time) (backfillTarget, bool) {
+	channel, thread, err := a.destination(ref)
+	if err != nil {
+		slog.WarnContext(ctx, "Resolve Slack backfill conversation failed", "conversation", ref, "error", err)
+		return backfillTarget{}, false
+	}
+	last, err := a.history.LatestMessageTime(ctx, ref)
+	if err != nil {
+		slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
+		return backfillTarget{}, false
+	}
+	if thread != "" {
+		sent, err := a.history.ListOutbound(ctx, ref, 1)
+		if err != nil {
+			slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
+			return backfillTarget{}, false
+		}
+		if len(sent) > 0 && sent[0].SentAt.After(last) {
+			last = sent[0].SentAt
+		}
+	}
+	since := now.Add(-backfillWindow)
+	if last.After(since) {
+		since = last
+	}
+	return backfillTarget{channel: channel, thread: thread, since: since, until: now}, true
 }
 
 func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consume func(context.Context, domain.InboundEvent) error) error {
