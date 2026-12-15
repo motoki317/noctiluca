@@ -11,7 +11,7 @@ Strong models such as Claude Opus 5.5 can now decide from their owner's instruct
 
 You talk to one agent, so it must know everything it has received and posted. Every conversation, schedule, and background result goes to one session, one turn at a time. A turn never waits, because a waiting turn blocks every conversation.
 
-The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work. noctiluca gives only this intent and leaves how to delegate to the model.
+The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work. The session itself works on about as many tasks as short-term memory holds, and its subagents and background commands carry the rest. noctiluca gives only this intent and leaves how to delegate to the model.
 
 ## Memory: remember little, find it when needed
 
@@ -20,6 +20,6 @@ Facts kept in [memory](memory.md) can confuse later runs, so the agent remembers
 Memory has two parts:
 
 - `core.md` is long-term memory: general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role. noctiluca loads it into every system prompt.
-- `short-term.md` is short-term memory: only the tasks in progress that no notification will bring back, with only the concrete details they need. Like a person, who holds about seven things in mind at once, the agent keeps about seven; when more pile up, it finishes tasks or moves their details to the external stores first, because a longer list loses accuracy and gets forgotten.
+- `short-term.md` is short-term memory: only the tasks in progress that no notification will bring back, with only the concrete details they need. A person holds about four things in mind at once ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)), and a model follows instructions less reliably as they grow in number ([IFScale](https://arxiv.org/abs/2507.11538)). So the agent keeps about four; when more pile up, it finishes tasks or moves their details to the external stores first.
 
 In the nightly [rest](schedules.md#rest), the agent turns your corrections into rules and drops outdated details.
