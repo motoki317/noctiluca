@@ -52,7 +52,6 @@ func TestProviders(t *testing.T) {
 	assert.Equal(t, "chat: channel=400 thread=300 message=600 message_channel=300", info.Location)
 	notes := a.ToolNotes(t.Context())
 	assert.Contains(t, notes, "Owner DM: use chat_send with channel=900 and no thread.")
-	assert.Contains(t, a.Tools()[0].Description, domain.PostingGuidance)
 	assert.Equal(t, "#room", info.Conversation)
 	assert.Equal(t, "Nickname", info.Sender)
 	assert.Equal(t, "hello", info.ThreadText)

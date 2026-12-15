@@ -440,7 +440,6 @@ func TestToolPermissionsAndSchemas(t *testing.T) {
 		var props map[string]any
 		switch tool.Name {
 		case "entry_send":
-			require.True(t, strings.HasPrefix(tool.Description, domain.PostingGuidance))
 			props = map[string]any{"channel": str, "thread": str, "text": str, "path": str}
 		case "entry_read":
 			props = map[string]any{"channel": str, "thread": str, "before": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100}}

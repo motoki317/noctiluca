@@ -29,26 +29,31 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.Contains(t, prompt, "Memory: core.md\nMemory index")
 	require.Contains(t, prompt, "Session and messaging notes:\nMessaging instructions")
 	require.Contains(t, prompt, "Hook instructions")
-	require.Contains(t, prompt, "owner/ holds the owner's handwritten files. Never edit, move, or delete them.")
-	require.Contains(t, prompt, "Memory holds three kinds of things that you still need: the concrete tasks you are working on, the general principles you act by, and private facts")
-	require.Contains(t, prompt, "Put every other fact once, where most of the people and agents allowed to see it will look")
-	require.Contains(t, prompt, "core.md:")
-	require.Contains(t, prompt, "short-term.md: at most ten tasks")
-	require.Contains(t, prompt, "Give each task one line that starts with `- `")
-	require.Contains(t, prompt, "schedules/heartbeat.md")
-	require.Contains(t, prompt, "schedules/rest.md")
-	require.Contains(t, prompt, "Shorten memory without changing what a later run does:")
-	require.Contains(t, prompt, "Commit each change with a message that says why.")
-	require.Contains(t, prompt, "commit only the paths you changed.")
-	require.Contains(t, prompt, "stage only your own hunks, and commit only what you staged. Retry if git reports a lock.")
-	require.Contains(t, prompt, "Follow the rest procedure only when the nightly schedule sends it.\n")
+	for _, rule := range []string{
+		"Only the owner edits owner/, so propose changes to the owner.",
+		"Keep in memory only what later runs need and no shared place should hold: tasks in progress, the principles you act by, and private facts.",
+		"Put any other fact once, where the people allowed to see it will look",
+		"- core.md holds the principles that every turn needs",
+		"- short-term.md holds at most ten tasks",
+		"one line that starts with `- `",
+		"Add the line when you take on the task",
+		"schedules/heartbeat.md and schedules/rest.md",
+		"Forget whole facts that no later action needs, such as ones too fine or too minor to change what a run does. " +
+			"Fold facts that share a principle into that principle, so that a later run still acts about the same. " +
+			"In each fact that stays, keep the exact commands, numbers, and names that a run acts on. " +
+			"Shorten memory only by forgetting, folding, and moving facts to where they belong. A file over 8 KB is due for this.\n",
+		"Commit each change with a message that says why.",
+		"stage only your own paths and hunks, and retry if git reports a lock.",
+	} {
+		require.Contains(t, prompt, rule)
+	}
 	prompt, err = memoryusecase.Prompt(nil, "", nil)(t.Context(), domain.ToolSession{})
 	require.NoError(t, err)
 	require.NotContains(t, prompt, "Memory notes:")
 }
 
 func TestPromptRemoteBackup(t *testing.T) {
-	const bullet = "- The memory repository pushes to a remote backup that nothing else writes. Push after each commit. If a push is rejected, run `git push --force-with-lease`. Never pull. If a push fails for another reason, tell the owner.\n"
+	const bullet = "- The memory repository pushes to a remote backup that nothing else writes. Push after each commit. If a push is rejected, run `git push --force-with-lease`. Never pull. Tell the owner about any other push failure.\n"
 	store, err := memory.New(t.Context(), memory.Config{Path: t.TempDir()})
 	require.NoError(t, err)
 	assemble := memoryusecase.Prompt(store, "", nil)

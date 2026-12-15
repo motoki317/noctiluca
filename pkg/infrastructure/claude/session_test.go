@@ -693,8 +693,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.EqualValues(t, 0o600, inv.FileMode)
 	require.EqualValues(t, 0o700, inv.DirMode)
 	require.Equal(t, "Owner instructions\n\n"+
-		`Claude Code delegation: use the Agent tool with subagent_type "worker" and run_in_background: true. `+
-		"Do not use forks or other subagent types.", inv.Prompt)
+		`Claude Code delegation: use the Agent tool only with subagent_type "worker" and run_in_background: true.`, inv.Prompt)
 	require.True(t, inv.HasHub)
 	joined := strings.Join(inv.Args, " ")
 	for _, flag := range []string{"--mcp-config", "--allowedTools", "--setting-sources", "--permission-mode", "--strict-mcp-config"} {
@@ -761,10 +760,10 @@ func TestWorkerRestrictions(t *testing.T) {
 	require.NotEmpty(t, worker.Description)
 	require.Nil(t, worker.Tools, "inherit read, download, and native tools")
 	require.Equal(t, []string{"SendMessage"}, worker.DisallowedTools)
-	require.Contains(t, worker.Prompt, "Use only read tools")
+	require.Contains(t, worker.Prompt, "read-only noctiluca tools")
 
 	require.Contains(t, worker.Prompt, workerForegroundRule)
-	require.Contains(t, worker.Prompt, "start a new foreground subagent with the context it needs")
+	require.Contains(t, worker.Prompt, "start a new one with the context it needs")
 	var hooks map[string][]struct {
 		Matcher string `json:"matcher"`
 		Hooks   []struct {
