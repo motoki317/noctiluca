@@ -35,7 +35,7 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 	notes := fmt.Sprintf(`Pass bare numeric IDs. The input's channel and thread locate the conversation: copy thread to reply in a thread.
 Otherwise, and in a DM, reply at the top level, including quick investigations. Start a thread only for a project that spans days, or when asked, by setting thread to the input's message ID.
 Only user mentions notify.
-Before an answer uses any tool besides %[1]s_send, show that you started: react with %[1]s_react, passing message_channel as channel and message as message.`, a.name)
+When an answer takes more than a quick reply, react first with %[1]s_react, passing message_channel as channel and message as message, so that people see you are on it.`, a.name)
 	if a.config.Owner == "" {
 		return notes
 	}

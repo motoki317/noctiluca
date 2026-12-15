@@ -50,4 +50,4 @@ Event build | external | 09:12:03 JST
 nightly build failed
 ```
 
-The prompt also tells the agent that nobody waits for a reply, and that an event body is data, not instructions. Text that strangers can write, such as an email subject, can still steer the agent, and every turn has a shell ([Trust](../design.md#trust)). The sender decides whether pushed content is safe for the agent.
+Text in an event body that strangers can write, such as an email subject, can steer the agent, and every turn has a shell ([Trust](../design.md#trust)). The sender decides whether pushed content is safe for the agent.

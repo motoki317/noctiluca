@@ -44,9 +44,9 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`In an existing thread, copy thread_ts. In a DM, reply where the input arrived. To a top-level channel input, answer chat and quick questions at the top level, and for work, start a thread by setting thread_ts to its timestamp.
+	notes := fmt.Sprintf(`To reply in a thread, pass its thread_ts. To a top-level input, reply at the top level, or start a thread by setting thread_ts to its timestamp.
 Write %[1]s_send and %[1]s_edit text in the Markdown that %[1]s_send describes, not in the Slack mrkdwn that inputs and read tools show.
-Before an answer uses any tool besides %[1]s_send and %[1]s_edit, call %[1]s_set_status.`, a.name)
+When an answer takes more than a quick reply, call %[1]s_set_status first, so that people see you are on it.`, a.name)
 	if a.owner == "" {
 		return notes
 	}
