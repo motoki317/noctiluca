@@ -37,6 +37,7 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.Contains(t, prompt, "Give each task one line that starts with `- `")
 	require.Contains(t, prompt, "schedules/heartbeat.md")
 	require.Contains(t, prompt, "schedules/rest.md")
+	require.Contains(t, prompt, "Shorten memory without changing what a later run does:")
 	require.Contains(t, prompt, "Commit each change with a message that says why.")
 	require.Contains(t, prompt, "commit only the paths you changed.")
 	require.Contains(t, prompt, "stage only your own hunks, and commit only what you staged. Retry if git reports a lock.")
