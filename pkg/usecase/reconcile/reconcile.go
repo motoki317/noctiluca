@@ -506,6 +506,7 @@ func (r *Reconciler) handleInputAcknowledgement(ctx context.Context, p *process,
 	if p.turn != nil && p.turnStarted {
 		p.turn.Continuations = max(p.turn.Continuations, item.Payload.Continuations)
 	}
+	// A started input is never resent, because a second run can post duplicate chat messages.
 	return r.inbox.Delivered(ctx, item.ID, r.state(p))
 }
 
