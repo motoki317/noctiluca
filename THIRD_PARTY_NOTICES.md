@@ -115,6 +115,9 @@ The heartbeat and rest procedure texts in `pkg/usecase/memory/` are original and
 | [Claude Code subagents](https://code.claude.com/docs/en/sub-agents) | Background delegation with standalone briefs, bounded results, and follow-ups to the same subagent. |
 | [Anthropic's multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system) | Selective delegation, disjoint work, and evidence checks before the main session uses a draft. |
 | [Mem0](https://arxiv.org/abs/2504.19413) | Each new memory item compared with its existing home and resolved by one of four operations: add, update, delete, or nothing. |
+| [Generative Agents](https://arxiv.org/abs/2304.03442) | Memories folded into higher-level principles that guide later behavior. |
+| [Richards and Frankland, "The Persistence and Transience of Memory"](https://doi.org/10.1016/j.neuron.2017.04.037) | Forgetting detail that does not change later decisions, so that memory generalizes. |
+| [Anthropic, "Effective context engineering for AI agents"](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) | Prompts kept to the smallest set of high-signal instructions, stated at the right altitude. |
 
 ## Go dependencies
 

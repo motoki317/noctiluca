@@ -36,7 +36,7 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 Post chat and quick answers to channel. For a report on requested work, set quote_message_id to message_id. In a DM, omit quote_message_id.
 Text uses Markdown and @username mentions. The 10000-character limit includes file and quote URLs.
 A file ID is the UUID in a /files/<id> URL in message text.
-If an answer needs any tool besides %[1]s_send, first show that you started: add a stamp to the input message_id with %[1]s_react.`, a.name)
+Before an answer uses any tool besides %[1]s_send, show that you started: add a stamp to the input message_id with %[1]s_react.`, a.name)
 	if a.config.Owner == "" {
 		return notes
 	}
@@ -97,7 +97,7 @@ func (a *adapter) Tools() []domain.Tool {
 		}}
 	}
 	return []domain.Tool{
-		tool("send", domain.PostingGuidance+" Post Markdown in a channel. With path, upload the local file and include its URL in the post.", map[string]any{"channel": id, "text": str, "path": str, "quote_message_id": id}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("send", "Post Markdown in a channel. With path, upload the local file and include its URL in the post.", map[string]any{"channel": id, "text": str, "path": str, "quote_message_id": id}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
 			if in.Path != "" {
 				if strings.TrimSpace(in.Path) == "" {
 					return nil, errors.New("path is required")

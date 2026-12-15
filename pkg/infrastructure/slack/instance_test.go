@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -64,12 +63,9 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Len(t, tools, len(suffixes))
 	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)
-		if suffix == "send" {
-			require.True(t, strings.HasPrefix(tools[i].Description, domain.PostingGuidance))
-		}
 	}
 	edit := tools[len(tools)-1]
-	require.Equal(t, `Replace the text of a message that you posted. To correct or update your post, rewrite it in place as clean final text, with no "edit:" marks or notes on what changed. Instead of text, set broadcast to also show your thread reply in the channel.`, edit.Description)
+	require.Equal(t, `Rewrite a message that you posted as clean final text that reads as if first posted. Instead of text, set broadcast to also show your thread reply in the channel.`, edit.Description)
 	require.JSONEq(t, `{
 		"type":"object",
 		"properties":{
@@ -83,15 +79,14 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	}`, string(edit.InputSchema))
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
-	require.Contains(t, notes, "Never type a user ID from memory")
-	require.Contains(t, notes, "@handle or copy <@U…|name>")
-	require.Contains(t, namedTool(t, a, "support_2_send").Description, "confirm_mentions")
+	require.Contains(t, notes, "@handle or with a <@U…|name> copied from an input")
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
-	require.Contains(t, notes, "For work, set thread_ts to timestamp")
-	require.Contains(t, notes, "where the input arrived.\nWrite support_2_send and support_2_edit text, including file captions, in Markdown")
-	require.Contains(t, notes, "call support_2_set_status once when you decide to answer")
-	require.Contains(t, notes, "same thread_ts as support_2_send")
-	require.Contains(t, notes, "omit thread_ts and pass the input timestamp")
+	require.Contains(t, notes, "for work, start a thread by setting thread_ts to its timestamp")
+	require.Contains(t, notes, "Write support_2_send and support_2_edit text, including file captions, in Markdown")
+	require.Contains(t, notes, "Before an answer uses any tool besides support_2_send and support_2_edit, call support_2_set_status.")
+	status := namedTool(t, a, "support_2_set_status").Description
+	require.Contains(t, status, "the thread_ts that support_2_send will use")
+	require.Contains(t, status, "omit thread_ts and pass the input timestamp")
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {

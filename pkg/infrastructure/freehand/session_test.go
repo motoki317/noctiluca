@@ -273,7 +273,7 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	}
 	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\nFreeHand harness notes:"))
 	quoted := path + ` --profile 'owner'\''s workspace' ''`
-	require.Contains(t, calls[0].Stdin, "delegated run can use noctiluca read tools")
+	require.Contains(t, calls[0].Stdin, "Include the CLI path and read-only instructions in the brief.")
 	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p - < brief.md > answer.md`")
 	require.Contains(t, calls[0].Stdin, "Keep these instructions in the transcript.")
 	require.True(t, strings.HasSuffix(calls[0].Stdin, "\n\nfirst input"))

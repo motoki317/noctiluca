@@ -221,9 +221,7 @@ func TestConversationFlow(t *testing.T) {
 	s := take(t, f.model.opened)
 	require.NotContains(t, take(t, s.inputs).Text, "fresh context")
 	require.Contains(t, s.config.SystemPrompt, "fresh context")
-	require.Contains(t, s.config.SystemPrompt,
-		"Long context lowers the quality of your work without your noticing. For compact, a break is a point where nothing you started in this context is half-done and every reply it owes is posted. "+
-			"Running background tasks and subagents do not prevent a break. Do not rest because of long context.\n\nDelegation:")
+	require.Contains(t, s.config.SystemPrompt, "- compact: "+f.hub.tools["compact"].Description+"\n")
 	require.True(t, f.hub.active(domain.MainSessionKey))
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
