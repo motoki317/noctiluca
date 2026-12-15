@@ -136,6 +136,25 @@ noctiluca trusts a bot in `bots` in every channel. If people you do not trust ca
 
 `trust: null` is an error. Omit the key instead.
 
+### require_mention
+
+Default `false`. When `true`, channels in the entry start turns only for:
+
+- a mention of the bot
+- a post in a thread the bot takes part in
+- a reaction to the bot's post or a click on its [choice buttons](reference/platforms.md#slack-choice-buttons)
+
+A top-level post without a mention does not start a turn, even from the owner. DMs always start turns.
+
+You can set `require_mention` for a single channel in [`conversations`](#conversations), for example to start turns on every post in a team channel:
+
+```yaml
+    require_mention: true
+    conversations:
+      - id: C0123TEAM
+        require_mention: false
+```
+
 ### conversations
 
 Overrides for single channels or DMs. Each override also covers the threads in that conversation.
@@ -158,7 +177,7 @@ Overrides for single channels or DMs. Each override also covers the threads in t
 |---|---|
 | `id` | **Required.** The channel ID, unique within the entry. Slack: `C…`, `D…`, or `G…`. Discord: a numeric ID. traQ: a UUID. |
 | `ignore` | `true` ignores every message, including the owner's. An ignored conversation allows only `id` and `ignore`. |
-| `require_mention` | `true` starts a turn only on a mention of the bot, even for the owner. Reactions start no turns. |
+| `require_mention` | Replaces the entry's [`require_mention`](#require-mention) in this conversation. Omit it to keep the entry's value. |
 | `trust` | Replaces the entry's `trust` in this conversation. Omit it to keep the entry's `trust`. |
 
 ## model

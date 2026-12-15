@@ -14,7 +14,7 @@ Applying the manifest to an existing app replaces the app's scopes and removes a
 
 ### Slack choice buttons
 
-On a text post, `slack_send` accepts `choices`, a list of one to five button labels of up to 75 characters each. The first click that passes the channel's trust rules sends a new input to the agent in the post's thread. A click does not count as a mention.
+On a text post, `slack_send` accepts `choices`, a list of one to five button labels of up to 75 characters each. The first click that passes the channel's trust rules sends a new input to the agent in the post's thread.
 
 Slack replaces the buttons with the user and their choice. `slack_edit` keeps the buttons or the recorded choice when changing the text.
 

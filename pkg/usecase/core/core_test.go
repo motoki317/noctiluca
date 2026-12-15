@@ -296,7 +296,6 @@ func TestChannelThreadsShareProcessAndResumeAfterExit(t *testing.T) {
 func TestAnySenderAcceptRules(t *testing.T) {
 	config := Messaging{Name: "test", Adapter: &fakeMessaging{}, Owner: "owner", Trust: domain.AcceptRule{AnySender: true},
 		Rules: map[domain.ConversationRef]domain.AcceptRule{
-			"test:mention": {AnySender: true, RequireMention: true},
 			"test:blocked": {AnySender: true, Ignore: true},
 			"test:empty":   {},
 		}}
@@ -314,8 +313,6 @@ func TestAnySenderAcceptRules(t *testing.T) {
 		{"test:room", "new-bot", domain.SenderBot, false, true},
 		{"test:room", "owner", "", true, false},
 		{"test:room", "stranger", "unknown", true, false},
-		{"test:mention", "owner", domain.SenderHuman, false, false},
-		{"test:mention", "stranger", domain.SenderHuman, true, true},
 		{"test:blocked", "stranger", domain.SenderHuman, true, false},
 		{"test:empty", "owner", domain.SenderHuman, false, true},
 		{"test:empty", "stranger", domain.SenderHuman, true, false},
@@ -329,12 +326,45 @@ func TestAnySenderAcceptRules(t *testing.T) {
 	}
 }
 
+func TestRequireMention(t *testing.T) {
+	config := Messaging{Name: "test", Adapter: &fakeMessaging{}, Owner: "owner", Trust: domain.AcceptRule{RequireMention: true},
+		Rules: map[domain.ConversationRef]domain.AcceptRule{"test:loud": {}}}
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, c.Shutdown(t.Context())) })
+	for _, tc := range []struct {
+		name                              string
+		channel                           domain.ConversationRef
+		kind                              domain.InboundEventKind
+		thread, direct, mention, accepted bool
+	}{
+		{"top-level post", "test:room", domain.InboundEventMessage, false, false, false, false},
+		{"top-level edit", "test:room", domain.InboundEventMessageEdited, false, false, false, false},
+		{"top-level mention", "test:room", domain.InboundEventMessage, false, false, true, true},
+		{"edit adding a mention", "test:room", domain.InboundEventMessageEdited, false, false, true, true},
+		{"thread post", "test:room", domain.InboundEventMessage, true, false, false, true},
+		{"reaction", "test:room", domain.InboundEventReaction, false, false, false, true},
+		{"DM post", "test:dm", domain.InboundEventMessage, false, true, false, true},
+		{"override off", "test:loud", domain.InboundEventMessage, false, false, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := message(tc.channel, "owner", "")
+			e.Kind, e.Direct, e.MentionsMe = tc.kind, tc.direct, tc.mention
+			if tc.thread {
+				e.Conversation, e.Parent = tc.channel+":thread", tc.channel
+			}
+			_, ok := c.(*core).accepted(e)
+			require.Equal(t, tc.accepted, ok)
+		})
+	}
+}
+
 func TestAcceptRules(t *testing.T) {
 	h := &fakeHub{tools: make(map[string]domain.Tool)}
 	m := &fakeMessaging{}
 	config := Messaging{Owner: "owner", Trust: domain.AcceptRule{Users: []string{"friend"}, Groups: []string{"team"}, Bots: []string{"bot"}},
 		UserGroups: map[string][]string{"team": {"member", "group-bot"}}, Rules: map[domain.ConversationRef]domain.AcceptRule{
-			"test:room": {Groups: []string{"team"}, RequireMention: true}, "test:bots": {Bots: []string{"bot"}},
+			"test:room": {Groups: []string{"team"}}, "test:bots": {Bots: []string{"bot"}},
 			"test:empty": {}, "test:blocked": {Ignore: true}}}
 	config.Name, config.Adapter = "test", m
 	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, h, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
@@ -346,7 +376,7 @@ func TestAcceptRules(t *testing.T) {
 		user               string
 		bot, mention, want bool
 	}{
-		{"test:room", "member", false, true, true}, {"test:room", "member", false, false, false}, {"test:room", "outsider", false, true, false},
+		{"test:room", "member", false, false, true}, {"test:room", "outsider", false, true, false},
 		{"test:bots", "bot", true, false, true},
 		{"test:bots", "bot", false, false, false}, {"test:blocked", "owner", false, false, false},
 		{"test:blocked", "friend", false, true, false},
@@ -355,7 +385,7 @@ func TestAcceptRules(t *testing.T) {
 		{"test:unknown", "bot", true, false, true}, {"test:unknown", "friend", true, false, false},
 		{"test:unknown", "group-bot", true, false, false}, {"test:unknown", "owner", true, false, false},
 		{"test:room", "friend", false, true, false}, {"test:room", "owner", false, true, true},
-		{"test:room", "owner", false, false, false}, {"test:empty", "owner", false, false, true},
+		{"test:empty", "owner", false, false, true},
 		{"test:empty", "friend", false, true, false},
 		{"test:empty", "bot", true, true, false},
 	} {
@@ -426,7 +456,7 @@ func TestShutdownDuringInput(t *testing.T) {
 type unusedInbox struct{ domain.InboxRepository }
 
 func TestSharedSourceReceipt(t *testing.T) {
-	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room:": {Users: []string{"member"}}, "test:quiet:": {RequireMention: true}}}}, fixtureOptions{})
+	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room:": {Users: []string{"member"}}}}}, fixtureOptions{})
 	f.messaging.in <- message("test:room:", "owner", "ready")
 	s := take(t, f.model.opened)
 	take(t, s.inputs)
@@ -434,7 +464,7 @@ func TestSharedSourceReceipt(t *testing.T) {
 		channel, user string
 		want          bool
 	}{
-		{"quiet", "owner", false}, {"room", "other", false}, {"room", "member", true}, {"room", "owner", false},
+		{"room", "other", false}, {"room", "member", true}, {"room", "owner", false},
 	} {
 		e := message(domain.NewConversationRef("test", tc.channel, "thread"), tc.user, "selected")
 		e.Parent = domain.NewConversationRef("test", tc.channel, "")

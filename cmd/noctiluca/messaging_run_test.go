@@ -35,7 +35,8 @@ func TestRunMultipleMessagingInstances(t *testing.T) {
     slack:
       app_token: {env: support_APP}
       bot_token: {env: support_BOT}
-    conversations: [{id: COWNER, trust: {}}]
+    require_mention: true
+    conversations: [{id: COWNER, require_mention: false, trust: {}}]
   - name: slack
     type: slack
     owner: U_OWNER
@@ -137,19 +138,21 @@ heartbeat: {enabled: false}
 			t.Fatal("socket startup timed out", name)
 		}
 		for i, tc := range []struct {
-			channel, user, bot, thread string
-			accepted                   bool
+			channel, user, bot, thread, text string
+			accepted                         bool
 		}{
-			{"DDIRECT", owners[name], "", "", name == "support"},
-			{"C_UNLISTED", "U_MEMBER", "B_OTHER", "", name == "support"},
-			{"COWNER", "U_MEMBER", "", "", name == "slack"},
-			{"COWNER", owners[name], "", "1.2", true},
+			{"DDIRECT", owners[name], "", "", "hello", name == "support"},
+			{"C_UNLISTED", "U_MEMBER", "B_OTHER", "", "<@U_BOT> hello", name == "support"},
+			{"C_UNLISTED", owners[name], "", "", "hello", name == "slack"},
+			{"COWNER", "U_MEMBER", "", "", "<@U_BOT> hello", name == "slack"},
+			{"COWNER", owners[name], "", "", "hello", true},
+			{"COWNER", owners[name], "", "1.2", "<@U_BOT> hello", true},
 		} {
 			channel := tc.channel
 			id := fmt.Sprintf("shared-%d", i)
 			require.NoError(t, socket.WriteJSON(map[string]any{"type": "events_api", "envelope_id": id, "payload": map[string]any{
 				"type": "event_callback", "event_id": id, "event": map[string]any{
-					"type": "message", "channel": channel, "user": tc.user, "bot_id": tc.bot, "text": "<@U_BOT> hello", "ts": fmt.Sprintf("1.%d", i), "thread_ts": tc.thread,
+					"type": "message", "channel": channel, "user": tc.user, "bot_id": tc.bot, "text": tc.text, "ts": fmt.Sprintf("1.%d", i), "thread_ts": tc.thread,
 				},
 			}}))
 			require.Eventually(t, func() bool {
