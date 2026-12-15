@@ -178,8 +178,8 @@ func TestMergedToolSchemas(t *testing.T) {
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
 		{"slack_set_status", map[string]any{"channel": str, "thread_ts": str, "timestamp": str,
-			"status": map[string]any{"type": "string", "maxLength": 50},
-			"title":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "Short summary shown as the thread's title."}}, []string{"channel", "status"}},
+			"remove": boolean,
+			"title":  map[string]any{"type": "string", "minLength": 1, "maxLength": 200, "description": "Short summary shown as the thread's title."}}, []string{"channel"}},
 		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": 5, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 75}}, "channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -400,6 +400,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, body, 0o600))
 	missingInfo := false
 	botReadScope := true
+	var statuses []string
 	a := apiInstance(t, name, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/upload" {
 			require.Equal(t, "Bearer xoxb-test", r.Header.Get("Authorization"))
@@ -417,7 +418,8 @@ func TestSendUploadAndHistory(t *testing.T) {
 			require.Equal(t, "xoxb-test", r.Form.Get("token"))
 		}
 		switch r.URL.Path {
-		case "/assistant.threads.setStatus":
+		case "/agents.sessions.setStatus":
+			statuses = append(statuses, r.Form.Get("status"))
 			_, _ = io.WriteString(w, `{"ok":true}`)
 		case "/conversations.info":
 			_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"photos"}}`)
@@ -460,12 +462,10 @@ func TestSendUploadAndHistory(t *testing.T) {
 		}
 	}, true)
 	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": "**photo**"}
-	status := toolInput{Channel: args["channel"], Thread: args["thread_ts"], Status: "Uploading"}
-	_, err := a.setStatus(t.Context(), status)
+	_, err := a.setStatus(t.Context(), toolInput{Channel: args["channel"], Thread: args["thread_ts"]})
 	require.NoError(t, err)
 	result := invoke(t, a, name+"_send", args)
-	_, err = a.updateStatus(t.Context(), status)
-	require.ErrorContains(t, err, "no active status")
+	require.Equal(t, []string{"processing", "active"}, statuses)
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
@@ -606,34 +606,32 @@ func TestEdit(t *testing.T) {
 func TestSetStatus(t *testing.T) {
 	for _, code := range []string{"", "not_in_channel"} {
 		t.Run(code, func(t *testing.T) {
-			var calls atomic.Int32
+			var statuses []string
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-				calls.Add(1)
-				require.Equal(t, http.MethodPost, r.Method)
-				require.Equal(t, "/assistant.threads.setStatus", r.URL.Path)
-				require.NoError(t, r.ParseForm())
-				require.Equal(t, url.Values{
-					"token":            {"xoxb-test"},
-					"channel_id":       {"CTEST"},
-					"thread_ts":        {"123.000001"},
-					"status":           {"Looking into it, one moment…"},
-					"loading_messages": {`["Looking into it, one moment…"]`},
-				}, r.PostForm)
+				assert.Equal(t, http.MethodPost, r.Method)
+				assert.Equal(t, "/agents.sessions.setStatus", r.URL.Path)
+				assert.NoError(t, r.ParseForm())
+				statuses = append(statuses, r.PostForm.Get("status"))
+				r.PostForm.Del("status")
+				assert.Equal(t, url.Values{"token": {"xoxb-test"}, "channel_id": {"CTEST"}, "thread_ts": {"123.000001"}}, r.PostForm)
 				_ = json.NewEncoder(w).Encode(map[string]any{"ok": code == "", "error": code})
 			}, true)
 			defer a.Shutdown(t.Context())
 			tool := namedTool(t, a, "slack_set_status")
-			result, err := tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","thread_ts":"123.000001","status":"Looking into it, one moment…"}`))
+			result, err := tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","thread_ts":"123.000001"}`))
 			if code == "" {
 				require.NoError(t, err)
 				require.JSONEq(t, `{"ok":true}`, string(result))
-				_, err = tool.Handler(t.Context(), json.RawMessage(`{"channel":"slack:CTEST:123.000001","thread_ts":"123.000001","status":"Looking into it, one moment…"}`))
+				_, err = tool.Handler(t.Context(), json.RawMessage(`{"channel":"slack:CTEST:123.000001","thread_ts":"123.000001"}`))
 				require.ErrorContains(t, err, "channel must be a bare Slack channel ID")
+				_, err = tool.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST","thread_ts":"123.000001","remove":true}`))
+				require.NoError(t, err)
+				require.Equal(t, []string{"processing", "active"}, statuses)
 			} else {
 				require.ErrorContains(t, err, code)
 				require.Nil(t, result)
+				require.Equal(t, []string{"processing"}, statuses)
 			}
-			require.EqualValues(t, 1, calls.Load())
 		})
 	}
 }
@@ -644,7 +642,7 @@ func TestSetStatusTitle(t *testing.T) {
 			var statuses, renames atomic.Int32
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case "/assistant.threads.setStatus":
+				case "/agents.sessions.setStatus":
 					statuses.Add(1)
 					_, _ = io.WriteString(w, `{"ok":true}`)
 				case "/agents.sessions.rename":
@@ -662,7 +660,7 @@ func TestSetStatusTitle(t *testing.T) {
 			}, true)
 			defer a.Shutdown(t.Context())
 			result := invoke(t, a, "slack_set_status", map[string]string{
-				"channel": "CTEST", "thread_ts": "123.000001", "status": "Checking", "title": "Build & deploy",
+				"channel": "CTEST", "thread_ts": "123.000001", "title": "Build & deploy",
 			})
 			require.JSONEq(t, `{"ok":true}`, string(result))
 			require.EqualValues(t, 1, statuses.Load())
@@ -734,7 +732,6 @@ func TestToolPermissions(t *testing.T) {
 		"entry_download_file": {},
 		"entry_send":          {mainSessionOnly: true},
 		"entry_edit":          {mainSessionOnly: true},
-		"entry_update_status": {},
 		"entry_set_status":    {mainSessionOnly: true},
 		"entry_react":         {mainSessionOnly: true},
 	}, got)

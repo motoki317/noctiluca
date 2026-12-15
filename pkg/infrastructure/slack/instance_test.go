@@ -59,7 +59,7 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
 	tools := a.Tools()
-	suffixes := []string{"read", "search", "download_file", "react", "set_status", "update_status", "send", "edit"}
+	suffixes := []string{"read", "search", "download_file", "react", "set_status", "send", "edit"}
 	require.Len(t, tools, len(suffixes))
 	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)

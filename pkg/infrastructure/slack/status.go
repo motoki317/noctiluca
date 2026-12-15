@@ -2,7 +2,6 @@ package slack
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"sync"
@@ -11,16 +10,15 @@ import (
 	sdk "github.com/slack-go/slack"
 )
 
-// Serialize writes per channel so a refresh cannot arrive after the post that clears it.
+// Serialize writes per channel so an older lease cannot set active after a newer one sets processing.
 type channelStatuses struct {
 	sync.Mutex
 	leases map[statusKey]*statusLease
 }
 
 type statusLease struct {
-	input   toolInput
-	expires time.Time
-	cancel  context.CancelFunc
+	input  toolInput
+	cancel context.CancelFunc
 }
 
 func (a *adapter) lockStatuses(channel string) *channelStatuses {
@@ -63,12 +61,25 @@ func (a *adapter) setStatusReaction(in toolInput, remove bool) {
 	slog.WarnContext(ctx, "Slack status reaction failed", "remove", remove, "error", slackError("change Slack reaction failed", err))
 }
 
+// endStatus is needed because Slack keeps a session processing after the bot posts, until it times out after an hour.
+func (a *adapter) endStatus(in toolInput) {
+	if in.Thread == "" {
+		a.setStatusReaction(in, true)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := a.writeStatus(ctx, in, sdk.AgentSessionStatusActive); err != nil {
+		slog.WarnContext(ctx, "End Slack thread status failed", "error", err)
+	}
+}
+
 func (a *adapter) posted(s *channelStatuses, thread string) {
 	for key, lease := range s.leases {
 		if key.thread == thread {
 			lease.cancel()
 			delete(s.leases, key)
-			a.setStatusReaction(lease.input, true)
+			a.endStatus(lease.input)
 		}
 	}
 }
@@ -80,7 +91,11 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 	s := a.lockStatuses(in.Channel)
 	defer s.Unlock()
 	if in.Thread != "" {
-		if err := a.writeStatus(ctx, in); err != nil {
+		status := sdk.AgentSessionStatusProcessing
+		if in.Remove {
+			status = sdk.AgentSessionStatusActive
+		}
+		if err := a.writeStatus(ctx, in, status); err != nil {
 			return nil, err
 		}
 	}
@@ -88,24 +103,30 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 	if old := s.leases[key]; old != nil {
 		old.cancel()
 		delete(s.leases, key)
-		if in.Status == "" {
+		if in.Remove {
 			a.setStatusReaction(old.input, true)
 		}
 	}
-	if in.Status != "" {
+	if !in.Remove {
 		lifetime, finish, err := a.life.Begin(context.Background())
 		if err != nil {
 			return nil, err
 		}
-		expires := time.Now().Add(time.Hour)
-		lifetime, cancel := context.WithDeadline(lifetime, expires)
-		lease := &statusLease{input: in, expires: expires, cancel: cancel}
+		lifetime, cancel := context.WithTimeout(lifetime, time.Hour)
+		lease := &statusLease{input: in, cancel: cancel}
 		s.leases[key] = lease
 		a.setStatusReaction(in, false)
+		// Expiry and shutdown end the lease here. A post or a new set removes it from the map first.
 		go func() {
 			defer finish()
 			defer cancel()
-			a.refreshStatus(lifetime, s, key, lease)
+			<-lifetime.Done()
+			s.Lock()
+			defer s.Unlock()
+			if s.leases[key] == lease {
+				delete(s.leases, key)
+				a.endStatus(lease.input)
+			}
 		}()
 	}
 	if in.Thread != "" && in.Title != "" {
@@ -117,68 +138,9 @@ func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
 	return map[string]bool{"ok": true}, nil
 }
 
-func (a *adapter) refreshStatus(ctx context.Context, s *channelStatuses, key statusKey, lease *statusLease) {
-	var ticks <-chan time.Time
-	if key.thread != "" {
-		ticker := time.NewTicker(90 * time.Second)
-		defer ticker.Stop()
-		ticks = ticker.C
-	}
-	for {
-		select {
-		case <-ctx.Done():
-		case <-ticks:
-		}
-		s.Lock()
-		expired := !time.Now().Before(lease.expires)
-		if ctx.Err() != nil || expired {
-			if s.leases[key] == lease {
-				delete(s.leases, key)
-				if expired {
-					a.setStatusReaction(lease.input, true)
-				}
-			}
-			s.Unlock()
-			return
-		}
-		refresh, stop := context.WithTimeout(ctx, 15*time.Second)
-		err := a.writeStatus(refresh, lease.input)
-		stop()
-		s.Unlock()
-		if err != nil {
-			slog.WarnContext(ctx, "Refresh Slack thread status failed", "error", err)
-		}
-	}
-}
-
-func (a *adapter) updateStatus(ctx context.Context, in toolInput) (any, error) {
-	if in.Thread == "" {
-		return nil, errors.New("update_status requires thread_ts")
-	}
-	if in.Status == "" {
-		return nil, errors.New("only set_status can clear a status")
-	}
-	s := a.lockStatuses(in.Channel)
-	defer s.Unlock()
-	lease := s.leases[in.statusKey()]
-	if lease == nil || !time.Now().Before(lease.expires) {
-		return nil, errors.New("no active status in this thread")
-	}
-	if err := a.writeStatus(ctx, in); err != nil {
-		return nil, err
-	}
-	lease.input.Status = in.Status
-	return map[string]bool{"ok": true}, nil
-}
-
-func (a *adapter) writeStatus(ctx context.Context, in toolInput) error {
-	params := sdk.AssistantThreadsSetStatusParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Status: in.Status}
-	if in.Status != "" {
-		// slack-go joins with commas, so send a JSON array to keep commas inside a single loading message.
-		loadingMessages, _ := json.Marshal([]string{in.Status})
-		params.LoadingMessages = []string{string(loadingMessages)}
-	}
-	if err := a.bot.SetAssistantThreadsStatusContext(ctx, params); err != nil {
+func (a *adapter) writeStatus(ctx context.Context, in toolInput, status string) error {
+	params := sdk.AgentSessionSetStatusParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Status: status}
+	if _, err := a.bot.SetAgentSessionStatusContext(ctx, params); err != nil {
 		return slackError("set Slack thread status failed", err)
 	}
 	return nil
