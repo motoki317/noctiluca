@@ -98,8 +98,7 @@ heartbeat: {enabled: false}
 		}
 	}))
 	defer api.Close()
-	c, err := loadConfig(path)
-	require.NoError(t, err)
+	c := loadRunTestConfig(t, path)
 	app, err := newApplication(t.Context(), c, nil, sdk.OptionAPIURL(api.URL+"/"))
 	require.NoError(t, err)
 	_, err = repository.NewInboxRepository(app.db).Enqueue(t.Context(), domain.NewOwnerNotice("config-order", "ordered notice"))

@@ -24,6 +24,6 @@ noctiluca runs one agent as a chat bot on Slack, Discord, or [traQ](https://gith
 - **One session.** Every chat message, schedule, and background result reaches one model session, keeping the full state in view.
 - **Durable SQLite inbox.** Every message and task is a row in SQLite. noctiluca retries a row that fails before the model starts on it and reports failures to you.
 - **Memory in Git.** The agent edits Markdown memory files with the CLI's own tools, giving every change a Git diff.
-- **Nightly rest.** An optional nightly procedure turns your corrections into rules, tidies memory, and starts a fresh session.
+- **Nightly rest.** The agent turns your corrections into rules, tidies memory, and starts a fresh session.
 
 noctiluca uses the [MIT License](https://github.com/motoki317/noctiluca/blob/main/LICENSE). [THIRD_PARTY_NOTICES.md](https://github.com/motoki317/noctiluca/blob/main/THIRD_PARTY_NOTICES.md) credits the projects and papers behind it.

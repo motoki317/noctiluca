@@ -96,6 +96,15 @@ func newRunCLI(t *testing.T) string {
 	return dir
 }
 
+func loadRunTestConfig(t *testing.T, path string) Config {
+	t.Helper()
+	c, err := loadConfig(path)
+	require.NoError(t, err)
+	// Keep rest from interrupting tests that cross 04:00 UTC.
+	c.Rest.Cron = fmt.Sprintf("0 %d * * *", time.Now().UTC().Add(12*time.Hour).Hour())
+	return c
+}
+
 func TestRunAssemblyReplyAndShutdown(t *testing.T) {
 	dir := newRunCLI(t)
 	t.Setenv("TEST_APP_TOKEN", "xapp-fake")
@@ -116,8 +125,7 @@ heartbeat: {enabled: true}
 cron:
   - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks}
 `+fmt.Sprintf("events: {listen: %q, token: {file: events-token}}\n", eventsAddr)), 0600))
-	c, err := loadConfig(path)
-	require.NoError(t, err)
+	c := loadRunTestConfig(t, path)
 	var logs bytes.Buffer
 	app, err := newApplication(t.Context(), c, slog.New(slog.NewTextHandler(&logs, nil)), sdk.OptionAPIURL(api.URL+"/"))
 	require.NoError(t, err)
@@ -227,10 +235,12 @@ cron:
 	require.Equal(t, "run-session", session.ResumeToken)
 	schedules, err := repository.NewScheduleRepository(db).List(t.Context())
 	require.NoError(t, err)
-	require.Len(t, schedules, 2)
+	var names []string
 	for _, schedule := range schedules {
+		names = append(names, schedule.Name)
 		require.Equal(t, c.Model.Workdir, schedule.Workdir)
 	}
+	require.ElementsMatch(t, []string{domain.HeartbeatSchedule, "daily", domain.RestSchedule}, names)
 }
 
 type blockingStartupTransport struct{ entered chan struct{} }
@@ -250,8 +260,7 @@ func TestRunCancellationDuringStartup(t *testing.T) {
 			if groups {
 				yaml += "    trust: {groups: [S_GROUP]}\n"
 			}
-			c, err := loadConfig(writeConfig(t, yaml))
-			require.NoError(t, err)
+			c := loadRunTestConfig(t, writeConfig(t, yaml))
 			entered := make(chan struct{})
 			app, err := newApplication(t.Context(), c, nil, sdk.OptionHTTPClient(&http.Client{Transport: blockingStartupTransport{entered}}))
 			require.NoError(t, err)
