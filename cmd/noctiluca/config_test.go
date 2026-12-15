@@ -159,16 +159,30 @@ func TestEventsConfig(t *testing.T) {
 
 const eventsMessaging = slackEntry + "    slack: {app_token: {env: TEST_EVENTS_APP_TOKEN}, bot_token: {env: TEST_EVENTS_BOT_TOKEN}}\n"
 
+func TestEventsListen(t *testing.T) {
+	t.Setenv("TEST_EVENTS_APP_TOKEN", "app-example")
+	t.Setenv("TEST_EVENTS_BOT_TOKEN", "bot-example")
+	t.Setenv("TEST_EVENTS_TOKEN", "event-secret")
+	for _, addr := range []string{"0.0.0.0:8790", "[::]:8790", "localhost:8790", ":8790"} {
+		t.Run(addr, func(t *testing.T) {
+			c, err := loadConfig(writeConfig(t, eventsMessaging+"events: {listen: '"+addr+"', token: {env: TEST_EVENTS_TOKEN}}\n"))
+			require.NoError(t, err)
+			_, err = c.prepareRun()
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestInvalidEventsRunConfig(t *testing.T) {
 	t.Setenv("TEST_EVENTS_APP_TOKEN", "app-example")
 	t.Setenv("TEST_EVENTS_BOT_TOKEN", "bot-example")
 	for _, tc := range []struct {
 		name, settings, want string
 	}{
-		{"non-loopback", "listen: '0.0.0.0:1234'", "events.listen"},
+		{"missing port", "listen: '0.0.0.0'", "events.listen"},
 		{"zero port", "listen: '127.0.0.1:0'", "events.listen"},
 		{"port out of range", "listen: '127.0.0.1:65536'", "events.listen"},
-		{"missing token", "listen: '127.0.0.1:1234'", "events.token"},
+		{"missing token", "listen: '0.0.0.0:1234'", "events.token"},
 		{"token in workdir", "listen: '127.0.0.1:1234', token: {file: work/events-token}", "model.workdir"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

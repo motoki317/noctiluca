@@ -410,10 +410,10 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 	return entries, nil
 }
 
-func loopbackPort(address string, minPort int) (int, bool) {
+func parseListen(address string) (string, int, bool) {
 	host, port, err := net.SplitHostPort(address)
-	number, numberErr := strconv.Atoi(port)
-	return number, err == nil && host == "127.0.0.1" && numberErr == nil && number >= minPort && number <= 65535
+	number, numberErr := strconv.ParseUint(port, 10, 16)
+	return host, int(number), err == nil && numberErr == nil
 }
 
 type runSettings struct {
@@ -481,13 +481,13 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 	if c.Heartbeat.Interval <= 0 {
 		return nil, 0, errors.New("heartbeat.interval must be positive")
 	}
-	port, ok := loopbackPort(c.ToolHub.Listen, 0)
-	if !ok {
+	host, port, ok := parseListen(c.ToolHub.Listen)
+	if !ok || host != "127.0.0.1" {
 		return nil, 0, errors.New("toolhub.listen must be 127.0.0.1:<port>, with port 0 through 65535")
 	}
 	if c.Events.Listen != "" {
-		if _, ok := loopbackPort(c.Events.Listen, 1); !ok {
-			return nil, 0, errors.New("events.listen must be 127.0.0.1:<port>, with port 1 through 65535")
+		if _, port, ok := parseListen(c.Events.Listen); !ok || port == 0 {
+			return nil, 0, errors.New("events.listen must be <host>:<port>, with port 1 through 65535")
 		}
 	}
 	if err := c.validateWorkdir(); err != nil {

@@ -44,12 +44,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssh-client 
 USER noctiluca
 ```
 
+## Publish the events port
+
+To send [events](../events.md) from the Docker host, set `events.listen` to `0.0.0.0:8790` in the container and add `-p 127.0.0.1:8790:8790` before the image name in `docker run`. This publishes the port only on the host's loopback address. Other containers on the same network can still reach the listener directly.
+
 ## Host networking
 
-`--network host` shares the host's network. These need it:
-
-- Logins that redirect the browser to `127.0.0.1`: [`freehand login`](../models/freehand.md#set-up) and [`mcp-login`](../mcp-servers.md#add-a-server).
-- [Events](../events.md) senders outside the container. `events.listen` must be `127.0.0.1:<port>`, the container's own loopback address, so `-p` cannot publish it.
+`--network host` shares the host's network. Use it for logins that redirect the browser to `127.0.0.1`: [`freehand login`](../models/freehand.md#set-up) and [`mcp-login`](../mcp-servers.md#add-a-server).
 
 It works on Docker Engine on Linux. Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
 
