@@ -57,7 +57,7 @@ noctiluca trusts a bot in `bots` in every channel. If people you do not trust ca
 
 ## require_mention
 
-Default `false`. When `true`, channels in the entry start turns only for:
+Default `false`, which also lets every top-level post in a channel that the bot joined start a turn. When `true`, channels in the entry start turns only for:
 
 - a mention of the bot
 - a post in a thread the bot takes part in
