@@ -433,6 +433,55 @@ func TestConnectedBackfillPrecedesLive(t *testing.T) {
 	})
 }
 
+func TestChannelJoinBackfill(t *testing.T) {
+	for _, user := range []string{"USELF", "UOTHER"} {
+		t.Run(user, func(t *testing.T) {
+			at := time.Now().Add(-time.Minute)
+			join := sdk.Msg{SubType: "channel_join", User: user, Timestamp: formatTimestamp(at)}
+			mention := historyMessage(at.Add(-time.Second), "<@USELF> hello")
+			earlier := historyMessage(at.Add(-2*time.Second), "unrelated")
+			var reads int
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/auth.test":
+					fmt.Fprint(w, `{"ok":true,"user_id":"USELF","bot_id":"BSELF"}`)
+				case "/conversations.history":
+					require.Equal(t, "CTEST", r.FormValue("channel"))
+					reads++
+					backfillPage(t, w, []sdk.Message{{Msg: join}, mention, earlier}, false, "")
+				default:
+					t.Errorf("unexpected API %s", r.URL.Path)
+				}
+			}, false)
+			raw := fmt.Sprintf(`{"type":"event_callback","event":{"type":"message","subtype":"channel_join","channel":"CTEST","user":%q,"ts":%q}}`, user, join.Timestamp)
+			payload, err := slackevents.ParseEvent(json.RawMessage(raw), slackevents.OptionNoVerifyToken())
+			require.NoError(t, err)
+			stream := make(chan socketmode.Event, 1)
+			stream <- socketmode.Event{Type: socketmode.EventTypeEventsAPI, Data: payload}
+			close(stream)
+			a.socketEvents = stream
+			a.runSocket = func(ctx context.Context) error { <-ctx.Done(); return nil }
+			var got []domain.InboundEvent
+			err = a.Start(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
+				got = append(got, event)
+				return nil
+			})
+			require.ErrorContains(t, err, "stream closed")
+			if user == "UOTHER" {
+				require.Zero(t, reads)
+				require.Empty(t, got)
+				return
+			}
+			require.Len(t, got, 1)
+			require.Equal(t, 1, reads)
+			require.Equal(t, domain.InboundEventMessage, got[0].Kind)
+			require.Equal(t, Conversation(a.name, "CTEST", ""), got[0].Conversation)
+			require.Equal(t, mention.Text, got[0].Text)
+			require.True(t, got[0].MentionsMe)
+		})
+	}
+}
+
 func TestBackfillContinuesAfterReadFailure(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {

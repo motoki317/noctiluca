@@ -143,7 +143,21 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 			}
 			if e.Type == socketmode.EventTypeEventsAPI {
 				if payload, ok := e.Data.(slackevents.EventsAPIEvent); ok {
-					if event, ok := a.inbound(ctx, payload.InnerEvent.Data); ok {
+					data := payload.InnerEvent.Data
+					if msg, ok := data.(*slackevents.MessageEvent); ok && msg.SubType == sdk.MsgSubTypeChannelJoin && a.isSelf(msg.User, "") {
+						ref := Conversation(a.name, msg.Channel, "")
+						if target, ok := a.backfillTarget(ctx, ref, time.Now()); ok {
+							consumeMention := func(ctx context.Context, event domain.InboundEvent) error {
+								if !event.MentionsMe {
+									return nil
+								}
+								return consume(ctx, event)
+							}
+							if err := a.backfill(ctx, []backfillTarget{target}, consumeMention); err != nil {
+								return err
+							}
+						}
+					} else if event, ok := a.inbound(ctx, data); ok {
 						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" {
 							event.SourceKey = a.name + ":" + callback.EventID
 						}

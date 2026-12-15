@@ -74,6 +74,8 @@ BOT_MESSAGE_STAMPS_UPDATED
 
 When an adapter connects, it reads the messages posted since the last message that noctiluca stored for each conversation it knows, and the owner DM. It reads at most the last 24 hours and 200 messages per conversation, and handles each new message as if it had just arrived. With a new database, it knows only the owner DM and reads its last 24 hours, up to 200 messages.
 
+When the Slack bot joins a channel, it reads recent messages there and delivers only those that mention it, such as the invitation.
+
 ## One connection per token
 
 Use each Discord or traQ bot token in only one `messaging` entry of one running noctiluca instance. Both platforms send each event to every connection of a token, so a second connection answers every message again.
