@@ -79,14 +79,15 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	}`, string(edit.InputSchema))
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
-	require.Contains(t, notes, "@handle or with a <@U…|name> copied from an input")
 	require.Contains(t, notes, "Owner DM: use support_2_send with channel=D1 and no thread_ts.")
 	require.Contains(t, notes, "for work, start a thread by setting thread_ts to its timestamp")
-	require.Contains(t, notes, "Write support_2_send and support_2_edit text, including file captions, in Markdown")
+	require.Contains(t, notes, "Write support_2_send and support_2_edit text in the Markdown that support_2_send describes")
+	require.Contains(t, namedTool(t, a, "support_2_send").Description, "@handle or with a <@U…|name> copied from an input")
 	require.Contains(t, notes, "Before an answer uses any tool besides support_2_send and support_2_edit, call support_2_set_status.")
 	status := namedTool(t, a, "support_2_set_status").Description
 	require.Contains(t, status, "the thread_ts that support_2_send will use")
 	require.Contains(t, status, "omit thread_ts and pass the input timestamp")
+	require.Contains(t, status, `clear it with status="" if you decide not to answer`)
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {

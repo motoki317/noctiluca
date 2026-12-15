@@ -10,7 +10,7 @@ type Tool struct {
 	ReadOnly bool
 	// MainSessionOnly marks a tool that writes to chat, reports to the main session later, or compacts or closes the main session.
 	MainSessionOnly bool
-	// OnDemand keeps external descriptions out of the system prompt.
+	// OnDemand keeps external tools out of the system prompt's tool list. The model finds them with `tool list`.
 	OnDemand    bool
 	Name        string
 	Description string
