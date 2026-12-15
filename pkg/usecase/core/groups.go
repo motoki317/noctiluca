@@ -97,27 +97,24 @@ func compileRules(config Messaging) (compiledRules, error) {
 
 func compileRule(config Messaging, value domain.AcceptRule) (rule, error) {
 	r := rule{users: make(map[string]struct{}), bots: make(map[string]struct{}), anySender: value.AnySender, ignore: value.Ignore, requireMention: value.RequireMention}
-	users := slices.Clone(value.Users)
+	value.Users = slices.Clone(value.Users)
 	if config.Owner != "" {
-		users = append(users, config.Owner)
+		value.Users = append(value.Users, config.Owner)
 	}
 	for _, group := range value.Groups {
 		members, ok := config.UserGroups[group]
 		if !ok {
 			return r, fmt.Errorf("unknown user group %q", group)
 		}
-		users = append(users, members...)
+		value.Users = append(value.Users, members...)
 	}
-	for _, user := range users {
-		if user == "" {
-			return r, errors.New("accepted user ID must not be empty")
-		}
+	if err := value.ValidateSenderIDs(); err != nil {
+		return r, err
+	}
+	for _, user := range value.Users {
 		r.users[user] = struct{}{}
 	}
 	for _, bot := range value.Bots {
-		if bot == "" {
-			return r, errors.New("accepted bot ID must not be empty")
-		}
 		r.bots[bot] = struct{}{}
 	}
 	return r, nil

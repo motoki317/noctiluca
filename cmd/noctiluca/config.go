@@ -14,14 +14,15 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/motoki317/noctiluca/pkg/usecase/reconcile"
 	"github.com/spf13/viper"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/discord"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/mcpclient"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/slack"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/traq"
+	"github.com/motoki317/noctiluca/pkg/usecase/reconcile"
 )
 
 type secretRef struct {
@@ -400,6 +401,53 @@ func loopbackPort(address string, minPort int) (int, bool) {
 	return number, err == nil && host == "127.0.0.1" && numberErr == nil && number >= minPort && number <= 65535
 }
 
+type runSettings struct {
+	tokens      []messagingTokens
+	port        int
+	eventsToken string
+	jobs        []domain.Schedule
+}
+
+func (c Config) prepareRun() (*runSettings, error) {
+	tokens, port, err := c.validateRun()
+	if err != nil {
+		return nil, err
+	}
+	var eventsToken string
+	if c.Events.Listen != "" {
+		eventsToken, err = c.Events.Token.read(true)
+		if err != nil {
+			return nil, fmt.Errorf("events.token: %w", err)
+		}
+	}
+	for _, instance := range c.Messaging {
+		if instance.Type == "discord" {
+			if _, err := discord.ParseOwnerID(instance.Owner); err != nil {
+				return nil, fmt.Errorf("messaging.%s: %w", instance.Name, err)
+			}
+		}
+		if err := instance.validateTrust(); err != nil {
+			return nil, fmt.Errorf("messaging entry %q: %w", instance.Name, err)
+		}
+	}
+	var jobs []domain.Schedule
+	for _, job := range c.Cron {
+		jobs = append(jobs, domain.Schedule{Name: job.Name, Cron: job.Cron, TZ: job.TZ, Prompt: job.Prompt, Workdir: job.Workdir})
+	}
+	if c.Heartbeat.Enabled {
+		jobs = append(jobs, domain.Schedule{Name: domain.HeartbeatSchedule, Cron: "@every " + c.Heartbeat.Interval.String(), TZ: "UTC"})
+	}
+	if c.Rest.Enabled {
+		jobs = append(jobs, domain.Schedule{Name: domain.RestSchedule, Cron: c.Rest.Cron, TZ: c.Rest.TZ})
+	}
+	for _, job := range jobs {
+		if _, err := reconcile.NextRun(job); err != nil {
+			return nil, err
+		}
+	}
+	return &runSettings{tokens: tokens, port: port, eventsToken: eventsToken, jobs: jobs}, nil
+}
+
 func (c Config) validateRun() ([]messagingTokens, int, error) {
 	if len(c.Messaging) == 0 {
 		return nil, 0, errors.New("messaging requires at least one entry")
@@ -499,6 +547,18 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 		}
 	}
 	return tokens, port, nil
+}
+
+func (c messagingConfig) validateTrust() error {
+	if err := c.Trust.rule().ValidateSenderIDs(); err != nil {
+		return err
+	}
+	for _, override := range c.Conversations {
+		if err := override.Trust.rule().ValidateSenderIDs(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 var slackConversationIDPattern = regexp.MustCompile(`^[CDG][A-Z0-9]+$`)

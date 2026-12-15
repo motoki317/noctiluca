@@ -71,3 +71,42 @@ func TestVersionSkipsConfig(t *testing.T) {
 	assert.Equal(t, "dev (unknown)\n", stdout.String())
 	assert.Empty(t, stderr.String())
 }
+
+func TestCheckConfig(t *testing.T) {
+	t.Setenv("TEST_EVENTS_APP_TOKEN", "app-example")
+	t.Setenv("TEST_EVENTS_BOT_TOKEN", "bot-example")
+	for _, tc := range []struct{ name, config, wantErr string }{
+		{"valid", eventsMessaging, ""},
+		{"login secret not required", eventsMessaging + mcpEntry + preregisteredClient + "    client_secret: {file: missing}", ""},
+		{"invalid YAML", "log: [", "invalid config: expected a YAML mapping"},
+		{"missing messaging", "", "messaging requires at least one entry"},
+		{"missing events token", eventsMessaging + "events: {listen: '127.0.0.1:1234', token: {file: missing}}", "events.token: cannot read token file"},
+		{"invalid owner", "messaging: [{name: chat, type: discord, owner: abc, discord: {token: {env: TEST_EVENTS_APP_TOKEN}}}]", "messaging.chat: invalid Discord owner ID"},
+		{"empty user", eventsMessaging + "    trust: {users: ['']}", `messaging entry "slack": accepted user ID must not be empty`},
+		{"empty bot", eventsMessaging + "    conversations: [{id: C1, trust: {bots: ['']}}]", `messaging entry "slack": accepted bot ID must not be empty`},
+		{"missing timezone", eventsMessaging + "cron: [{name: daily, cron: '0 9 * * *'}]", "schedule daily: schedule name and timezone are required"},
+		{"impossible rest", eventsMessaging + "rest: {enabled: true, cron: '0 4 31 2 *'}", "schedule rest: schedule has no future occurrence"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := writeConfig(t, tc.config)
+			var stdout, stderr bytes.Buffer
+			cmd := newRootCommand()
+			cmd.SetOut(&stdout)
+			cmd.SetErr(&stderr)
+			cmd.SetArgs([]string{"-c", path, "check-config"})
+			err := cmd.Execute()
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+				assert.Equal(t, "Config OK\n", stderr.String())
+			} else {
+				require.EqualError(t, err, tc.wantErr)
+				assert.Empty(t, stderr.String())
+			}
+			assert.Empty(t, stdout.String())
+			entries, err := os.ReadDir(filepath.Dir(path))
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			assert.Equal(t, filepath.Base(path), entries[0].Name())
+		})
+	}
+}

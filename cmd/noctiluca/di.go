@@ -35,16 +35,9 @@ type application struct {
 }
 
 func newApplication(ctx context.Context, config Config, logger *slog.Logger, slackOptions ...sdk.Option) (_ *application, result error) {
-	tokens, port, err := config.validateRun()
+	run, err := config.prepareRun()
 	if err != nil {
 		return nil, err
-	}
-	var eventsToken string
-	if config.Events.Listen != "" {
-		eventsToken, err = config.Events.Token.read(true)
-		if err != nil {
-			return nil, fmt.Errorf("events.token: %w", err)
-		}
 	}
 	if err := os.MkdirAll(config.Model.Workdir, 0700); err != nil {
 		return nil, err
@@ -70,7 +63,7 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	default:
 		model = claude.New(config.Model.Command, config.Model.Name)
 	}
-	hub, err := toolhub.New(toolhub.Config{Port: port})
+	hub, err := toolhub.New(toolhub.Config{Port: run.port})
 	if err != nil {
 		return nil, err
 	}
@@ -96,13 +89,13 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		var adapter domain.MessagingAdapter
 		switch instance.Type {
 		case "slack":
-			slackConfig := tokens[i].Slack
+			slackConfig := run.tokens[i].Slack
 			slackConfig.Owner = instance.Owner
 			adapter, err = slack.New(instance.Name, slackConfig, events, slackOptions...)
 		case "discord":
-			adapter, err = discord.New(instance.Name, discord.Config{Token: tokens[i].DiscordToken, Owner: instance.Owner, NeedGroups: needsGroups(trust, rules)}, events)
+			adapter, err = discord.New(instance.Name, discord.Config{Token: run.tokens[i].DiscordToken, Owner: instance.Owner, NeedGroups: needsGroups(trust, rules)}, events)
 		case "traq":
-			adapter, err = traq.New(instance.Name, traq.Config{Origin: instance.TraQ.Origin, AccessToken: tokens[i].TraQAccessToken, Owner: instance.Owner}, events)
+			adapter, err = traq.New(instance.Name, traq.Config{Origin: instance.TraQ.Origin, AccessToken: run.tokens[i].TraQAccessToken, Owner: instance.Owner}, events)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("messaging.%s: %w", instance.Name, err)
@@ -122,16 +115,6 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		return nil, err
 	}
 
-	var jobs []domain.Schedule
-	for _, job := range config.Cron {
-		jobs = append(jobs, domain.Schedule{Name: job.Name, Cron: job.Cron, TZ: job.TZ, Prompt: job.Prompt, Workdir: job.Workdir})
-	}
-	if config.Heartbeat.Enabled {
-		jobs = append(jobs, domain.Schedule{Name: domain.HeartbeatSchedule, Cron: "@every " + config.Heartbeat.Interval.String(), TZ: "UTC"})
-	}
-	if config.Rest.Enabled {
-		jobs = append(jobs, domain.Schedule{Name: domain.RestSchedule, Cron: config.Rest.Cron, TZ: config.Rest.TZ})
-	}
 	for name, enabled := range map[string]bool{domain.HeartbeatSchedule: config.Heartbeat.Enabled, domain.RestSchedule: config.Rest.Enabled} {
 		if !enabled {
 			if err := repository.NewScheduleRepository(db).Delete(ctx, name); err != nil {
@@ -141,8 +124,8 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	}
 	agent, err := core.New(core.Config{
 		Workdir: config.Model.Workdir,
-		Jobs:    jobs, Procedure: memoryusecase.Procedure(store, events),
-		EventsListen: config.Events.Listen, EventsToken: eventsToken,
+		Jobs:    run.jobs, Procedure: memoryusecase.Procedure(store, events),
+		EventsListen: config.Events.Listen, EventsToken: run.eventsToken,
 	}, messaging, model, hub, events, repository.NewSessionRepository(db), nil,
 		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), external, store, repository.NewInboxRepository(db))
 	if err != nil {
