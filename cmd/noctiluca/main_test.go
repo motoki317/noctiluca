@@ -85,7 +85,8 @@ func TestCheckConfig(t *testing.T) {
 		{"empty user", eventsMessaging + "    trust: {users: ['']}", `messaging entry "slack": accepted user ID must not be empty`},
 		{"empty bot", eventsMessaging + "    conversations: [{id: C1, trust: {bots: ['']}}]", `messaging entry "slack": accepted bot ID must not be empty`},
 		{"missing timezone", eventsMessaging + "cron: [{name: daily, cron: '0 9 * * *'}]", "schedule daily: schedule name and timezone are required"},
-		{"impossible rest", eventsMessaging + "rest: {enabled: true, cron: '0 4 31 2 *'}", "schedule rest: schedule has no future occurrence"},
+		{"rest descriptor", eventsMessaging + "rest: {cron: '@daily'}", "cron requires exactly five fields"},
+		{"impossible rest", eventsMessaging + "rest: {cron: '0 4 31 2 *'}", "schedule rest: schedule has no future occurrence"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := writeConfig(t, tc.config)

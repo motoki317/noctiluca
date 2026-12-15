@@ -33,7 +33,7 @@ model: {command: [./claude, --config, ./settings]}
 memory: {dir: memories}
 database: {path: history.db}
 toolhub: {listen: '127.0.0.1:12345'}
-rest: {enabled: true, cron: '30 4 * * *', tz: Europe/London}
+rest: {cron: '30 4 * * *', tz: Europe/London}
 cron:
   - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks, workdir: work}
 `)
@@ -46,7 +46,6 @@ cron:
 	require.Equal(t, "app-secret", tokens[0].Slack.AppToken)
 	require.Equal(t, "bot-secret", tokens[0].Slack.BotToken)
 	require.Equal(t, 12345, port)
-	require.True(t, c.Rest.Enabled)
 	require.Equal(t, "30 4 * * *", c.Rest.Cron)
 	require.Equal(t, "Europe/London", c.Rest.TZ)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "history.db"), c.Database.Path)
@@ -277,16 +276,14 @@ func TestRequireMentionOverride(t *testing.T) {
 	}
 }
 
-func TestDisabledReservedSchedulesAreRemoved(t *testing.T) {
+func TestDisabledHeartbeatIsRemoved(t *testing.T) {
 	t.Setenv("TEST_APP_TOKEN", "xapp-fake")
 	t.Setenv("TEST_BOT_TOKEN", "xoxb-fake")
 	c, err := loadConfig(writeConfig(t, slackEntry+"    slack:\n      app_token: {env: TEST_APP_TOKEN}\n      bot_token: {env: TEST_BOT_TOKEN}\nheartbeat: {enabled: false}\n"))
 	require.NoError(t, err)
 	db, err := repository.New(t.Context(), c.Database)
 	require.NoError(t, err)
-	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		require.NoError(t, repository.NewScheduleRepository(db).Save(t.Context(), domain.Schedule{Name: name, Cron: "0 * * * *", TZ: "UTC"}))
-	}
+	require.NoError(t, repository.NewScheduleRepository(db).Save(t.Context(), domain.Schedule{Name: domain.HeartbeatSchedule, Cron: "0 * * * *", TZ: "UTC"}))
 	require.NoError(t, db.Close())
 	app, err := newApplication(t.Context(), c, nil)
 	require.NoError(t, err)
@@ -377,4 +374,16 @@ func TestWorkdirRejectsDanglingSymlinkWithParentTraversal(t *testing.T) {
 	require.NoError(t, err)
 	_, _, err = c.validateRun()
 	require.ErrorContains(t, err, "model.workdir")
+}
+
+func TestRestEnabledMigration(t *testing.T) {
+	for _, value := range []string{"true", "false", "null", "{}"} {
+		t.Run(value, func(t *testing.T) {
+			_, err := loadConfig(writeConfig(t, "rest: {enabled: "+value+"}"))
+			require.EqualError(t, err, "remove rest.enabled: noctiluca always schedules the nightly rest")
+		})
+	}
+	t.Setenv("NOCTILUCA_REST_ENABLED", "")
+	_, err := loadConfig(writeConfig(t, "{}"))
+	require.EqualError(t, err, "unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
 }

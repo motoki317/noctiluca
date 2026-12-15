@@ -15,11 +15,10 @@ To add your own steps, see [Add your own steps](#add-your-own-steps).
 
 ## rest
 
-The nightly rest saves session context, turns your corrections into general rules, forgets what is old or unused, and starts a fresh session.
+The nightly rest saves session context, turns your corrections into general rules, forgets what is old or unused, and starts a fresh session. It always runs, at the time that `cron` and `tz` set.
 
 | Key | Description |
 |---|---|
-| `enabled` | Default `false`. |
 | `cron` | When to rest, as five cron fields. Default `0 4 * * *`. |
 | `tz` | IANA time zone for `cron`. Default `UTC`. |
 

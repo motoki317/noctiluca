@@ -20,4 +20,4 @@ Memory has two parts:
 - `core.md` is long-term memory: general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role. noctiluca loads it into every system prompt.
 - `short-term.md` is short-term memory: tasks in progress, with only the concrete details they need.
 
-In the optional nightly [rest](schedules.md#rest), the agent turns your corrections into rules and drops outdated details.
+In the nightly [rest](schedules.md#rest), the agent turns your corrections into rules and drops outdated details.

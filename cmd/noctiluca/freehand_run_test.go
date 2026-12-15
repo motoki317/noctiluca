@@ -67,8 +67,7 @@ func TestRunFreehandReply(t *testing.T) {
 model: {type: freehand, command: [./freehand], name: test-model, reasoning_effort: low}
 heartbeat: {enabled: false}
 `), 0600))
-	config, err := loadConfig(path)
-	require.NoError(t, err)
+	config := loadRunTestConfig(t, path)
 
 	api := newRunSlack(t, nil)
 	app, err := newApplication(t.Context(), config, nil, sdk.OptionAPIURL(api.URL+"/"))

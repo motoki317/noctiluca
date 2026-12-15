@@ -115,11 +115,9 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		return nil, err
 	}
 
-	for name, enabled := range map[string]bool{domain.HeartbeatSchedule: config.Heartbeat.Enabled, domain.RestSchedule: config.Rest.Enabled} {
-		if !enabled {
-			if err := repository.NewScheduleRepository(db).Delete(ctx, name); err != nil {
-				return nil, err
-			}
+	if !config.Heartbeat.Enabled {
+		if err := repository.NewScheduleRepository(db).Delete(ctx, domain.HeartbeatSchedule); err != nil {
+			return nil, err
 		}
 	}
 	agent, err := core.New(core.Config{

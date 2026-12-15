@@ -151,9 +151,8 @@ type mcpServerConfig struct {
 
 type Config struct {
 	Rest struct {
-		Enabled bool   `mapstructure:"enabled"`
-		Cron    string `mapstructure:"cron"`
-		TZ      string `mapstructure:"tz"`
+		Cron string `mapstructure:"cron"`
+		TZ   string `mapstructure:"tz"`
 	} `mapstructure:"rest"`
 	Messaging []messagingConfig `mapstructure:"messaging"`
 	Model     struct {
@@ -227,7 +226,7 @@ func loadConfig(path string) (Config, error) {
 		"log.level": "INFO", "database.path": "noctiluca.db", "memory.dir": "memory",
 		"model.type": "claude", "model.workdir": "", "model.name": "",
 		"toolhub.listen": "127.0.0.1:0", "heartbeat.enabled": true, "heartbeat.interval": "1h",
-		"rest.enabled": false, "rest.cron": "0 4 * * *", "rest.tz": "UTC",
+		"rest.cron": "0 4 * * *", "rest.tz": "UTC",
 	} {
 		v.SetDefault(key, value)
 	}
@@ -343,6 +342,12 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 			return nil, errors.New("invalid config: move owner, slack, and conversations into messaging entries")
 		}
 	}
+	if _, set := os.LookupEnv("NOCTILUCA_REST_ENABLED"); set {
+		return nil, errors.New("unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
+	}
+	if v.InConfig("rest.enabled") || slices.Contains(keys, "rest.enabled") {
+		return nil, errors.New("remove rest.enabled: noctiluca always schedules the nightly rest")
+	}
 	if _, set := os.LookupEnv("NOCTILUCA_MODEL_EXECUTABLE"); set {
 		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n" + modelCommandExample)
 	}
@@ -447,9 +452,7 @@ func (c Config) prepareRun() (*runSettings, error) {
 	if c.Heartbeat.Enabled {
 		jobs = append(jobs, domain.Schedule{Name: domain.HeartbeatSchedule, Cron: "@every " + c.Heartbeat.Interval.String(), TZ: "UTC"})
 	}
-	if c.Rest.Enabled {
-		jobs = append(jobs, domain.Schedule{Name: domain.RestSchedule, Cron: c.Rest.Cron, TZ: c.Rest.TZ})
-	}
+	jobs = append(jobs, domain.Schedule{Name: domain.RestSchedule, Cron: c.Rest.Cron, TZ: c.Rest.TZ})
 	for _, job := range jobs {
 		if _, err := reconcile.NextRun(job); err != nil {
 			return nil, err
@@ -490,10 +493,8 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 	if err := c.validateWorkdir(); err != nil {
 		return nil, 0, err
 	}
-	if c.Rest.Enabled {
-		if err := reconcile.ValidateCron(c.Rest.Cron); err != nil {
-			return nil, 0, err
-		}
+	if err := reconcile.ValidateCron(c.Rest.Cron); err != nil {
+		return nil, 0, err
 	}
 	for _, job := range c.Cron {
 		if err := reconcile.ValidateCron(job.Cron); err != nil {

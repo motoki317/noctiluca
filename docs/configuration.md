@@ -10,7 +10,7 @@ noctiluca reads one YAML file. Every key is optional unless its page says **Requ
 | `model` | Claude Code with its default model | [Model CLIs](models/) |
 | `memory.dir` | `memory` | [Memory](memory.md#memory-dir) |
 | `heartbeat` | on, every `1h` | [Schedules](schedules.md#heartbeat) |
-| `rest` | off, at `0 4 * * *` UTC when on | [Schedules](schedules.md#rest) |
+| `rest` | `0 4 * * *` UTC | [Schedules](schedules.md#rest) |
 | `cron` | none | [Schedules](schedules.md#cron) |
 | `mcp_servers` | none | [MCP servers](mcp-servers.md#keys) |
 | `events` | off | [Events](events.md#set-up) |

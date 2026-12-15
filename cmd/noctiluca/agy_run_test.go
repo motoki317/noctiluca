@@ -76,8 +76,7 @@ func TestRunAgyReply(t *testing.T) {
 heartbeat: {enabled: false}
 model: {type: agy, command: [%q, '-test.run=^TestAgyRunHelper$', --, acp], name: test-model}
 `, binary))
-	config, err := loadConfig(path)
-	require.NoError(t, err)
+	config := loadRunTestConfig(t, path)
 	api := newRunSlack(t, nil)
 	app, err := newApplication(t.Context(), config, nil, sdk.OptionAPIURL(api.URL+"/"))
 	require.NoError(t, err)

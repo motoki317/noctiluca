@@ -75,8 +75,7 @@ exec "$NOCTILUCA_TEST_AGY" "$@" < <(observe in) > >(observe out)
 model: {type: agy, command: [./agy, acp, --gemini-dir, %q, --dangerously-skip-permissions, --disable-telemetry], name: gemini-4-hydrogen-low}
 heartbeat: {enabled: false}
 `, gemini)), 0600))
-	config, err := loadConfig(path)
-	require.NoError(t, err)
+	config := loadRunTestConfig(t, path)
 	slack := newRunSlack(t, nil)
 	var app *application
 	var socket *websocket.Conn
