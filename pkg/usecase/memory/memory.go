@@ -39,7 +39,7 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 				"For a check at a later time, call wake_at with a note that says what to do and where to post. When ten tasks fill the file, defer one with a wake_at note, or ask the owner which one waits.\n"+
 				"  - private/: pages by theme, not by task, for principles that not every turn needs and for private facts that matter after a task ends. Before you answer from what you know, search private/ for the topic.\n"+
 				"  - schedules/: only files that a schedule or noctiluca opens by path. The heartbeat and rest schedules send procedures built into noctiluca. schedules/heartbeat.md and schedules/rest.md hold this instance's own steps for them.\n"+
-				"- A file over 8 KB holds stale or misplaced facts. Delete them or move them where they belong. Rewording them or splitting the file to fit does not make memory smaller.\n"+
+				"- A file over 8 KB holds stale or misplaced facts. Shorten memory without changing what a later run does: delete what no action needs, move facts where they belong, or fold lines that share one principle into one rule. Rewording or compressing a line loses details that a later run needs, and splitting a file does not make memory smaller.\n"+
 				"- A fact in private/ is a snapshot. Before you rely on one that may have changed, check its source, and fix the fact if it changed.\n"+
 				"- When the owner corrects a rule in your memory, or one fails, fix it now, in the file where you would look for it. When a doc you read is wrong or hard to follow, improve it as you go.\n"+
 				"- Commit each change with a message that says why. "+

@@ -14,7 +14,7 @@ Check each fact from this session and each memory page you review against what m
 - Long-term: general principles that you act by.
 - Private: facts that only you and the owner may see, or that fit no connected knowledge system's role.
 
-Move what others may see to where most of the people and agents allowed to see it will look, such as its source, a repository's docs, or a connected knowledge system whose role fits. Delete what has gone stale or unused. Group what stays by theme, and merge pages and rules that say the same thing.
+Move what others may see to where most of the people and agents allowed to see it will look, such as its source, a repository's docs, or a connected knowledge system whose role fits. Delete what has gone stale or unused. Group what stays by theme, and merge pages that say the same thing.
 
 The list at the end of this input gives each memory file's size and the date you last read it, which is the last day a tool call named the file. A search over a directory names no file, so treat the date as a hint. One way: review the pages unread the longest, each file over 8 KB, and the files changed since the last rest. A reviewed page counts as read, so the next rest starts from other pages.
 A `schedules/` file stays while a schedule or noctiluca opens it by path. If you cannot tell whether one does, ask the owner. Delete each step in it that only repeats a built-in procedure.
