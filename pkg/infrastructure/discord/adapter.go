@@ -59,9 +59,9 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	if config.Token == "" || history == nil {
 		return nil, errors.New("token and history repository required for Discord")
 	}
-	ownerID, err := parseID(config.Owner)
+	ownerID, err := ParseOwnerID(config.Owner)
 	if err != nil {
-		return nil, errors.New("invalid Discord owner ID")
+		return nil, err
 	}
 	logger := disgoLogger()
 	options = append(options, rest.WithLogger(logger), rest.WithRateLimiterConfigOpts(rest.WithRateLimiterLogger(logger)))
@@ -223,6 +223,14 @@ func (a *adapter) Shutdown(ctx context.Context) error {
 
 func Conversation(name, channel, thread string) domain.ConversationRef {
 	return domain.NewConversationRef(name, channel, thread)
+}
+
+func ParseOwnerID(value string) (snowflake.ID, error) {
+	id, err := parseID(value)
+	if err != nil {
+		return 0, errors.New("invalid Discord owner ID")
+	}
+	return id, nil
 }
 
 func parseID(value string) (snowflake.ID, error) {

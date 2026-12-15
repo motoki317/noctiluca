@@ -1,6 +1,10 @@
 package domain
 
-import "context"
+import (
+	"context"
+	"errors"
+	"slices"
+)
 
 type AcceptRule struct {
 	AnySender      bool
@@ -9,6 +13,16 @@ type AcceptRule struct {
 	Bots           []string
 	Ignore         bool
 	RequireMention bool
+}
+
+func (r AcceptRule) ValidateSenderIDs() error {
+	if slices.Contains(r.Users, "") {
+		return errors.New("accepted user ID must not be empty")
+	}
+	if slices.Contains(r.Bots, "") {
+		return errors.New("accepted bot ID must not be empty")
+	}
+	return nil
 }
 
 // PromptAssembler loads instructions when a model process opens, including on resume.
