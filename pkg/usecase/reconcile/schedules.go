@@ -115,7 +115,7 @@ func (r *Reconciler) Tools() []domain.Tool {
 		{Name: "rest", MainSessionOnly: true, Description: "Close this session once it becomes idle, so that the next process starts fresh. Call it only as the last step of the nightly rest procedure.", InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.rest},
 	}
 	if r.model.CanCompact() {
-		tools = append(tools, domain.Tool{Name: "compact", MainSessionOnly: true, Description: "After this turn, replace the main session's context with a summary. Long context lowers the quality of your work without your noticing, so call it once an input shows a Context line, at a break: when nothing you started in this context is half-done and every reply it owes is posted. Running background tasks and subagents do not prevent a break.",
+		tools = append(tools, domain.Tool{Name: "compact", MainSessionOnly: true, Description: "After this turn, replace the main session's context with a summary. Call it at a break once an input shows a Context line.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.compact})
 	}
 	return tools

@@ -1,6 +1,6 @@
 # Save and restructure memory
 
-First, read core.md and any steps it links to for the rest. Those steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.
+First, read core.md and any steps it links to for the rest.
 
 ## 1. Organize memory
 

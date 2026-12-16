@@ -20,7 +20,7 @@ const harnessNotes = "FreeHand harness notes:\n" +
 	"- Run any command that can outlast the turn with the watch tool, because only watch reports back when a command ends.\n" +
 	"- `%s -p -` starts a headless FreeHand run that reads its prompt from stdin and prints its final answer.\n" +
 	"- A message that arrives while you work reaches you in your next turn.\n" +
-	"- You manage your own context in transcript.json. Prune it at a break, when nothing you started is half-done and every reply you owe is posted. Keep these instructions in the transcript."
+	"- You manage your own context in transcript.json, so shrink it by pruning there. Keep these instructions in the transcript."
 
 type adapter struct {
 	command []string

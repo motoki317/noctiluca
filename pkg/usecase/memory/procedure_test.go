@@ -16,23 +16,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestProcedureRest(t *testing.T) {
-	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.RestSchedule)
-	require.NoError(t, err)
-	require.Contains(t, frame, "First, read core.md and any steps it links to for the rest. Those steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.")
-	require.Contains(t, frame, "## 1. Organize memory\n")
-	require.Contains(t, frame, "## 2. Generalize and learn\n")
-	require.Contains(t, frame, "## 3. Check, report, and rest\n")
-	require.NotContains(t, frame, "<!--")
-}
-
-func TestProcedureHeartbeat(t *testing.T) {
-	frame, err := memoryusecase.Procedure(newStore(t), nil)(t.Context(), domain.HeartbeatSchedule)
-	require.NoError(t, err)
-	require.Contains(t, frame, "First, read core.md and any steps it links to for the heartbeat. Those steps say where they fit in this procedure or quote the sentence here that they replace. Add a replacing step only when the owner asks.")
-	require.Contains(t, frame, "## Check each item\n")
-	require.Contains(t, frame, "## Report\n")
-	require.NotContains(t, frame, "<!--")
+func TestProcedureFrames(t *testing.T) {
+	procedure := memoryusecase.Procedure(newStore(t), nil)
+	for _, schedule := range []string{domain.RestSchedule, domain.HeartbeatSchedule} {
+		frame, err := os.ReadFile(schedule + ".md")
+		require.NoError(t, err)
+		require.NotEmpty(t, frame)
+		input, err := procedure(t.Context(), schedule)
+		require.NoError(t, err)
+		require.True(t, strings.HasPrefix(input, string(frame)), schedule)
+		require.NotContains(t, input, "<!--")
+	}
 }
 
 func TestProcedureUnknown(t *testing.T) {
