@@ -218,7 +218,7 @@ func destinationBytes(s string) int {
 	for i := 2; i < len(s); i++ {
 		switch s[i] {
 		case ' ', '\t', '\n', '\r':
-			return 1
+			return i
 		case '\\':
 			i++
 		case '(':
@@ -231,6 +231,34 @@ func destinationBytes(s string) int {
 		}
 	}
 	return 1
+}
+
+// urlBytes ends a URL where GFM would, and also at non-ASCII punctuation such as 、 and ）, which GFM keeps in the URL.
+func urlBytes(s string) int {
+	rest, ok := strings.CutPrefix(s, "https://")
+	if !ok {
+		if rest, ok = strings.CutPrefix(s, "http://"); !ok {
+			return 0
+		}
+	}
+	start := len(s) - len(rest)
+	end := start
+	for i, r := range rest {
+		if unicode.IsSpace(r) || strings.ContainsRune("<>|", r) || r > unicode.MaxASCII && unicode.IsPunct(r) {
+			break
+		}
+		end = start + i + utf8.RuneLen(r)
+	}
+	for end > start {
+		if c := s[end-1]; strings.IndexByte("?!.,:*_~", c) < 0 && (c != ')' || strings.Count(s[:end], "(") >= strings.Count(s[:end], ")")) {
+			break
+		}
+		end--
+	}
+	if end == start {
+		return 0
+	}
+	return end
 }
 
 func (a *adapter) resolveAt(ctx context.Context, s string) (int, person, error) {
@@ -276,15 +304,20 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 	var ms mentions
 	var problems []string
 	brackets := 0
-	if !strings.ContainsRune(text, '@') {
-		return text, nil, nil
-	}
 	for i := 0; i < len(text); {
 		s := text[i:]
 		n := 1
 		var p person
 		var err error
+		link := false
 		switch s[0] {
+		case 'h':
+			// Slack links a bare URL only after whitespace or ASCII punctuation, so make each one an autolink.
+			if brackets == 0 && (i == 0 || !asciiWord(text[i-1])) {
+				if size := urlBytes(s); size > 0 {
+					n, link = size, true
+				}
+			}
 		case '`', '~':
 			n = codeBytes(text, i)
 		case '\\':
@@ -331,6 +364,8 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 		} else if p.id != "" {
 			ms = append(ms, resolvedMention{s[:n], p})
 			out.WriteString("<@" + p.id + ">")
+		} else if link {
+			out.WriteString("<" + s[:n] + ">")
 		} else {
 			out.WriteString(s[:n])
 		}

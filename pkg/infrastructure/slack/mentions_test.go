@@ -41,6 +41,27 @@ func TestBoundaryValidNames(t *testing.T) {
 	require.ErrorContains(t, err, "Nothing was posted")
 }
 
+// Slack links a bare URL only after whitespace or ASCII punctuation.
+func TestBareURLs(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected %s", r.URL.Path)
+		http.Error(w, "unexpected request", 500)
+	}, false)
+	for _, tc := range []struct{ text, want string }{
+		{"CIも通ってる：https://example.test/pull/49", "CIも通ってる：<https://example.test/pull/49>"},
+		{"PR（https://example.test/a）、https://example.test/b。", "PR（<https://example.test/a>）、<https://example.test/b>。"},
+		{"See https://example.test/a?b=1&c=2, (https://example.test/d).", "See <https://example.test/a?b=1&c=2>, (<https://example.test/d>)."},
+		{text: "[https://example.test](https://example.test) <https://example.test|x> `https://example.test`\n```\nhttps://example.test\n```"},
+	} {
+		if tc.want == "" {
+			tc.want = tc.text
+		}
+		got, _, err := a.resolveText(t.Context(), tc.text)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got)
+	}
+}
+
 func TestInlineCodeParagraphBoundary(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/users.info" {
@@ -148,10 +169,10 @@ func TestOutgoingMentions(t *testing.T) {
 		_, _, err := a.resolveText(t.Context(), "[ok](url) then ](<@U_MISSING>)")
 		require.ErrorContains(t, err, "<@U_MISSING>")
 	})
-	const literal = `https://x.test/@peer [docs](https://x.test/@missing "Title") user:@peer ` + "name@peer 3@peer .@peer _@peer -@peer `@peer` `` `@peer` ``\n```go\n@peer\n```\n~~~go\n@peer\n~~~~\n<https://example.test/@peer|@peer> [label](https://example.test/(x)/@peer) @here @channel @everyone"
+	const literal = `[docs](https://x.test/@missing "Title") user:@peer ` + "name@peer 3@peer .@peer _@peer -@peer `@peer` `` `@peer` ``\n```go\n@peer\n```\n~~~go\n@peer\n~~~~\n<https://example.test/@peer|@peer> [label](https://example.test/(x)/@peer) @here @channel @everyone"
 	for _, tool := range []string{"slack_send", "slack_edit"} {
-		got := invoke(t, a, tool, map[string]string{"channel": "C_TEST", "timestamp": "1.0", "text": literal + " [@PeEr](url) @Peer Reader 担当は@peerさんです @peer. <@U_PEER> @robot"})
-		require.Equal(t, literal+" [<@U_PEER>](url) <@U_PEER> 担当は<@U_PEER>さんです <@U_PEER>. <@U_PEER> <@U_BOT>", payloads[len(payloads)-1])
+		got := invoke(t, a, tool, map[string]string{"channel": "C_TEST", "timestamp": "1.0", "text": "https://x.test/@peer " + literal + " [@PeEr](url) @Peer Reader 担当は@peerさんです @peer. <@U_PEER> @robot"})
+		require.Equal(t, "<https://x.test/@peer> "+literal+" [<@U_PEER>](url) <@U_PEER> 担当は<@U_PEER>さんです <@U_PEER>. <@U_PEER> <@U_BOT>", payloads[len(payloads)-1])
 		require.NoError(t, json.Unmarshal(got, &result))
 		require.Equal(t, []string{"@PeEr → U_PEER (P|Q > R / Peer Reader)", "@Peer Reader → U_PEER (P|Q > R / Peer Reader)", "@peer → U_PEER (P|Q > R / Peer Reader)", "@peer → U_PEER (P|Q > R / Peer Reader)", "<@U_PEER> → U_PEER (P|Q > R / Peer Reader)", "@robot → U_BOT (Shared)"}, result.Mentions)
 	}
