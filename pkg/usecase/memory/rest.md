@@ -4,7 +4,7 @@ Take a deep upkeep pass as the memory notes describe. First, read core.md and an
 
 ## In depth
 
-Align the facts from this session, core.md, and the memory pages that you review with the memory notes. Move each fact to the external store whose role fits, and forget or fold the others where you can. Shorten any file over 8 KB.
+Align the facts from this session, core.md, and the memory pages that you review with the memory notes. Move each fact to the external store whose role fits, and forget or fold the others where you can. Shorten each item over the word caps in the memory notes and each file over 8 KB.
 Find the teachings and corrections in this session that have not yet become principles, and turn them into principles as the owner's intents ask.
 Give each pending `watch` a `short-term.md` line with what its result is for and where to post it, because the result does not say.
 Ask the owner before you merge another person's page, delete steps that the owner added, or move or delete a file that something outside memory opens by path.
