@@ -25,7 +25,7 @@ docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noc
 
 :::
 
-`claude auth login` prints a URL. Open it in a browser, and paste the code back if Claude Code asks for one. Both variants keep noctiluca's config, tokens, database, and memory in `~/.config/noctiluca`. The Docker container mounts `~/.config/noctiluca` as its home directory, so Claude Code and its login stay there too.
+`claude auth login` prints a URL. Open it in a browser, and paste the code back if Claude Code asks for one. Both variants keep noctiluca's files in `~/.config/noctiluca`. The Docker container mounts that directory as its home, so Claude Code and its login stay there too.
 
 ::: details Build from source instead
 ```sh
@@ -74,15 +74,13 @@ Send the bot a DM in Slack.
 
 ## What is running
 
-- noctiluca connects to Slack over Socket Mode and starts `claude` as its child process. One Claude Code session handles every message.
-- noctiluca stores each incoming message in `noctiluca.db` before the model sees it. The agent replies only by calling a send tool.
-- On the first run, noctiluca creates `noctiluca.db`, the agent's `memory/` Git repository, and the model's `work/` directory next to the config.
-- noctiluca logs to the terminal. Ctrl-C (or SIGTERM) stops noctiluca, the model CLI, and the commands that the agent started.
+noctiluca logs to the terminal, so look there if the bot does not reply. Ctrl-C stops noctiluca, Claude Code, and the commands that the agent started.
 
-[Design](design.md) explains why noctiluca works this way.
+On the first run, noctiluca creates its database `noctiluca.db`, the agent's `memory/` Git repository, and the model's `work/` directory next to the config.
 
 ## Next
 
-- [Run as a service](service/) so that noctiluca survives logouts and reboots.
-- Tell the agent who it is and who you are in [Memory](memory.md#tell-the-agent-who-it-is-and-who-you-are).
-- [Configuration](configuration.md) lists every key and the page that explains it.
+- Run noctiluca [as a service](service/) so that it survives logouts and reboots.
+- [Tell the agent who it is and who you are](memory.md#tell-the-agent-who-it-is-and-who-you-are).
+- Find every key and the page that explains it in [Configuration](configuration.md).
+- Read [Design](design.md) for why noctiluca works this way.
