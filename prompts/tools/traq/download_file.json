@@ -1,5 +1,5 @@
 {
-  "description": "Download a file as raw bytes to a new local path.",
+  "description": "Download a file as raw bytes to a new local path. A file ID is the UUID in a /files/<id> URL in message text.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
