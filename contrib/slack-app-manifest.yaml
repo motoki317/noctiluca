@@ -40,7 +40,7 @@ oauth_config:
       - files:write
       # Read the members of trust.groups.
       - usergroups:read
-    # Optional scopes for slack.user_token (see config.example.yaml).
+    # Optional scopes for slack.user_token: https://noctiluca.toki317.dev/platforms/slack.html
     # user:
     #   - channels:history
     #   - channels:read
