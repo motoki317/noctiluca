@@ -25,6 +25,7 @@ type toolInput struct {
 	Channel         string `json:"channel"`
 	Thread          string `json:"thread_ts"`
 	Timestamp       string `json:"timestamp"`
+	Status          string `json:"status"`
 	Text            string `json:"text"`
 	ConfirmMentions bool   `json:"confirm_mentions"`
 	Broadcast       bool   `json:"broadcast"`
@@ -121,7 +122,10 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", fmt.Sprintf(`Show that you are working on an input. For a thread, pass the thread_ts that %s_send will use. For a top-level reply, omit thread_ts and pass the input timestamp for a temporary :eyes: reaction. Either ends when you post there, set remove, or one hour passes. Call it again if work continues after a progress post, and set remove if you decide not to answer.`, a.name), map[string]any{"channel": str, "thread_ts": str, "timestamp": str, "remove": map[string]any{"type": "boolean"}, "title": title}, []string{"channel"}, a.setStatus),
+		tool("set_status", "Set a thread to processing when you start and active after your last post. Posting does not clear processing. Slack resets it to active after about an hour.", map[string]any{
+			"channel": str, "thread_ts": str, "title": title,
+			"status": map[string]any{"type": "string", "enum": []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}},
+		}, []string{"channel", "thread_ts", "status"}, a.setStatus),
 		tool("send", `Post a message or upload a file. Write text, including a file caption, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
 - Bold takes two asterisks, and list items start with "- " or "1. ".
 - Write each URL with its scheme, bare or as <url|label> or [label](url).
@@ -379,8 +383,6 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 }
 
 func (a *adapter) postFile(ctx context.Context, in toolInput, params sdk.UploadFileParameters) (string, string, error) {
-	statuses := a.lockStatuses(in.Channel)
-	defer statuses.Unlock()
 	result, err := a.bot.UploadFileContext(ctx, params)
 	if err != nil {
 		return "", "", slackError("upload Slack file failed", err)
@@ -392,7 +394,6 @@ func (a *adapter) postFile(ctx context.Context, in toolInput, params sdk.UploadF
 			return "", "", err
 		}
 	}
-	a.posted(statuses, in.Thread)
 	return result.ID, id, nil
 }
 
@@ -432,6 +433,20 @@ func (a *adapter) changeReaction(ctx context.Context, in toolInput) error {
 	// Invalidate even on error: Slack may have applied the removal before the error response.
 	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
 	return err
+}
+
+func (a *adapter) setStatus(ctx context.Context, in toolInput) (any, error) {
+	params := sdk.AgentSessionSetStatusParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Status: in.Status}
+	if _, err := a.bot.SetAgentSessionStatusContext(ctx, params); err != nil {
+		return nil, slackError("set Slack thread status failed", err)
+	}
+	if in.Title != "" {
+		rename := sdk.AgentSessionRenameParameters{ChannelID: in.Channel, ThreadTS: in.Thread, Title: in.Title}
+		if _, err := a.bot.RenameAgentSessionContext(ctx, rename); err != nil {
+			return nil, slackError("Slack thread status set but rename failed", err)
+		}
+	}
+	return map[string]bool{"ok": true}, nil
 }
 
 const maxMarkdown = 12000
@@ -508,7 +523,7 @@ func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if in.Broadcast {
 		option = sdk.MsgOptionBroadcast()
 	} else {
-		lock := a.lockStatuses(in.Channel)
+		lock := a.lockChoices(in.Channel)
 		defer lock.Unlock()
 		m, err := a.currentMessage(ctx, in.Channel, in.Timestamp)
 		if err != nil {

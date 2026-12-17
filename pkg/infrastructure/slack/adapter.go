@@ -42,7 +42,7 @@ type adapter struct {
 	users              map[string]userIdentity
 	listedAt           time.Time
 	channelNames       sync.Map
-	statuses           sync.Map
+	choiceLocks        sync.Map
 	joinedThreads      sync.Map
 	acceptConversation func(domain.ConversationRef) bool
 	life               lifecycle.Group
@@ -254,13 +254,10 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, content 
 		return "", errors.New("broadcast requires a thread")
 	}
 	options := postOptions(thread, broadcast, content)
-	statuses := a.lockStatuses(channel)
-	defer statuses.Unlock()
 	_, id, err := a.bot.PostMessageContext(ctx, channel, options...)
 	if err != nil {
 		return "", slackError("post Slack message failed", err)
 	}
-	a.posted(statuses, thread)
 	return id, nil
 }
 
