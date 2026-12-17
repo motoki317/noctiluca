@@ -11,7 +11,6 @@ type ServerConfig struct {
 	Name                string   `mapstructure:"name"`
 	URL                 string   `mapstructure:"url"`
 	Scopes              []string `mapstructure:"scopes"`
-	Tools               []string `mapstructure:"tools"`
 	ClientID            string   `mapstructure:"client_id"`
 	AuthorizationServer string   `mapstructure:"authorization_server"`
 }

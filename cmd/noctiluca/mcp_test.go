@@ -29,7 +29,7 @@ const preregisteredClient = `    client_id: example-client
 
 func TestMCPConfigAndLoginSelection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("mcp_servers:\n  - name: tracker\n    url: https://tracker.example/mcp\n    scopes: [read, offline_access]\n    tools: [search]\n  - name: wiki\n    url: https://wiki.example/mcp\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("mcp_servers:\n  - name: tracker\n    url: https://tracker.example/mcp\n    scopes: [read, offline_access]\n  - name: wiki\n    url: https://wiki.example/mcp\n"), 0o600))
 	_, err := loadConfig(path)
 	require.NoError(t, err)
 	var out bytes.Buffer

@@ -50,15 +50,12 @@ func TestProxySharedToolsAndReconnect(t *testing.T) {
 		})
 	}
 	add("echo")
-	add("excluded")
-	add("future")
-	long := strings.Repeat("a", 124)
-	add(long)
+	add(strings.Repeat("a", 124))
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "oauth.db")})
 	require.NoError(t, err)
 	defer db.Close()
 	repo := repository.NewOAuthTokenRepository(db)
-	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}, Tools: []string{"echo", "new", long}}
+	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
 	hub, err := toolhub.New()
 	require.NoError(t, err)

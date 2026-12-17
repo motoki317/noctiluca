@@ -114,7 +114,6 @@ func New(configs []ServerConfig, repository domain.OAuthTokenRepository, inbox d
 	configs = slices.Clone(configs)
 	for i := range configs {
 		configs[i].Scopes = slices.Clone(configs[i].Scopes)
-		configs[i].Tools = slices.Clone(configs[i].Tools)
 	}
 	return &manager{configs: configs, repository: repository, inbox: inbox, hub: hub, logger: logger}, nil
 }
@@ -226,9 +225,6 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 	for tool, err := range session.Tools(ctx, nil) {
 		if err != nil {
 			return fmt.Errorf("MCP tool discovery failed: %w", err)
-		}
-		if r.config.Tools != nil && !slices.Contains(r.config.Tools, tool.Name) {
-			continue
 		}
 		name := r.config.Name + "_" + tool.Name
 		if !domain.ValidToolName(name) {

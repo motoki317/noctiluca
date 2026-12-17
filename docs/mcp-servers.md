@@ -48,7 +48,6 @@ Opening the FIFO for reading and writing (`0<>`) lets the command start before t
 | `name` | **Required.** Unique, 1 to 64 letters, digits, `.`, `_`, or `-`. noctiluca stores each login under its name, so two entries with the same `url` can log in to two accounts. |
 | `url` | **Required.** HTTPS URL, or HTTP on a loopback host. No credentials or fragment. |
 | `scopes` | OAuth scopes that `mcp-login` requests. Omit to request every scope the server lists. |
-| `tools` | Tools to load. Omit to load all. The list hides tools from the agent, but it does not limit the agent's shell, which can read the stored login ([Trust](design.md#trust)). Limit what the login can do with `scopes`. |
 | `client_id` | [Your own OAuth client](#your-own-oauth-client). |
 | `client_secret` | The client's [secret](configuration.md#tokens). Requires `client_id`. Omit it if the client has none. |
 | `authorization_server` | **Required** with `client_id`. Issuer URL of the authorization server. `mcp-login` stops if the server reports a different issuer. |
