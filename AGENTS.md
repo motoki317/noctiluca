@@ -13,7 +13,7 @@
 
 - DMs and team channels, open to humans and bots, with or without mentions.
 - Alert channels where a bot post starts an investigation and a reaction marks it done.
-- Hourly heartbeat over open work.
+- Hourly heartbeat: a light upkeep pass over open work, leftovers, and memory.
 - Daily scheduled posts with file uploads.
 - Long PR reviews and delegated coding runs.
 - External tools: an issue tracker, wiki, error tracker, and read-only metrics CLI.
