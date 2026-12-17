@@ -83,7 +83,7 @@ func (w *watcher) complete(ctx context.Context, id int64, outcome string) error 
 func (w *watcher) Tools() []domain.Tool {
 	return []domain.Tool{
 		{Name: "wake_at", MainSessionOnly: true, Description: "Schedule a note at an RFC3339 time, then end this turn. The note returns as a new input. A fresh session can receive it, so write in the note where to post the result.", InputSchema: json.RawMessage(`{"type":"object","properties":{"at":{"type":"string"},"note":{"type":"string","minLength":1}},"required":["at","note"],"additionalProperties":false}`), Handler: w.wake},
-		{Name: "watch", MainSessionOnly: true, Description: "Start a shell command and end this turn immediately. The command, exit code, and output tail return as a new input.", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","minLength":1},"cwd":{"type":"string","minLength":1}},"required":["command","cwd"],"additionalProperties":false}`), Handler: w.watch},
+		{Name: "watch", MainSessionOnly: true, Description: "Start a shell command and end this turn immediately. The command, exit code, and output tail return as a new input. A fresh session can receive it, and a restart returns only the command, so write in the command what the result is for and where to post it.", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","minLength":1},"cwd":{"type":"string","minLength":1}},"required":["command","cwd"],"additionalProperties":false}`), Handler: w.watch},
 	}
 }
 
