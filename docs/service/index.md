@@ -9,7 +9,7 @@ A service manager keeps noctiluca running after you log out and after reboots: [
 
 ## What a restart stops
 
-A restart stops noctiluca, the model CLI, and every command that the agent started, including `watch` commands and background jobs. The systemd page shows how to run work that must outlive a restart.
+A restart stops noctiluca, the model CLI, and every command that the agent started, including `watch` commands and background jobs.
 
 ## Upgrade
 
