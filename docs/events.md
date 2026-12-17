@@ -38,13 +38,7 @@ curl -fsS --data-binary 'nightly build failed' \
   http://127.0.0.1:8790/events/build
 ```
 
-The agent sees:
-
-```
-Event build | external | 09:12:03 JST
-
-nightly build failed
-```
+The agent sees the [event header](reference/prompts.md#event) followed by `nightly build failed`.
 
 noctiluca passes the body to the agent without filtering it. Text that strangers can write, such as an email subject, can steer the agent. The sender decides whether pushed content is safe for the agent.
 

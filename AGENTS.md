@@ -1,6 +1,7 @@
 # Rules for working on noctiluca
 
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
+- Keep text that instructs the model, input templates, and built-in tool definitions in `prompts/` for both the executable and the reference. Keep plain error values in Go.
 - Text that the model reads, such as the system prompt, built-in procedures, input headers, and tool descriptions, carries two things: the owner's intents, stated as intents, and the mechanism facts that a capable model cannot infer, such as where memory lives, how inputs arrive, and the paths, formats, and tool contracts that noctiluca depends on. Everything else is a means. Write for the strongest current model, add a method only when that model fails without it, and remove it once models outgrow it. State what to do, without emphasis.
 - Organize prose in prompts and docs by theme, with one theme per paragraph or bullet. State each theme as an intent or a principle rather than a list of cases. Fewer rules are easier for people and the model to read and follow.
 - One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
@@ -29,7 +30,7 @@
 
 - `docs/` is the source of the site at https://noctiluca.toki317.dev (VitePress, `docs/.vitepress/config.mts`). README.md says what noctiluca is and links to the site.
 - `docs/quickstart.md` holds the only quick start: one worked example (Slack, Claude Code, every other setting at its default), commands first, readable in 3 minutes. Cut anything a reader does not need to get noctiluca running. `config.example.yaml` is its config, and `TestExampleConfig` checks it.
-- The sidebar runs in this order: Design (why noctiluca works this way), Quickstart, Configuration, and Run as a service. Siblings at each level are of one kind and named in the reader's words.
+- The sidebar starts with Quickstart, Configuration, and Run as a service, followed by Developers (How noctiluca works, Design) and Reference (Prompts, Tools). Siblings at each level are of one kind and named in the reader's words.
 - One topic, one page. A page shows how to set the topic up with commands and a few sentences, then lists its config keys, flags, and values in dictionary-style sections. A parent page holds what its children share, and each child holds one variant, as in `docs/platforms/` (Slack, Discord, traQ), `docs/models/` (Claude Code, FreeHand, agy), and `docs/service/` (systemd, launchd, Docker).
 - Each config key has exactly one home page, with its type, default, and effect. The key table in `docs/configuration.md` links every top-level key to its home. Other pages link to the home instead of restating a key.
 - Write only what a reader needs to use, understand, or configure noctiluca. Link to vendor docs for facts they own, such as how to use the Slack app settings, and leave out tool behavior that the model learns from tool descriptions.
@@ -46,7 +47,7 @@ Run `mise run test` and `mise run lint` as CI does. Test a change in a separate 
 2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Git remote](docs/memory.md#back-up-to-a-git-remote)).
 3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/service/index.md#before-you-start)), for example in a `systemd-run --user` unit.
 
-Reuse the database across runs. A new database has no record of earlier messages, so on connect noctiluca reads up to 24 hours of the owner DM and answers the old test messages again ([Messages sent while noctiluca was down](docs/platforms/index.md#messages-sent-while-noctiluca-was-down)).
+Reuse the database across runs to avoid [replaying old test messages](docs/overview.md#startup).
 
 ## Tests
 
@@ -62,7 +63,7 @@ Reuse the database across runs. A new database has no record of earlier messages
 - Assert what noctiluca does. Leave whether the model answers, and which valid answer it picks, to the model.
 - Before you report a flake rate or a fix for a flake, run the test at least six times on the same commit.
 - The fake Slack (`cmd/noctiluca/run_slack_test.go`) fails the test on any API path that it does not handle, even when every subtest passes. When the Slack tool notes start telling the model to call another Slack method, add its path to the fake.
-- When an input arrives during a tool call, the CLI reads it only after that tool returns. The model then answers it in the same turn or the next, so accept either.
+- Accept a [mid-turn input](docs/overview.md#from-a-message-to-a-reply) in the same turn or the next.
 - Never ask the model for something that the system prompt forbids. Name the channel for each reply, because the fake Slack gives the owner several DMs.
 
 ## Release

@@ -25,7 +25,6 @@ func (r AcceptRule) ValidateSenderIDs() error {
 	return nil
 }
 
-// PromptAssembler loads instructions when a model process opens, including on resume.
 type PromptAssembler func(context.Context, ToolSession) (string, error)
 
 type Core interface {

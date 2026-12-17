@@ -3,6 +3,7 @@ FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe6407
 WORKDIR /src/docs
 COPY docs/package.json docs/package-lock.json ./
 RUN npm ci
+COPY prompts/ /src/prompts/
 COPY assets/ /src/assets/
 COPY config.example.yaml /src/
 COPY docs/ ./

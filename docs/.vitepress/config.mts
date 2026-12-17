@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { reference } from './reference.mts'
 
 export default defineConfig({
   title: 'noctiluca',
@@ -17,11 +18,17 @@ export default defineConfig({
     ['meta', { property: 'og:title', content: title }],
     ['meta', { property: 'og:description', content: description }],
   ],
+  markdown: {
+    config(md) {
+      md.core.ruler.before('normalize', 'noctiluca-reference', state => {
+        state.src = reference(state.src)
+      })
+    },
+  },
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
     // Each parent page holds what its children share, and each child holds one variant.
     sidebar: [
-      { text: 'Design', link: '/design' },
       { text: 'Quickstart', link: '/quickstart' },
       {
         text: 'Configuration',
@@ -58,6 +65,20 @@ export default defineConfig({
           { text: 'systemd', link: '/service/systemd' },
           { text: 'launchd', link: '/service/launchd' },
           { text: 'Docker', link: '/service/docker' },
+        ],
+      },
+      {
+        text: 'Developers',
+        items: [
+          { text: 'How noctiluca works', link: '/overview' },
+          { text: 'Design', link: '/design' },
+        ],
+      },
+      {
+        text: 'Reference',
+        items: [
+          { text: 'Prompts', link: '/reference/prompts' },
+          { text: 'Tools', link: '/reference/tools' },
         ],
       },
     ],
