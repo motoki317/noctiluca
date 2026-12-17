@@ -68,10 +68,10 @@ export default defineConfig({
         ],
       },
       {
-        text: 'Developers',
+        text: 'Concepts',
         items: [
-          { text: 'How noctiluca works', link: '/overview' },
           { text: 'Design', link: '/design' },
+          { text: 'How noctiluca works', link: '/overview' },
         ],
       },
       {
