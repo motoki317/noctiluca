@@ -63,7 +63,7 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	default:
 		model = claude.New(config.Model.Command, config.Model.Name)
 	}
-	hub, err := toolhub.New(toolhub.Config{Port: run.port})
+	hub, err := toolhub.New()
 	if err != nil {
 		return nil, err
 	}

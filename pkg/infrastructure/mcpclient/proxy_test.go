@@ -60,7 +60,7 @@ func TestProxySharedToolsAndReconnect(t *testing.T) {
 	repo := repository.NewOAuthTokenRepository(db)
 	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}, Tools: []string{"echo", "new", long}}
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	hubDone := make(chan error, 1)
 	go func() { hubDone <- hub.Start(context.Background()) }()
@@ -113,7 +113,7 @@ func TestMissingLoginSkipsAndDefaults(t *testing.T) {
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "oauth.db")})
 	require.NoError(t, err)
 	defer db.Close()
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	defer hub.Shutdown(t.Context())
 	m, err := New([]ServerConfig{{Name: "missing", URL: f.server.URL + "/mcp"}}, repository.NewOAuthTokenRepository(db), repository.NewInboxRepository(db), hub, slog.New(slog.DiscardHandler))
@@ -165,7 +165,7 @@ func TestShutdownConnectedBeforeStart(t *testing.T) {
 	repo := repository.NewOAuthTokenRepository(db)
 	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	defer hub.Shutdown(t.Context())
 	m, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, nil)
@@ -196,7 +196,7 @@ func (b blockedTokens) Get(ctx context.Context, _ string) (domain.OAuthToken, er
 }
 
 func TestShutdownDuringConnect(t *testing.T) {
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	defer hub.Shutdown(t.Context())
 	entered := make(chan struct{})
@@ -228,7 +228,7 @@ func TestProxyCallErrors(t *testing.T) {
 	repo := repository.NewOAuthTokenRepository(db)
 	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() { done <- hub.Start(t.Context()) }()

@@ -15,7 +15,6 @@ noctiluca reads one YAML file. Every key is optional unless its page says **Requ
 | `mcp_servers` | none | [MCP servers](mcp-servers.md#keys) |
 | `events` | off | [Events](events.md#set-up) |
 | `database.path` | `noctiluca.db` | [Other keys](#database-path) |
-| `toolhub.listen` | `127.0.0.1:0` | [Other keys](#toolhub-listen) |
 | `log.level` | `INFO` | [Other keys](#log-level) |
 
 ## Config file
@@ -52,10 +51,6 @@ noctiluca trims surrounding whitespace and stops at startup if the value is empt
 ### database.path
 
 The SQLite database that holds the inbox, schedules, sessions, and MCP logins. Default `noctiluca.db`.
-
-### toolhub.listen
-
-The local address where noctiluca serves its tools to the model CLI. Default `127.0.0.1:0`, which picks a free port. It must be `127.0.0.1:<port>`.
 
 ### log.level
 

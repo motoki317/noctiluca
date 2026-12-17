@@ -5,7 +5,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"testing"
 	"time"
 
@@ -15,7 +14,7 @@ import (
 func TestPortsAndShutdown(t *testing.T) {
 	for _, phase := range []string{"before start", "after start"} {
 		t.Run(phase, func(t *testing.T) {
-			created, err := New(Config{})
+			created, err := New()
 			require.NoError(t, err)
 			h := created.(*hub)
 			var done chan error
@@ -32,11 +31,8 @@ func TestPortsAndShutdown(t *testing.T) {
 			parsed, err := url.Parse(ep.URL)
 			require.NoError(t, err)
 			require.Equal(t, "127.0.0.1", parsed.Hostname())
+			require.NotEmpty(t, parsed.Port())
 			require.NotEqual(t, "0", parsed.Port())
-			port, err := strconv.Atoi(parsed.Port())
-			require.NoError(t, err)
-			_, err = New(Config{Port: port})
-			require.Error(t, err)
 			if phase == "after start" {
 				done = make(chan error, 1)
 				go func() { done <- h.Start(context.Background()) }()
@@ -57,9 +53,5 @@ func TestPortsAndShutdown(t *testing.T) {
 			require.Error(t, err)
 			require.Error(t, h.AddSource("closed", nil))
 		})
-	}
-	for _, port := range []int{-1, 65536} {
-		_, err := New(Config{Port: port})
-		require.Error(t, err)
 	}
 }

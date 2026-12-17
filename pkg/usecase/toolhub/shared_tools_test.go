@@ -8,7 +8,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 	"github.com/motoki317/noctiluca/pkg/usecase/reconcile"
-	"github.com/motoki317/noctiluca/pkg/usecase/toolhub"
 	"github.com/stretchr/testify/require"
 )
 
@@ -17,7 +16,7 @@ type modelFake struct{ domain.ModelAdapter }
 func (*modelFake) CanCompact() bool { return true }
 
 func TestSharedScheduleTools(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "test.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })

@@ -57,7 +57,7 @@ func TestPreregisteredMCPConfig(t *testing.T) {
 	assert.Equal(t, "example-client", server.ClientID)
 	assert.Equal(t, "https://auth.tracker.example", server.AuthorizationServer)
 	assert.Equal(t, filepath.Join(filepath.Dir(path), file), server.ClientSecretRef.File)
-	_, _, err = config.validateRun()
+	_, err = config.validateRun()
 	require.NoError(t, err)
 }
 

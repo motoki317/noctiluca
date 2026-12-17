@@ -156,10 +156,7 @@ type Config struct {
 		Dir string `mapstructure:"dir"`
 	} `mapstructure:"memory"`
 	Database repository.Config `mapstructure:"database"`
-	ToolHub  struct {
-		Listen string `mapstructure:"listen"`
-	} `mapstructure:"toolhub"`
-	Events struct {
+	Events   struct {
 		Listen string    `mapstructure:"listen"`
 		Token  secretRef `mapstructure:"token"`
 	} `mapstructure:"events"`
@@ -213,8 +210,7 @@ func loadConfig(path string) (Config, error) {
 	v.SetConfigType("yaml")
 	for key, value := range map[string]any{
 		"log.level": "INFO", "database.path": "noctiluca.db", "memory.dir": "memory",
-		"model.type":     "claude",
-		"toolhub.listen": "127.0.0.1:0", "heartbeat.enabled": true, "heartbeat.interval": "1h",
+		"model.type": "claude", "heartbeat.enabled": true, "heartbeat.interval": "1h",
 		"rest.cron": "0 4 * * *", "rest.tz": "UTC",
 	} {
 		v.SetDefault(key, value)
@@ -358,21 +354,14 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 	return entries, nil
 }
 
-func parseListen(address string) (string, int, bool) {
-	host, port, err := net.SplitHostPort(address)
-	number, numberErr := strconv.ParseUint(port, 10, 16)
-	return host, int(number), err == nil && numberErr == nil
-}
-
 type runSettings struct {
 	tokens      []messagingTokens
-	port        int
 	eventsToken string
 	jobs        []domain.Schedule
 }
 
 func (c Config) prepareRun() (*runSettings, error) {
-	tokens, port, err := c.validateRun()
+	tokens, err := c.validateRun()
 	if err != nil {
 		return nil, err
 	}
@@ -406,47 +395,45 @@ func (c Config) prepareRun() (*runSettings, error) {
 			return nil, err
 		}
 	}
-	return &runSettings{tokens: tokens, port: port, eventsToken: eventsToken, jobs: jobs}, nil
+	return &runSettings{tokens: tokens, eventsToken: eventsToken, jobs: jobs}, nil
 }
 
-func (c Config) validateRun() ([]messagingTokens, int, error) {
+func (c Config) validateRun() ([]messagingTokens, error) {
 	if len(c.Messaging) == 0 {
-		return nil, 0, errors.New("messaging requires at least one entry")
+		return nil, errors.New("messaging requires at least one entry")
 	}
 	names := map[string]bool{}
 	for _, instance := range c.Messaging {
 		if !domain.ValidMessagingName(instance.Name) || names[instance.Name] {
-			return nil, 0, errors.New("messaging names must be unique and match ^[a-z][a-z0-9_]*$")
+			return nil, errors.New("messaging names must be unique and match ^[a-z][a-z0-9_]*$")
 		}
 		names[instance.Name] = true
 		if strings.TrimSpace(instance.Owner) == "" {
-			return nil, 0, fmt.Errorf("messaging.%s.owner is required", instance.Name)
+			return nil, fmt.Errorf("messaging.%s.owner is required", instance.Name)
 		}
 	}
 	if c.Memory.Dir == "" || c.Database.Path == "" {
-		return nil, 0, errors.New("memory.dir and database.path are required")
+		return nil, errors.New("memory.dir and database.path are required")
 	}
 	if c.Heartbeat.Interval <= 0 {
-		return nil, 0, errors.New("heartbeat.interval must be positive")
-	}
-	host, port, ok := parseListen(c.ToolHub.Listen)
-	if !ok || host != "127.0.0.1" {
-		return nil, 0, errors.New("toolhub.listen must be 127.0.0.1:<port>, with port 0 through 65535")
+		return nil, errors.New("heartbeat.interval must be positive")
 	}
 	if c.Events.Listen != "" {
-		if _, port, ok := parseListen(c.Events.Listen); !ok || port == 0 {
-			return nil, 0, errors.New("events.listen must be <host>:<port>, with port 1 through 65535")
+		_, port, err := net.SplitHostPort(c.Events.Listen)
+		number, numberErr := strconv.ParseUint(port, 10, 16)
+		if err != nil || numberErr != nil || number == 0 {
+			return nil, errors.New("events.listen must be <host>:<port>, with port 1 through 65535")
 		}
 	}
 	if err := reconcile.ValidateCron(c.Rest.Cron); err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	for _, job := range c.Cron {
 		if err := reconcile.ValidateCron(job.Cron); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if reconcile.IsBuiltInProcedure(job.Name) {
-			return nil, 0, fmt.Errorf("%s and %s are reserved cron names", domain.HeartbeatSchedule, domain.RestSchedule)
+			return nil, fmt.Errorf("%s and %s are reserved cron names", domain.HeartbeatSchedule, domain.RestSchedule)
 		}
 	}
 	tokens := make([]messagingTokens, len(c.Messaging))
@@ -454,7 +441,7 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 		seen := map[string]bool{}
 		for _, rule := range instance.Conversations {
 			if rule.ID == "" || strings.ContainsAny(rule.ID, ": \t\r\n") || seen[rule.ID] {
-				return nil, 0, fmt.Errorf("messaging.%s conversation overrides require unique channel IDs", instance.Name)
+				return nil, fmt.Errorf("messaging.%s conversation overrides require unique channel IDs", instance.Name)
 			}
 			seen[rule.ID] = true
 		}
@@ -468,7 +455,7 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 		switch instance.Type {
 		case "slack":
 			if err := instance.validateSlackIDs(); err != nil {
-				return nil, 0, err
+				return nil, err
 			}
 			fields = []tokenField{
 				{"app_token", instance.Slack.AppToken, &tokens[i].Slack.AppToken, true},
@@ -477,29 +464,29 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 			}
 		case "discord":
 			if err := instance.validateDiscordIDs(); err != nil {
-				return nil, 0, err
+				return nil, err
 			}
 			fields = []tokenField{{"token", instance.Discord.Token, &tokens[i].DiscordToken, true}}
 		case "traq":
 			if err := traq.ValidateOrigin(instance.TraQ.Origin); err != nil {
-				return nil, 0, fmt.Errorf("messaging.%s.traq.origin %w", instance.Name, err)
+				return nil, fmt.Errorf("messaging.%s.traq.origin %w", instance.Name, err)
 			}
 			if err := instance.validateTraQIDs(); err != nil {
-				return nil, 0, err
+				return nil, err
 			}
 			fields = []tokenField{{"access_token", instance.TraQ.AccessToken, &tokens[i].TraQAccessToken, true}}
 		default:
-			return nil, 0, fmt.Errorf("messaging.%s.type must be slack, discord, or traq", instance.Name)
+			return nil, fmt.Errorf("messaging.%s.type must be slack, discord, or traq", instance.Name)
 		}
 		for _, field := range fields {
 			value, err := field.source.read(field.required)
 			if err != nil {
-				return nil, 0, fmt.Errorf("messaging.%s.%s.%s: %w", instance.Name, instance.Type, field.name, err)
+				return nil, fmt.Errorf("messaging.%s.%s.%s: %w", instance.Name, instance.Type, field.name, err)
 			}
 			*field.target = value
 		}
 	}
-	return tokens, port, nil
+	return tokens, nil
 }
 
 func (c messagingConfig) validateTrust() error {
