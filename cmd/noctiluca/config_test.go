@@ -345,9 +345,3 @@ func TestCronConfigRejectsUnknownKey(t *testing.T) {
 	require.ErrorContains(t, err, "invalid config")
 	require.ErrorContains(t, err, "invalid keys: nextrun")
 }
-
-func TestRestEnabledMigration(t *testing.T) {
-	t.Setenv("NOCTILUCA_REST_ENABLED", "")
-	_, err := loadConfig(writeConfig(t, "{}"))
-	require.EqualError(t, err, "unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
-}

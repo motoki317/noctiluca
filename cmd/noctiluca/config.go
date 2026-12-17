@@ -223,16 +223,12 @@ func loadConfig(path string) (Config, error) {
 	v.SetConfigType("yaml")
 	for key, value := range map[string]any{
 		"log.level": "INFO", "database.path": "noctiluca.db", "memory.dir": "memory",
-		"model.type": "claude", "model.workdir": "", "model.name": "",
+		"model.type":     "claude",
 		"toolhub.listen": "127.0.0.1:0", "heartbeat.enabled": true, "heartbeat.interval": "1h",
 		"rest.cron": "0 4 * * *", "rest.tz": "UTC",
 	} {
 		v.SetDefault(key, value)
 	}
-	v.SetEnvPrefix("NOCTILUCA")
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
-	v.AllowEmptyEnv(true)
 	if path == "" {
 		v.SetConfigFile("config.yaml")
 	} else {
@@ -259,7 +255,6 @@ func loadConfig(path string) (Config, error) {
 		return Config{}, err
 	}
 	v.SetDefault("model.command", defaultCommand)
-	v.SetDefault("model.reasoning_effort", "")
 	var config Config
 	if err := v.UnmarshalExact(&config); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
@@ -334,15 +329,6 @@ const modelCommandExample = `model:
 
 func validateConfigShape(v *viper.Viper) ([]any, error) {
 	keys := v.AllKeys()
-	if _, set := os.LookupEnv("NOCTILUCA_REST_ENABLED"); set {
-		return nil, errors.New("unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
-	}
-	if _, set := os.LookupEnv("NOCTILUCA_MODEL_EXECUTABLE"); set {
-		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n" + modelCommandExample)
-	}
-	if _, set := os.LookupEnv("NOCTILUCA_MODEL_COMMAND"); set {
-		return nil, errors.New("unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
-	}
 	if raw := v.Get("model.command"); raw != nil || slices.Contains(keys, "model.command") {
 		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" + modelCommandExample)
 		command, ok := raw.([]any)
@@ -359,9 +345,8 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 			}
 		}
 	}
-	_, effortEnv := os.LookupEnv("NOCTILUCA_MODEL_REASONING_EFFORT")
 	if v.GetString("model.type") != "freehand" &&
-		(v.InConfig("model.reasoning_effort") || slices.Contains(keys, "model.reasoning_effort") || effortEnv) {
+		(v.InConfig("model.reasoning_effort") || slices.Contains(keys, "model.reasoning_effort")) {
 		return nil, errors.New("model.reasoning_effort requires model.type freehand")
 	}
 	rawMessaging := v.Get("messaging")
