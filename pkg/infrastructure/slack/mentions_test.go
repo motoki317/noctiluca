@@ -188,7 +188,7 @@ func TestOutgoingMentions(t *testing.T) {
 				tool = "slack_edit"
 				in["timestamp"] = "1.0"
 			case "upload", "broadcast image":
-				in["path"] = path
+				in["paths"] = []string{path}
 				in["broadcast"] = mode == "broadcast image"
 			}
 			args, _ := json.Marshal(in)
@@ -200,7 +200,7 @@ func TestOutgoingMentions(t *testing.T) {
 		})
 	}
 	for _, broadcast := range []bool{false, true} {
-		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Thread: "1", Path: path, Broadcast: broadcast, ConfirmMentions: true, Text: strings.Repeat("界", 11994) + " @peer"})
+		_, err := a.sendTool(t.Context(), toolInput{Channel: "C_TEST", Thread: "1", Paths: []string{path}, Broadcast: broadcast, ConfirmMentions: true, Text: strings.Repeat("界", 11994) + " @peer"})
 		require.ErrorContains(t, err, "12000")
 	}
 	renamed = true
@@ -339,7 +339,7 @@ func TestMentionCaptions(t *testing.T) {
 					}
 				}
 			}, false)
-			in := map[string]any{"channel": "C_TEST", "thread_ts": "1", "path": path, "text": "@peer", "broadcast": broadcast}
+			in := map[string]any{"channel": "C_TEST", "thread_ts": "1", "paths": []string{path}, "text": "@peer", "broadcast": broadcast}
 			args, _ := json.Marshal(in)
 			_, err := namedTool(t, a, "slack_send").Handler(t.Context(), args)
 			require.ErrorContains(t, err, "U_PEER")
