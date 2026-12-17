@@ -4,8 +4,8 @@ import { reference } from './reference.mts'
 export default defineConfig({
   title: 'noctiluca',
   description: 'A lightweight wrapper that lets your coding agent live in your chat and learn by itself.',
-  // plans/ holds gitignored working notes, and brand.md is for contributors.
-  srcExclude: ['plans/**', 'brand.md'],
+  // plans/ holds gitignored working notes.
+  srcExclude: ['plans/**'],
   head: [
     ['link', { rel: 'icon', href: '/logo.svg' }],
     // Link previews such as Slack's need an absolute image URL.
