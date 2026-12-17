@@ -4,7 +4,7 @@ Each schedule sends the agent an input at set times, like a chat message.
 
 ## heartbeat
 
-The heartbeat makes the agent check its open work regularly.
+The heartbeat makes the agent take a light upkeep pass at a regular interval: it moves open work forward, cleans up after finished tasks, and fixes one thing in memory.
 
 | Key | Description |
 |---|---|
@@ -15,7 +15,7 @@ To add your own steps, see [Add your own steps](#add-your-own-steps).
 
 ## rest
 
-The nightly rest saves session context, turns your corrections into general rules, forgets what is old or unused, and starts a fresh session. It always runs, at the time that `cron` and `tz` set.
+The nightly rest takes the same upkeep pass in depth: it saves session context, turns your corrections into general rules, forgets what is old or unused, and then starts a fresh session. It always runs, at the time that `cron` and `tz` set.
 
 | Key | Description |
 |---|---|

@@ -1,13 +1,9 @@
-# Check open work
+# Heartbeat
 
-The heartbeat runs while nobody is asking: move open work forward, then act on or propose once anything you noticed. When nothing needs action, end the turn.
+Nobody is asking. Take a light upkeep pass as the memory notes describe.
 
-First, read core.md and any steps it links to for the heartbeat.
-
-## Check each item
-
-Read `short-term.md` and move each item forward. Edit a line when its next action changes, and delete it once its done condition holds or the work is cancelled.
+First, read core.md and any heartbeat steps it links to. Next, move each task in `short-term.md` forward and clean up after any tasks that ended. Finally, fix one thing in memory that you noticed.
 
 ## Report
 
-Report an item only when a person must act on it before it can move on. Post the report in the item's conversation, or where the "Owner DM" line says if the item has no conversation. Read your last report there first, and report again on the same day only if the item's state changed.
+Report an item only when a person must act on it before it can move on. Post the report in the item's conversation. If the item has no conversation, post it where the "Owner DM" line says. Read your last report there first, and report again on the same day only if the item's state changed.
