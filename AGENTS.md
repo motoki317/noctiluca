@@ -44,7 +44,7 @@
 Run `mise run test` and `mise run lint` as CI does. Test a change in a separate chat app before it reaches the instance that you rely on. A second instance with its own chat app can run alongside the first without interference:
 
 1. Copy the config. In the copy, give the second instance its own `database.path`, `memory.dir`, and `model.workdir`.
-2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Git remote](docs/memory.md#back-up-to-a-git-remote)).
+2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Move or copy memory](docs/memory.md#move-or-copy-memory)).
 3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/service/index.md#before-you-start)), for example in a `systemd-run --user` unit.
 
 Reuse the database across runs to avoid [replaying old test messages](docs/overview.md#startup).

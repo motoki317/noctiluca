@@ -76,21 +76,19 @@ mkdir -p ~/.config/noctiluca/.freehand
 cp ~/.freehand/auth.json ~/.config/noctiluca/.freehand/
 ```
 
-### agy and MCP servers
+### agy
 
-Run agy's install and login in a container shell, as [agy](../models/agy.md#set-up) shows. For [`mcp-login`](../mcp-servers.md#add-a-server), paste the failed redirect URL into the terminal.
+Run agy's install and login in a container shell, as [agy](../models/agy.md#set-up) shows.
 
 ## Memory over HTTPS
 
-The agent pushes `memory` after each commit, so Git must push without a prompt ([Back up to a Git remote](../memory.md#back-up-to-a-git-remote)). Turn on Git's credential store once in a container shell:
+The agent pushes `memory` after each commit, so Git must push without a prompt ([Back up to a Git remote](../memory.md#back-up-to-a-git-remote)). In a container shell, turn on Git's credential store once:
 
 ```sh
 git config --global credential.helper store
 ```
 
-noctiluca creates a new repository in [`memory.dir`](../memory.md#memory-dir), `memory` by default, only when it has no `.git`. Clone an existing repository before the first start, or stop noctiluca and move its `memory` aside first. Also stop the instance that used the repository before, because each instance overwrites the remote with its own history.
-
-Connect `memory` to a private repository in a container shell:
+Then connect `memory` to a private repository. Before you clone an existing repository, read [Move or copy memory](../memory.md#move-or-copy-memory).
 
 ::: code-group
 
