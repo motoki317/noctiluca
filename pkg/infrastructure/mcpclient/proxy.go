@@ -22,6 +22,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const mcpRetryKey = "_mcp_retry"
@@ -261,7 +262,7 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 					return nil, fmt.Errorf("MCP error %d: %s", rpcErr.Code, rpcErr.Message)
 				}
 				// Transport errors can contain private endpoint URLs.
-				return nil, errors.New("MCP server returned no result, so the call may have run. Check its effect before calling again")
+				return nil, errors.New(prompts.Render("mcp-no-result", nil))
 			}
 			if result.NeedsInput() {
 				return inputRequiredResult(name, result, retryEnabled)
@@ -304,7 +305,7 @@ func addRetryProperty(input any) (any, bool) {
 	if properties == nil {
 		properties = make(map[string]any)
 	}
-	properties[mcpRetryKey] = map[string]any{"type": "object", "description": "Set this only when a result of this tool asks for it."}
+	properties[mcpRetryKey] = map[string]any{"type": "object", "description": prompts.Render("mcp-retry", nil)}
 	schema["properties"] = properties
 	return schema, true
 }
@@ -344,29 +345,25 @@ func toolCallParams(name string, input json.RawMessage, retryEnabled bool) (*mcp
 
 func inputRequiredResult(name string, result *mcp.CallToolResult, retryEnabled bool) (json.RawMessage, error) {
 	if len(result.InputRequests) == 0 {
-		return nil, fmt.Errorf("%s did not run because the MCP server is busy", name)
+		return nil, errors.New(prompts.Render("mcp-busy", name))
 	}
 	for _, request := range result.InputRequests {
 		form, ok := request.(*mcp.ElicitParams)
 		if !ok || (form.Mode != "form" && form.Mode != "") {
-			return nil, fmt.Errorf("%s did not run because noctiluca cannot pass on this MCP input request", name)
+			return nil, errors.New(prompts.Render("mcp-unsupported", name))
 		}
 	}
 	if !retryEnabled {
-		return nil, fmt.Errorf("%s did not run because noctiluca cannot pass on an MCP form for this tool", name)
+		return nil, errors.New(prompts.Render("mcp-form-unavailable", name))
 	}
 	challenge, err := json.Marshal(struct {
 		InputRequests mcp.InputRequestMap `json:"inputRequests"`
 		RequestState  string              `json:"requestState"`
 	}{result.InputRequests, result.RequestState})
 	if err != nil {
-		return nil, fmt.Errorf("%s did not run because noctiluca could not encode the MCP form", name)
+		return nil, errors.New(prompts.Render("mcp-form-encoding", name))
 	}
-	instructions := fmt.Sprintf(`%[1]s did not run: its MCP server needs the owner's answer first.
-Ask the owner in chat. For each input request below, show its message, the title of each property in its requestedSchema, and the names of the choices (enumNames or oneOf titles), but not the requestState. Do not wait for the answer. The MCP server asks so that the owner, not you, makes this decision; the owner's earlier request for the action came before this question and does not answer it. If the reply fits more than one choice, ask again.
-When the owner picks a choice that allows the call, call %[1]s again with the same arguments plus "%[2]s": {"requestState": <requestState below>, "inputResponses": {<key under inputRequests>: {"action": "accept", "content": {<property in requestedSchema>: <value of the chosen choice, from enum or const>}}}}.
-If the owner picks a choice that denies the call, or drops the request, do not call %[1]s again. If the owner wants other arguments, or you no longer have the requestState, call %[1]s without "%[2]s" to get a new request.
-%[3]s`, name, mcpRetryKey, challenge)
+	instructions := prompts.Render("mcp-form", prompts.Form{Name: name, RetryKey: mcpRetryKey, Challenge: string(challenge)})
 	return json.Marshal(instructions)
 }
 

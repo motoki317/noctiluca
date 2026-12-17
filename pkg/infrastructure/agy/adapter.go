@@ -2,7 +2,6 @@ package agy
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,16 +14,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
-//go:embed worker.md
-var workerFile []byte
-
-const harnessNotes = `agy harness notes:
-- Use run_command for the noctiluca CLI.
-- invoke_subagent returns at once, and the subagent's result arrives as a new input when it finishes. Subagent type "worker" has run_command for the noctiluca CLI.
-- Leave /swarm, /teamwork, /boost, and run_workflow unused, because they spend the subscription quota at scale.
-- Run any command that can outlast the turn with noctiluca's watch tool instead of an agy background or daemon task. For later work, use wake_at, because /schedule timers end when agy exits.`
+var workerFile = []byte(prompts.Render("worker", nil) + "\n")
+var harnessNotes = prompts.Render("agy", nil)
 
 type adapter struct {
 	command []string

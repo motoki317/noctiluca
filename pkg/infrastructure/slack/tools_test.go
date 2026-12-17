@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -177,7 +178,7 @@ func TestMergedToolSchemas(t *testing.T) {
 			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
-		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": 5, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 75}}, "channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
+		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}, "channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
@@ -594,6 +595,11 @@ func TestEdit(t *testing.T) {
 }
 
 func TestSetStatus(t *testing.T) {
+	status := namedTool(t, &adapter{name: "slack"}, "slack_set_status").Arguments().Properties["status"]
+	var schema struct{ Enum []string }
+	require.NoError(t, json.Unmarshal(status, &schema))
+	require.ElementsMatch(t, []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}, schema.Enum)
+
 	type call struct{ path, status, title string }
 	var calls []call
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {

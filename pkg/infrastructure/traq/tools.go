@@ -16,6 +16,7 @@ import (
 	sdk "github.com/traPtitech/go-traq"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type toolInput struct {
@@ -32,13 +33,12 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`traQ has no threads. Tool arguments are bare IDs. The input's channel and message_id identify the channel and message.
-Post chat and quick answers to channel. For a report on requested work, set quote_message_id to message_id. In a DM, omit quote_message_id.
-Text uses Markdown and @username mentions. The 10000-character limit includes file and quote URLs.
-A file ID is the UUID in a /files/<id> URL in message text.
-A stamp on the input message_id, added with %[1]s_react, shows people that you are on it.`, a.name)
+	return prompts.Render("traq", prompts.TraQNotes{Name: a.name, OwnerDM: a.ownerChannel(ctx)})
+}
+
+func (a *adapter) ownerChannel(ctx context.Context) string {
 	if a.config.Owner == "" {
-		return notes
+		return ""
 	}
 	a.ownerDMMu.Lock()
 	defer a.ownerDMMu.Unlock()
@@ -46,26 +46,24 @@ A stamp on the input message_id, added with %[1]s_react, shows people that you a
 		ref, err := a.DirectMessage(ctx, a.config.Owner)
 		if err != nil {
 			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		channel, _, err := a.destination(ref)
 		if err != nil {
 			slog.WarnContext(ctx, "Invalid owner DM for tool notes", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		a.ownerDM = channel
 	}
-	return notes + fmt.Sprintf("\nOwner DM: use %s_send with channel=%s and no quote_message_id.", a.name, a.ownerDM)
+	return a.ownerDM
 }
 
 func (a *adapter) Tools() []domain.Tool {
-	str := map[string]any{"type": "string", "minLength": 1}
-	id := map[string]any{"type": "string", "pattern": idPattern.String()}
-	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
-	offset := map[string]any{"type": "integer", "minimum": 0, "maximum": 2147483547}
-	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
-		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
-		return domain.Tool{Name: a.name + "_" + name, Description: description, ReadOnly: name == "read_message" || name == "read_history" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	tool := func(name string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
+		t := domain.Builtin("traq", name, nil)
+		t.Name = a.name + "_" + t.Name
+		schema := t.Arguments()
+		t.Handler = func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var in toolInput
 			decoder := json.NewDecoder(strings.NewReader(string(raw)))
 			decoder.DisallowUnknownFields()
@@ -84,7 +82,7 @@ func (a *adapter) Tools() []domain.Tool {
 				return nil, errors.New("limit must be 1..100 and offset 0..2147483547")
 			}
 			values := map[string]string{"channel": in.Channel, "message_id": in.Message, "query": in.Query, "file_id": in.File, "path": in.Path, "stamp": in.Stamp}
-			for _, key := range required {
+			for _, key := range schema.Required {
 				if strings.TrimSpace(values[key]) == "" {
 					return nil, fmt.Errorf("%s is required", key)
 				}
@@ -94,10 +92,11 @@ func (a *adapter) Tools() []domain.Tool {
 				return nil, err
 			}
 			return json.Marshal(result)
-		}}
+		}
+		return t
 	}
 	return []domain.Tool{
-		tool("send", "Post Markdown in a channel. With path, upload the local file and include its URL in the post.", map[string]any{"channel": id, "text": str, "path": str, "quote_message_id": id}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("send", func(ctx context.Context, in toolInput) (any, error) {
 			if in.Path != "" {
 				if strings.TrimSpace(in.Path) == "" {
 					return nil, errors.New("path is required")
@@ -109,11 +108,11 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return a.sendTool(ctx, in)
 		}),
-		tool("read_history", "Read channel messages, newest first. Continue with next_offset.", map[string]any{"channel": id, "limit": limit, "offset": offset}, []string{"channel"}, a.readHistory),
-		tool("read_message", "Read one message by ID.", map[string]any{"message_id": id}, []string{"message_id"}, a.readMessage),
-		tool("search", "Search traQ messages by words, optionally within a channel.", map[string]any{"query": str, "channel": id, "limit": limit, "offset": offset}, []string{"query"}, a.search),
-		tool("download_file", "Download a file as raw bytes to a new local path.", map[string]any{"file_id": id, "path": str}, []string{"file_id", "path"}, a.download),
-		tool("react", "Add a stamp to a message by stamp name.", map[string]any{"message_id": id, "stamp": str}, []string{"message_id", "stamp"}, a.react),
+		tool("read_history", a.readHistory),
+		tool("read_message", a.readMessage),
+		tool("search", a.search),
+		tool("download_file", a.download),
+		tool("react", a.react),
 	}
 }
 

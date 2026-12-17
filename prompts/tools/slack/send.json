@@ -1,0 +1,50 @@
+{
+  "description": "Post a message or upload a file. Write text, including a file caption, in Markdown, not in the Slack mrkdwn that inputs and read tools show:\n- Bold takes two asterisks, and list items start with \"- \" or \"1. \".\n- Write each URL with its scheme, bare or as <url|label> or [label](url).\n- Leave &, <, and > unescaped.\n- Put a code block's opening ``` on its own line or after only a language tag.\n- Mention people as @handle or with a <@U…|name> copied from an input. The result lists who each mention resolved to.\n- A pipe table shows as a table.\nSet choices on a text post to show buttons, whose clicks arrive as new inputs. Slack cuts a long label off on screen, so keep each to a few words. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "broadcast": {
+        "type": "boolean"
+      },
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "choices": {
+        "items": {
+          "maxLength": 75,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 5,
+        "minItems": 1,
+        "type": "array"
+      },
+      "confirm_mentions": {
+        "type": "boolean"
+      },
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "text": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "thread_ts": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel"
+    ],
+    "type": "object"
+  }
+}

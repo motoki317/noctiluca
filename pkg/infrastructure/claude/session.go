@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const maxFrameSize = 16 << 20
@@ -318,7 +319,7 @@ func (s *session) compactIfReady() {
 	s.compactFailureLogged = false
 	id := uuid.NewString()
 	s.parser.compactUUID = id
-	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": "/compact"}, "parent_tool_use_id": nil, "uuid": id, "session_id": s.token}
+	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": prompts.Render("compact", nil)}, "parent_tool_use_id": nil, "uuid": id, "session_id": s.token}
 	s.mu.Unlock()
 	if err := s.writeLocked(s.ctx, value); errors.Is(err, errWriteInput) {
 		slog.WarnContext(s.ctx, "Write Claude compaction failed", "error", err)

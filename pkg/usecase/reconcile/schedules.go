@@ -78,7 +78,7 @@ func (r *Reconciler) Install(ctx context.Context, schedules []domain.Schedule) e
 }
 func (r *Reconciler) Tools() []domain.Tool {
 	tools := []domain.Tool{
-		{Name: "schedule_add", Description: "Add or update a cron task. Use five cron fields and an IANA timezone.", InputSchema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"},"cron":{"type":"string"},"tz":{"type":"string"},"prompt":{"type":"string"},"workdir":{"type":"string"}},"required":["name","cron","tz","prompt"],"additionalProperties":false}`), Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		domain.Builtin("core", "schedule_add", func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var s domain.Schedule
 			if err := json.Unmarshal(raw, &s); err != nil {
 				return nil, err
@@ -97,8 +97,8 @@ func (r *Reconciler) Tools() []domain.Tool {
 			}
 			r.Notify()
 			return json.Marshal(map[string]string{"name": s.Name})
-		}},
-		{Name: "schedule_remove", Description: "Remove a cron task. Config tasks return on restart.", InputSchema: json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}},"required":["name"],"additionalProperties":false}`), Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		}),
+		domain.Builtin("core", "schedule_remove", func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var in struct{ Name string }
 			if err := json.Unmarshal(raw, &in); err != nil {
 				return nil, err
@@ -111,12 +111,11 @@ func (r *Reconciler) Tools() []domain.Tool {
 			}
 			r.Notify()
 			return json.Marshal(map[string]string{"name": in.Name})
-		}},
-		{Name: "rest", MainSessionOnly: true, Description: "Close this session once it becomes idle, so that the next process starts fresh. Call it only as the last step of the nightly rest procedure.", InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.rest},
+		}),
+		domain.Builtin("core", "rest", r.rest),
 	}
 	if r.model.CanCompact() {
-		tools = append(tools, domain.Tool{Name: "compact", MainSessionOnly: true, Description: "After this turn, replace the main session's context with a summary. Call it at a break once an input shows a Context line.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`), Handler: r.compact})
+		tools = append(tools, domain.Builtin("core", "compact", r.compact))
 	}
 	return tools
 }

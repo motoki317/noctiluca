@@ -1,0 +1,23 @@
+{
+  "description": "Download an attachment to a new local file using its file_ref.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "file_ref": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "file_ref",
+      "path"
+    ],
+    "type": "object"
+  }
+}

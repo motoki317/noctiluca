@@ -1,0 +1,5 @@
+{{.Name}} did not run: its MCP server needs the owner's answer first.
+Ask the owner in chat. For each input request below, show its message, the title of each property in its requestedSchema, and the names of the choices (enumNames or oneOf titles), but not the requestState. Do not wait for the answer. The MCP server asks so that the owner, not you, makes this decision; the owner's earlier request for the action came before this question and does not answer it. If the reply fits more than one choice, ask again.
+When the owner picks a choice that allows the call, call {{.Name}} again with the same arguments plus "{{.RetryKey}}": {"requestState": <requestState below>, "inputResponses": {<key under inputRequests>: {"action": "accept", "content": {<property in requestedSchema>: <value of the chosen choice, from enum or const>}}}}.
+If the owner picks a choice that denies the call, or drops the request, do not call {{.Name}} again. If the owner wants other arguments, or you no longer have the requestState, call {{.Name}} without "{{.RetryKey}}" to get a new request.
+{{.Challenge}}

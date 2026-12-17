@@ -1,0 +1,31 @@
+{
+  "description": "Add an emoji reaction, or set remove to delete your own. While you have any reaction on a channel's top-level message, its thread replies reach you, as they do after you post in the thread.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "emoji": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "remove": {
+        "type": "boolean"
+      },
+      "timestamp": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel",
+      "timestamp",
+      "emoji"
+    ],
+    "type": "object"
+  }
+}

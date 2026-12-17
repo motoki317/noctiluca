@@ -3,7 +3,6 @@ package slack
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -14,6 +13,7 @@ import (
 	"github.com/slack-go/slack/slackevents"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, bool) {
@@ -107,7 +107,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		itemAuthor = e.ItemUser
 		// Slack reaction_added omits bot status. Default to SenderBot so lookup failures fail closed.
 		sender := domain.Sender{ID: e.User, Kind: domain.SenderBot}
-		event = domain.InboundEvent{MessageRef: Conversation(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: fmt.Sprintf(":%s: on message %s", e.Reaction, e.Item.Timestamp), ReceivedAt: time.Now()}
+		event = domain.InboundEvent{MessageRef: Conversation(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: prompts.Render("slack-reaction", prompts.SlackReaction{Emoji: e.Reaction, Message: e.Item.Timestamp}), ReceivedAt: time.Now()}
 		if at := timestamp(e.EventTimestamp); !at.IsZero() {
 			event.ReceivedAt = at
 		}

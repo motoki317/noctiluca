@@ -3,7 +3,6 @@ package slack
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func timestamp(value string) time.Time {
@@ -123,7 +123,7 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 	_, message, _ := a.destination(event.MessageRef)
 	// A click refers to the post but must not replace it as the thread root in history.
 	message = strings.TrimPrefix(message, choiceRefPrefix)
-	info := domain.SourceInfo{Location: fmt.Sprintf("%s: channel=%s thread_ts=%s timestamp=%s", a.name, channel, thread, message), Sender: a.userName(ctx, sender), ThreadAt: timestamp(thread)}
+	info := domain.SourceInfo{Location: prompts.Render("slack-location", prompts.SlackLocation{Name: a.name, Channel: channel, Thread: thread, Message: message}), Sender: a.userName(ctx, sender), ThreadAt: timestamp(thread)}
 	info.Conversation = a.channelName(ctx, channel, cmp.Or(info.Sender, channel))
 	if root && thread != "" {
 		info.ThreadText = a.rootText(ctx, channel, thread, nil)

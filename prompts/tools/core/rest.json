@@ -1,0 +1,10 @@
+{
+  "description": "Close this session once it becomes idle, so that the next process starts fresh. Call it only as the last step of the nightly rest procedure.",
+  "mainSessionOnly": true,
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

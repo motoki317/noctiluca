@@ -14,6 +14,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func (a *adapter) dispatch(ctx context.Context, data gateway.EventData, consume func(context.Context, domain.InboundEvent) error) error {
@@ -252,7 +253,7 @@ func (a *adapter) reaction(ctx context.Context, e gateway.EventMessageReactionAd
 	}
 	return &domain.InboundEvent{SourceKey: a.name + ":r:" + e.MessageID.String() + ":" + e.UserID.String() + ":" + emoji,
 		Kind: domain.InboundEventReaction, Conversation: location.conversation, Parent: location.parent, MessageRef: Conversation(a.name, e.ChannelID.String(), e.MessageID.String()), Direct: location.direct,
-		Sender: sender(user, e.Member), Text: fmt.Sprintf(":%s: on message %s", *e.Emoji.Name, e.MessageID), ReceivedAt: time.Now()}, nil
+		Sender: sender(user, e.Member), Text: prompts.Render("discord-reaction", prompts.DiscordReaction{Emoji: *e.Emoji.Name, Message: e.MessageID.String()}), ReceivedAt: time.Now()}, nil
 }
 
 const (

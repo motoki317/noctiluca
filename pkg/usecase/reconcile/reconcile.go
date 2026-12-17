@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const (
@@ -175,7 +176,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 		if runProcedure || schedule.Prompt != "" {
 			value := TaskItem(schedule.Name, schedule.Prompt, schedule.Workdir)
 			if runProcedure {
-				value.Payload.Input.Text = "Run the " + schedule.Name + " procedure."
+				value.Payload.Input.Text = prompts.Render("procedure", schedule.Name)
 				value.Payload.Procedure = schedule.Name
 			}
 			value.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
@@ -333,7 +334,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				continue
 			}
 			if model == nil {
-				prompt := "Post messages with the messaging send tools. Your final assistant text is private."
+				prompt := prompts.Render("posting", nil)
 				if r.config.Prompt != nil {
 					var extra string
 					promptCtx, cancel := context.WithTimeout(ctx, operationTimeout)
@@ -355,10 +356,10 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			if err == nil {
 				input.ID = item.ID
 				if item.LastError != "" {
-					input.Text = fmt.Sprintf("An earlier attempt at this input failed: %s. Check what it already did before you repeat a step.\n\n%s", strings.Join(strings.Fields(item.LastError), " "), input.Text)
+					input.Text = prompts.Render("retry", strings.Join(strings.Fields(item.LastError), " ")) + "\n\n" + input.Text
 				}
 				if tokens := model.ContextTokens(); p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
-					input.Text = fmt.Sprintf("Context: %dk tokens, over the %dk compact threshold.\n\n%s", tokens/1000, compactNudgeTokens/1000, input.Text)
+					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
 				err = model.Send(ctx, input)
 			}

@@ -1,0 +1,32 @@
+{
+  "description": "Add or update a cron task. Use five cron fields and an IANA timezone.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "cron": {
+        "type": "string"
+      },
+      "tz": {
+        "type": "string"
+      },
+      "prompt": {
+        "type": "string"
+      },
+      "workdir": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name",
+      "cron",
+      "tz",
+      "prompt"
+    ],
+    "additionalProperties": false
+  }
+}

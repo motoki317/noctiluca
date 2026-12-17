@@ -1,0 +1,1 @@
+:{{.Stamp}}: on message {{.Message}}

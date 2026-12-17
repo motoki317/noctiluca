@@ -407,12 +407,19 @@ func TestToolPermissionsAndSendSchema(t *testing.T) {
 	got := map[string]bool{}
 	for _, tool := range tools {
 		got[tool.Name] = tool.ReadOnly
+		for name, property := range tool.Arguments().Properties {
+			if name == "channel" || strings.HasSuffix(name, "_id") {
+				var schema struct{ Pattern string }
+				require.NoError(t, json.Unmarshal(property, &schema))
+				require.Equal(t, idPattern.String(), schema.Pattern, "%s.%s", tool.Name, name)
+			}
+		}
 		if tool.Name == "entry_send" {
 			require.JSONEq(t, `{
                 "type":"object","required":["channel"],"additionalProperties":false,
                 "properties":{
-                    "channel":{"type":"string","pattern":"^[a-zA-Z0-9_-]+$"},
-                    "quote_message_id":{"type":"string","pattern":"^[a-zA-Z0-9_-]+$"},
+                    "channel":{"type":"string","pattern":"`+idPattern.String()+`"},
+                    "quote_message_id":{"type":"string","pattern":"`+idPattern.String()+`"},
                     "text":{"type":"string","minLength":1},
                     "path":{"type":"string","minLength":1}
                 }

@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	sdk "github.com/slack-go/slack"
+
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type person struct {
@@ -49,7 +51,7 @@ func (ms mentions) report(result map[string]any) map[string]any {
 	return result
 }
 
-var errUserLookup = errors.New("user lookup failed")
+type userLookupError struct{ error }
 
 func (a *adapter) resolveID(ctx context.Context, token string) (person, error) {
 	id, label, labeled := splitMention(token)
@@ -57,7 +59,7 @@ func (a *adapter) resolveID(ctx context.Context, token string) (person, error) {
 	p := person{id, u}
 	if err != nil {
 		if response, ok := errors.AsType[sdk.SlackErrorResponse](err); !ok || response.Err != "user_not_found" {
-			return p, fmt.Errorf("%w for %s. Nothing was posted; retry the request", errUserLookup, token)
+			return p, userLookupError{errors.New(prompts.Render("slack-lookup", token))}
 		}
 	}
 	if u.name() == "" || u.deleted {
@@ -339,7 +341,7 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 				token := s[:n]
 				if userMention.FindString(token) == token {
 					p, err = a.resolveID(ctx, token)
-					if errors.Is(err, errUserLookup) {
+					if _, failed := errors.AsType[userLookupError](err); failed {
 						return "", nil, err
 					}
 				}
@@ -372,7 +374,7 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 		i += n
 	}
 	if len(problems) > 0 {
-		return "", nil, errors.New(strings.Join(problems, "; ") + ". Nothing was posted. Use a handle or copy <@U…|name> from an input; wrap literal @ text in backticks.")
+		return "", nil, errors.New(prompts.Render("slack-mention", strings.Join(problems, "; ")))
 	}
 	return out.String(), ms, nil
 }
@@ -409,11 +411,11 @@ func (a *adapter) verifyParticipants(ctx context.Context, in toolInput, ms menti
 			names = append(names, p.describe(true))
 		}
 		slices.Sort(names)
-		reason := "did not post in this thread"
-		if readErr != nil {
-			reason = slackError("could not verify thread participants", readErr).Error()
+		confirmation := prompts.Confirmation{LookupFailed: readErr != nil, Names: strings.Join(names, ", ")}
+		if response, ok := errors.AsType[sdk.SlackErrorResponse](readErr); ok {
+			confirmation.Code = &response.Err
 		}
-		return fmt.Errorf("nothing was posted: %s: %s; set confirm_mentions: true to confirm", reason, strings.Join(names, ", "))
+		return errors.New(prompts.Render("slack-confirm", confirmation))
 	}
 	return nil
 }

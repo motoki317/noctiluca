@@ -1,0 +1,33 @@
+{
+  "description": "Search messages in the guild that contains channel. DM channels cannot be searched.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 25,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "maximum": 9975,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel",
+      "query"
+    ],
+    "type": "object"
+  }
+}

@@ -3,13 +3,13 @@ package discord
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	sdk "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, root bool) domain.SourceInfo {
@@ -24,7 +24,7 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 	if thread != 0 {
 		threadID = thread.String()
 	}
-	info.Location = fmt.Sprintf("%s: channel=%s thread=%s message=%s message_channel=%s", a.name, channel, threadID, message, messageChannel)
+	info.Location = prompts.Render("discord-location", prompts.DiscordLocation{Name: a.name, Channel: channel.String(), Thread: threadID, Message: message.String(), MessageChannel: messageChannel.String()})
 	info.Conversation = channel.String()
 	userID, userErr := parseID(senderID)
 	if userErr == nil {

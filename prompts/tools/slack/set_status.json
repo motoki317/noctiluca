@@ -1,0 +1,37 @@
+{
+  "description": "Set processing when you start, and keep it while work continues, including after your turn while a subagent, watch, or background command runs. Set active once you are only waiting for someone else or the work has ended. Posting does not change the status. Slack resets processing to active after one hour, so set it again if work continues.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "status": {
+        "enum": [
+          "processing",
+          "active"
+        ],
+        "type": "string"
+      },
+      "thread_ts": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "title": {
+        "description": "Short summary shown as the thread's title. Slack rejects a title that contains #.",
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel",
+      "thread_ts",
+      "status"
+    ],
+    "type": "object"
+  }
+}

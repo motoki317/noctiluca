@@ -18,6 +18,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func newToolCommand() *cobra.Command {
@@ -128,9 +129,9 @@ tools:
 	if len(words) > 0 {
 		switch {
 		case len(lines) == 0:
-			lines = []string{"No matching tools."}
+			lines = []string{prompts.Render("tool-search", 0)}
 		case len(lines) > limit:
-			lines = append(lines[:limit], fmt.Sprintf("More matches: %d. Add words to narrow the search.", len(lines)-limit))
+			lines = append(lines[:limit], prompts.Render("tool-search", len(lines)-limit))
 		}
 	}
 	for _, line := range lines {
