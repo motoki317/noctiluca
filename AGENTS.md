@@ -7,6 +7,7 @@
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `wake_at`) and ends its turn.
 - Follow the layout and conventions of [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase).
 - Write all repository content (code, comments, docs, commit messages) in English. Keep tracked files publishable: no personal names, internal IDs, or private history. Put plans and working notes in `docs/plans/` (gitignored).
+- Code, error messages, and docs describe only the current version. Put what changed and how to migrate in the pull request, because the tag's workflow writes the release notes from merged pull requests. A removed config key needs no error of its own, because strict decoding already rejects it.
 - noctiluca is MIT-licensed. Credit adapted code, protocols, or designs with a short header comment (source and license) and a `THIRD_PARTY_NOTICES.md` entry. Copy third-party code only under a compatible license with its copyright notice.
 
 ## Workloads
