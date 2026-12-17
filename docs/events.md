@@ -28,7 +28,7 @@ The bearer token is the only access check. HTTP sends the token and body in plai
 Bind only to the address your senders need. For a sender on the [Docker host](service/docker.md#publish-the-events-port), publish the port with `-p 127.0.0.1:8790:8790`. For senders in other pods, restrict access with a NetworkPolicy. If requests cross a network, put a TLS proxy in front of noctiluca.
 :::
 
-Describe how to handle each event name in a file under `owner/` in the [memory directory](memory.md).
+Tell the agent how to handle each event name, as for a schedule ([Add your own steps](schedules.md#add-your-own-steps)).
 
 ## Send an event
 
