@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -66,6 +67,13 @@ func (a *adapter) currentMessage(ctx context.Context, channel, ts string) (*sdk.
 	return item.Message, nil
 }
 
+func (a *adapter) lockChoices(channel string) *sync.Mutex {
+	value, _ := a.choiceLocks.LoadOrStore(channel, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock
+}
+
 func (a *adapter) choose(ctx context.Context, callback sdk.InteractionCallback, consume func(context.Context, domain.InboundEvent) error) error {
 	actions := callback.ActionCallback.BlockActions
 	channel, ts, user := callback.Channel.ID, callback.Message.Timestamp, callback.User.ID
@@ -77,7 +85,7 @@ func (a *adapter) choose(ctx context.Context, callback sdk.InteractionCallback, 
 		return nil
 	}
 	// Serialize with text edits so neither write restores the other's stale blocks.
-	lock := a.lockStatuses(channel)
+	lock := a.lockChoices(channel)
 	defer lock.Unlock()
 	m, err := a.currentMessage(ctx, channel, ts)
 	if err != nil {

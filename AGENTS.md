@@ -5,6 +5,7 @@
 - Organize prose in prompts and docs by theme, with one theme per paragraph or bullet. State each theme as an intent or a principle rather than a list of cases. Fewer rules are easier for people and the model to read and follow.
 - One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
 - Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter, even where two adapters share a shape, because each platform uses threads differently and the shared shape is a coincidence.
+- Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `wake_at`) and ends its turn.
 - Follow the layout and conventions of [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase).
 - Write all repository content (code, comments, docs, commit messages) in English. Keep tracked files publishable: no personal names, internal IDs, or private history. Put plans and working notes in `docs/plans/` (gitignored).
