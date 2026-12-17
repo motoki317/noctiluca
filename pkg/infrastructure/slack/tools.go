@@ -100,7 +100,7 @@ func (a *adapter) Tools() []domain.Tool {
 	}
 	title := maps.Clone(str)
 	title["maxLength"] = 200
-	title["description"] = "Short summary shown as the thread's title."
+	title["description"] = "Short summary shown as the thread's title. Slack rejects a title that contains #."
 	choices := map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}
 	return []domain.Tool{
 		tool("read", "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.", map[string]any{
@@ -122,7 +122,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", "Set a thread to processing when you start and active after your last post. Posting does not clear processing. Slack resets it to active after about an hour.", map[string]any{
+		tool("set_status", "Set processing when you start, and keep it while work continues, including after your turn while a subagent, watch, or background command runs. Set active once you are only waiting for someone else or the work has ended. Posting does not change the status. Slack resets processing to active after one hour, so set it again if work continues.", map[string]any{
 			"channel": str, "thread_ts": str, "title": title,
 			"status": map[string]any{"type": "string", "enum": []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}},
 		}, []string{"channel", "thread_ts", "status"}, a.setStatus),
