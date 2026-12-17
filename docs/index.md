@@ -19,7 +19,7 @@ hero:
       link: https://github.com/motoki317/noctiluca
 ---
 
-noctiluca is not a heavy harness but a lightweight wrapper around your coding agent: Claude Code, [FreeHand](https://github.com/microsoft/FreeHand), or [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI), on your own subscription. It adds only a lightweight self-learning memory feature and provides adapters to your favorite chat tools, such as Slack, Discord, and [traQ](https://github.com/traPtitech/traQ), so you can talk to the agent from there.
+noctiluca is not a heavy harness but a lightweight wrapper around your coding agent: Claude Code, [FreeHand](https://github.com/microsoft/FreeHand), or [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI), on your own subscription. It adds only a lightweight self-learning memory and adapters to your chat tools, such as Slack, Discord, and [traQ](https://github.com/traPtitech/traQ), so that you can talk to the agent there.
 
 - **[Trust the model.](design.md#trust)** The model decides what to run from your instructions. noctiluca has no approval prompts or judgment settings, and it restricts only who can talk to the agent.
 - **[One agent, one session.](design.md#one-agent-one-session)** Every conversation, schedule, and background result goes to one session, so the agent knows everything it has received and posted. The agent delegates work to subagents and background commands so that it can keep answering.
