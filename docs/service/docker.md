@@ -13,7 +13,7 @@ docker logs -f noctiluca
 - `-e TZ` sets the time zone that the agent sees on each input. The default is UTC.
 - Add `--env-file ~/.config/noctiluca/environment` to pass environment variables, such as the tokens that the config reads with `env`, one unquoted `NAME=value` line each.
 
-After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`.
+After you edit `config.yaml` or `owner/`, run `docker restart noctiluca`. After you edit `environment`, recreate the container as in [Upgrade](#upgrade), because Docker reads `--env-file` only when it creates a container.
 
 The image `ghcr.io/motoki317/noctiluca` is published for `linux/amd64` and `linux/arm64`, as `latest` and as each release's version tag, such as `v1.2.3`. It contains noctiluca, tini, Git, curl, CA certificates, and the Debian base commands.
 
@@ -34,7 +34,9 @@ The container keeps everything that must survive an upgrade in its home director
 | `.config/mise/`, `.local/share/mise/` | Tools installed with mise |
 | `.gitconfig`, `.git-credentials` | Git settings and the HTTPS token |
 
-Unless a section specifies the host, run its commands in a container shell:
+## Container shell
+
+Run the commands in the sections below in a container shell, unless a section says to run them on the host. A container shell is a second, temporary container on the same home directory:
 
 ```sh
 docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca bash
@@ -67,7 +69,7 @@ A login from the Quickstart's `claude auth login` can expire. For a long-running
 
 ### FreeHand
 
-The ChatGPT sign-in redirects the browser to `127.0.0.1:1455`, where `freehand login` listens on the container's own loopback address. `-p` cannot publish that address, so log in with `--network host`, as [FreeHand](../models/freehand.md#set-up) shows. `--network host` works on Docker Engine on Linux. Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
+`freehand login` listens on `127.0.0.1:1455` inside the container, which `-p` cannot publish, so [FreeHand](../models/freehand.md#set-up) logs in with `--network host`. Host networking works on Docker Engine on Linux, and Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
 
 Without host networking, copy the login from a machine where FreeHand is logged in. On the host:
 
@@ -139,7 +141,7 @@ To send [events](../events.md) from the Docker host, set `events.listen` to `0.0
 
 ## Upgrade
 
-Pull the image and recreate the container:
+On the host, pull the image and recreate the container:
 
 ```sh
 docker pull ghcr.io/motoki317/noctiluca
