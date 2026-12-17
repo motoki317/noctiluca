@@ -21,7 +21,7 @@ func (c *core) toolNotes(ctx context.Context) string {
 		"- Post what people need: an answer to whoever addressed you, the result of requested work, or something in your work that a person must act on. Make each post readable in about ten seconds, with the result or the ask first, name work by its pull request, ticket, or code identifier, and mention the one person who must act, or the owner if you do not know who. When an answer takes more than a quick reply, first show the people waiting that you are on it.\n" +
 		"- Keep each fact once, near where it is needed and where the people allowed to see it will look, such as a code comment, the nearest docs, its ticket, or a shared knowledge base, so that whoever needs it, you included, has it in view at that moment.\n" +
 		"- Your tools may use the owner's credentials. Share what you read only with people who are allowed to see it, keep content from an owner DM or a private channel there, and mark posts made through the owner's account as yours.\n" +
-		"- Clean up what you start once its task ends, and give anything that you keep or that keeps growing an end.\n" +
+		"- Clean up what you start once its task ends, wherever it runs, and give anything that you keep or that keeps growing an end.\n" +
 		"How you reach these is yours to decide.\n\n" +
 		"How work reaches you:\n" +
 		"- In a channel, you receive top-level messages, mentions of you, posts in threads you take part in, and reactions to your posts. Comments on pull requests or tickets do not reach you, so ask for answers in chat.\n" +
