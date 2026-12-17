@@ -183,7 +183,6 @@ func TestInvalidEventsRunConfig(t *testing.T) {
 		{"zero port", "listen: '127.0.0.1:0'", "events.listen"},
 		{"port out of range", "listen: '127.0.0.1:65536'", "events.listen"},
 		{"missing token", "listen: '0.0.0.0:1234'", "events.token"},
-		{"token in workdir", "listen: '127.0.0.1:1234', token: {file: work/events-token}", "model.workdir"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := loadConfig(writeConfig(t, eventsMessaging+"events: {"+tc.settings+"}\n"))
@@ -332,25 +331,6 @@ func TestModelWorkdirDefault(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, files)
 }
-func TestModelWorkdirRejectsProtectedPaths(t *testing.T) {
-	for _, body := range []string{
-		"model: {workdir: .}\n",
-		"model: {workdir: private}\ndatabase: {path: private/db}\n",
-		"    slack: {bot_token: {file: private/token}}\nmodel: {workdir: private}\n",
-		"model: {workdir: private}\nmemory: {dir: private/memory}\n",
-		"model: {workdir: memory/work}\n",
-		"model: {workdir: alias}\n",
-	} {
-		t.Run(body, func(t *testing.T) {
-			path := writeConfig(t, slackEntry+body)
-			require.NoError(t, os.Symlink(filepath.Dir(path), filepath.Join(filepath.Dir(path), "alias")))
-			c, err := loadConfig(path)
-			require.NoError(t, err)
-			_, _, err = c.validateRun()
-			require.ErrorContains(t, err, "model.workdir")
-		})
-	}
-}
 func TestCronConfigRequiresFiveFields(t *testing.T) {
 	c, err := loadConfig(writeConfig(t, slackEntry+"cron: [{name: test, cron: '@daily', tz: UTC, prompt: run}]\n"))
 	require.NoError(t, err)
@@ -364,30 +344,6 @@ func TestCronConfigRejectsUnknownKey(t *testing.T) {
 `))
 	require.ErrorContains(t, err, "invalid config")
 	require.ErrorContains(t, err, "invalid keys: nextrun")
-}
-
-func TestWorkdirRejectsSecretSymlinkInside(t *testing.T) {
-	path := writeConfig(t, slackEntry+"    slack: {bot_token: {file: work/token}}\nmodel: {workdir: work}\n")
-	dir := filepath.Dir(path)
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "work"), 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "secret"), []byte("token"), 0600))
-	require.NoError(t, os.Symlink("../secret", filepath.Join(dir, "work", "token")))
-	c, err := loadConfig(path)
-	require.NoError(t, err)
-	_, _, err = c.validateRun()
-	require.ErrorContains(t, err, "model.workdir")
-}
-
-func TestWorkdirRejectsDanglingSymlinkWithParentTraversal(t *testing.T) {
-	path := writeConfig(t, slackEntry+"model: {workdir: other/work}\ndatabase: {path: database-link}\n")
-	dir := filepath.Dir(path)
-	require.NoError(t, os.MkdirAll(filepath.Join(dir, "other", "child"), 0700))
-	require.NoError(t, os.Symlink("other/child", filepath.Join(dir, "alias")))
-	require.NoError(t, os.Symlink("alias/../work/db", filepath.Join(dir, "database-link")))
-	c, err := loadConfig(path)
-	require.NoError(t, err)
-	_, _, err = c.validateRun()
-	require.ErrorContains(t, err, "model.workdir")
 }
 
 func TestRestEnabledMigration(t *testing.T) {

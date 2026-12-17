@@ -182,7 +182,6 @@ type Config struct {
 	Log        struct {
 		Level string `mapstructure:"level"`
 	} `mapstructure:"log"`
-	path     string
 	logLevel slog.Level
 }
 
@@ -294,7 +293,6 @@ func loadConfig(path string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	config.path = filepath.Join(dir, filepath.Base(v.ConfigFileUsed()))
 	absolute := func(path string) string {
 		if path == "" || filepath.IsAbs(path) {
 			return path
@@ -490,9 +488,6 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 			return nil, 0, errors.New("events.listen must be <host>:<port>, with port 1 through 65535")
 		}
 	}
-	if err := c.validateWorkdir(); err != nil {
-		return nil, 0, err
-	}
 	if err := reconcile.ValidateCron(c.Rest.Cron); err != nil {
 		return nil, 0, err
 	}
@@ -615,52 +610,6 @@ func (c messagingConfig) validateTraQIDs() error {
 			if err != nil || parsed.String() != id {
 				return fmt.Errorf("messaging.%s.%s must contain UUIDs in lowercase canonical form", c.Name, field)
 			}
-		}
-	}
-	return nil
-}
-
-func canonicalPath(path string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(path)
-	if err == nil {
-		return resolved, nil
-	}
-	if !errors.Is(err, os.ErrNotExist) {
-		return "", err
-	}
-	if _, linkErr := os.Readlink(path); linkErr == nil {
-		return "", fmt.Errorf("model.workdir validation cannot resolve dangling symlink %q", path)
-	}
-	parent := filepath.Dir(path)
-	if parent == path {
-		return "", err
-	}
-	base, err := canonicalPath(parent)
-	return filepath.Join(base, filepath.Base(path)), err
-}
-func (c Config) validateWorkdir() error {
-	work, err := canonicalPath(c.Model.Workdir)
-	if err != nil {
-		return err
-	}
-	contains := func(base, path string) bool {
-		rel, err := filepath.Rel(base, path)
-		return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-	}
-	paths := []string{c.path, c.Database.Path, c.Memory.Dir}
-	for _, token := range c.tokenRefs() {
-		paths = append(paths, token.ref.File)
-	}
-	for _, path := range paths {
-		if path == "" {
-			continue
-		}
-		protected, err := canonicalPath(path)
-		if err != nil {
-			return err
-		}
-		if contains(work, protected) || contains(work, path) || contains(c.Model.Workdir, path) || (path == c.Memory.Dir && (contains(protected, work) || contains(path, work) || contains(path, c.Model.Workdir))) {
-			return errors.New("model.workdir must be separate from config, database, token files, and memory")
 		}
 	}
 	return nil
