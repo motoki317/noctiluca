@@ -23,7 +23,7 @@ events:
 | `token` | **Required** with `listen`. The [token](configuration.md#tokens) that every sender presents. |
 
 ::: warning
-The bearer token is the only access check. HTTP sends the token and body in plain text. Anyone with the token can send input to an [agent that can run shell commands](design.md#trust).
+The bearer token is the only access check. HTTP sends the token and body in plain text. Anyone with the token can start a turn ([Trust](design.md#trust)).
 
 Bind only to the address your senders need. For a sender on the [Docker host](service/docker.md#publish-the-events-port), publish the port with `-p 127.0.0.1:8790:8790`. For senders in other pods, restrict access with a NetworkPolicy. If requests cross a network, put a TLS proxy in front of noctiluca.
 :::

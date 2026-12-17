@@ -31,7 +31,7 @@ noctiluca sends its own failures as a DM to the owner of the first entry.
 
 ## trust
 
-Who can start turns. Every turn can run shell commands, so read [Trust](../design.md#trust) before you widen it.
+Who can start turns. Read [Trust](../design.md#trust) before you widen it.
 
 | Value | Who can start turns |
 |---|---|
