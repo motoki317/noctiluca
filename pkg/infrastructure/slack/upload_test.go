@@ -78,6 +78,8 @@ func TestBroadcastUpload(t *testing.T) {
 				}
 				path := filepath.Join(t.TempDir(), filename)
 				require.NoError(t, os.WriteFile(path, body.Bytes(), 0o600))
+				second := filepath.Join(t.TempDir(), "second."+tc.extension)
+				require.NoError(t, os.WriteFile(second, body.Bytes(), 0o600))
 				var calls []string
 				posts := 0
 				handler := func(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +99,10 @@ func TestBroadcastUpload(t *testing.T) {
 					require.Equal(t, "xoxb-test", r.Form.Get("token"))
 					switch r.URL.Path {
 					case "/files.getUploadURLExternal":
+						if r.Form.Get("filename") == filepath.Base(second) {
+							_, _ = w.Write([]byte(`{"ok":true,"file_id":"F2","upload_url":"https://example.test/upload"}`))
+							return
+						}
 						require.Equal(t, filename, r.Form.Get("filename"))
 						require.Equal(t, strconv.Itoa(body.Len()), r.Form.Get("length"))
 						_, _ = w.Write([]byte(`{"ok":true,"file_id":"FTEST","upload_url":"https://example.test/upload"}`))
@@ -104,8 +110,8 @@ func TestBroadcastUpload(t *testing.T) {
 						for _, field := range []string{"channel_id", "channels", "thread_ts", "initial_comment", "blocks", "reply_broadcast"} {
 							require.NotContains(t, r.Form, field)
 						}
-						require.JSONEq(t, `[{"id":"FTEST","title":"Photo"}]`, r.Form.Get("files"))
-						_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"FTEST","title":"Photo"}]}`))
+						require.JSONEq(t, `[{"id":"FTEST","title":""},{"id":"F2","title":""}]`, r.Form.Get("files"))
+						_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"FTEST","title":""},{"id":"F2","title":""}]}`))
 					case "/chat.postMessage":
 						posts++
 						require.Equal(t, "CTEST", r.Form.Get("channel"))
@@ -120,6 +126,7 @@ func TestBroadcastUpload(t *testing.T) {
 							blocks = append(blocks, map[string]any{"type": "markdown", "text": tc.text})
 						}
 						blocks = append(blocks, map[string]any{"type": "image", "slack_file": map[string]string{"id": "FTEST"}, "alt_text": filename})
+						blocks = append(blocks, map[string]any{"type": "image", "slack_file": map[string]string{"id": "F2"}, "alt_text": filepath.Base(second)})
 						want, err := json.Marshal(blocks)
 						require.NoError(t, err)
 						require.JSONEq(t, string(want), r.Form.Get("blocks"))
@@ -135,6 +142,10 @@ func TestBroadcastUpload(t *testing.T) {
 					case "/conversations.info", "/conversations.replies":
 						_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
 					case "/files.info":
+						if r.Form.Get("file") == "F2" {
+							_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"F2","permalink":"https://example.test/2"}}`))
+							return
+						}
 						require.Equal(t, "FTEST", r.Form.Get("file"))
 						_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file"}}`))
 					default:
@@ -153,20 +164,14 @@ func TestBroadcastUpload(t *testing.T) {
 					ctx, cancel = context.WithTimeout(ctx, tc.cancelAfter)
 					defer cancel()
 				}
-				var upload domain.Tool
-				for _, tool := range a.Tools() {
-					if tool.Name == "slack_send" {
-						upload = tool
-					}
-				}
-				require.NotNil(t, upload.Handler)
-				args, err := json.Marshal(map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": tc.text, "broadcast": true})
+				upload := namedTool(t, a, "slack_send")
+				args, err := json.Marshal(map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "paths": []string{path, second}, "text": tc.text, "broadcast": true})
 				require.NoError(t, err)
 				start := time.Now()
 				result, err := upload.Handler(ctx, args)
 				require.Equal(t, tc.wantWait, time.Since(start))
 				require.Equal(t, tc.wantPosts, posts)
-				expectedCalls := []string{"/files.getUploadURLExternal", "/upload", "/files.completeUploadExternal"}
+				expectedCalls := []string{"/files.getUploadURLExternal", "/upload", "/files.getUploadURLExternal", "/upload", "/files.completeUploadExternal"}
 				for range tc.wantPosts {
 					expectedCalls = append(expectedCalls, "/chat.postMessage")
 				}
@@ -177,11 +182,11 @@ func TestBroadcastUpload(t *testing.T) {
 					require.Empty(t, sent)
 				} else {
 					require.NoError(t, err)
-					require.JSONEq(t, `{"channel":"CTEST","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
-					expectedCalls = append(expectedCalls, "/files.info", "/conversations.info", "/conversations.replies")
+					require.JSONEq(t, `{"channel":"CTEST","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
+					expectedCalls = append(expectedCalls, "/files.info", "/files.info", "/conversations.info", "/conversations.replies")
 					require.Len(t, sent, 1)
 					require.Equal(t, "124.000001", sent[0].ID)
-					require.Equal(t, domain.OutboundMessage{Text: tc.text, Attachments: []domain.Attachment{{Ref: "FTEST", Name: filename}}}, sent[0].Message)
+					require.Equal(t, domain.OutboundMessage{Text: tc.text, Attachments: []domain.Attachment{{Ref: "FTEST", Name: filename}, {Ref: "F2", Name: filepath.Base(second)}}}, sent[0].Message)
 				}
 				require.Equal(t, expectedCalls, calls)
 			})
@@ -205,13 +210,15 @@ func TestUploadRejectsInvalidInput(t *testing.T) {
 		{name: "caption over limit", body: []byte("file"), text: strings.Repeat("界", 12001), want: "12000 characters"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			first := filepath.Join(t.TempDir(), "valid.gif")
+			require.NoError(t, os.WriteFile(first, []byte("GIF89a"), 0o600))
 			path := filepath.Join(t.TempDir(), "image.png")
 			require.NoError(t, os.WriteFile(path, tc.body, 0o600))
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				t.Errorf("invalid input called Slack API %s", r.URL.Path)
 				w.WriteHeader(http.StatusBadRequest)
 			}, true)
-			_, err := a.sendTool(t.Context(), toolInput{Channel: "CTEST", Thread: tc.thread, Path: path, Text: tc.text, Broadcast: tc.broadcast})
+			_, err := a.sendTool(t.Context(), toolInput{Channel: "CTEST", Thread: tc.thread, Paths: []string{first, path}, Text: tc.text, Broadcast: tc.broadcast})
 			require.ErrorContains(t, err, tc.want)
 		})
 	}

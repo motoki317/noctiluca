@@ -178,7 +178,7 @@ func TestMergedToolSchemas(t *testing.T) {
 			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
 			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
-		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}, "channel": str, "thread_ts": str, "text": str, "path": str, "title": str, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
+		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}, "channel": str, "thread_ts": str, "text": str, "paths": map[string]any{"type": "array", "items": str, "minItems": 1, "maxItems": 10}, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
@@ -194,14 +194,9 @@ func TestSendRejectsInvalidInput(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	}, false)
 	send := namedTool(t, a, "slack_send")
-	for _, tc := range []struct{ args, want string }{
-		{`{"channel":"CTEST"}`, "send requires text or path"},
-		{`{"channel":"CTEST","text":"caption","title":"file"}`, "title requires path"},
-	} {
-		result, err := send.Handler(t.Context(), json.RawMessage(tc.args))
-		require.EqualError(t, err, tc.want)
-		require.Nil(t, result)
-	}
+	result, err := send.Handler(t.Context(), json.RawMessage(`{"channel":"CTEST"}`))
+	require.EqualError(t, err, "send requires text or paths")
+	require.Nil(t, result)
 }
 
 func TestReadToolsTables(t *testing.T) {
@@ -396,17 +391,24 @@ func TestSendUploadAndHistory(t *testing.T) {
 	body := []byte{0, 255, 'p', 'i', 'c'}
 	path := filepath.Join(t.TempDir(), "image.png")
 	require.NoError(t, os.WriteFile(path, body, 0o600))
+	second := filepath.Join(t.TempDir(), "report.txt")
+	require.NoError(t, os.WriteFile(second, []byte("note"), 0o600))
+	var completed int
 	missingInfo := false
 	botReadScope := true
 	a := apiInstance(t, name, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/upload" {
+		if r.URL.Path == "/upload" || r.URL.Path == "/report" {
 			require.Equal(t, "Bearer xoxb-test", r.Header.Get("Authorization"))
 			file, _, err := r.FormFile("file")
 			require.NoError(t, err)
 			defer file.Close()
 			got, err := io.ReadAll(file)
 			require.NoError(t, err)
-			require.Equal(t, body, got)
+			if r.URL.Path == "/report" {
+				require.Equal(t, "note", string(got))
+			} else {
+				require.Equal(t, body, got)
+			}
 			_, _ = w.Write([]byte(`ok`))
 			return
 		}
@@ -421,18 +423,28 @@ func TestSendUploadAndHistory(t *testing.T) {
 			require.Equal(t, "1", r.Form.Get("limit"))
 			_, _ = io.WriteString(w, `{"ok":true,"messages":[{"ts":"123.000001","text":" Photo thread \nmore"}]}`)
 		case "/files.getUploadURLExternal":
+			if r.Form.Get("filename") == "report.txt" {
+				require.Equal(t, "4", r.Form.Get("length"))
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file_id": "F2", "upload_url": "http://" + r.Host + "/report"})
+				return
+			}
 			require.Equal(t, url.Values{"token": {"xoxb-test"}, "filename": {"image.png"}, "length": {"5"}}, r.PostForm)
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file_id": "FTEST", "upload_url": "http://" + r.Host + "/upload"})
 		case "/files.completeUploadExternal":
-			want := url.Values{"token": {"xoxb-test"}, "channel_id": {"CTEST"}, "thread_ts": {"123.000001"}, "files": {`[{"id":"FTEST","title":"Photo"}]`}}
+			completed++
+			want := url.Values{"token": {"xoxb-test"}, "channel_id": {"CTEST"}, "thread_ts": {"123.000001"}, "files": {`[{"id":"FTEST","title":""},{"id":"F2","title":""}]`}}
 			if !missingInfo {
 				want.Set("blocks", `[{"type":"markdown","text":"**photo**"}]`)
 			}
 			require.Equal(t, want, r.PostForm)
-			_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"FTEST","title":"Photo"}]}`))
+			_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"F2"},{"id":"FTEST"}]}`))
 		case "/files.info":
 			if !botReadScope && r.Form.Get("token") == "xoxb-test" {
 				_, _ = w.Write([]byte(`{"ok":false,"error":"missing_scope"}`))
+				return
+			}
+			if r.Form.Get("file") == "F2" {
+				_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"F2","permalink":"https://example.test/2"}}`))
 				return
 			}
 			if missingInfo || (botReadScope && r.Form.Get("token") != "xoxb-test") {
@@ -455,22 +467,23 @@ func TestSendUploadAndHistory(t *testing.T) {
 			t.Errorf("unexpected API %s", r.URL.Path)
 		}
 	}, true)
-	args := map[string]string{"channel": "CTEST", "thread_ts": "123.000001", "path": path, "title": "Photo", "text": "**photo**"}
+	args := map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "paths": []string{path, second}, "text": "**photo**"}
 	result := invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+	require.Equal(t, 1, completed)
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
 	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
-	require.Equal(t, "FTEST", sends[1].Message.Attachments[0].Ref)
+	require.Equal(t, domain.OutboundMessage{Text: "**photo**", Attachments: []domain.Attachment{{Ref: "FTEST", Name: "image.png"}, {Ref: "F2", Name: "report.txt"}}}, sends[1].Message)
 	botReadScope = false
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","permalink":"https://example.test/file"}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	missingInfo = true
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."}`, string(result))
+	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)

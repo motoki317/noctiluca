@@ -22,25 +22,26 @@ import (
 )
 
 type toolInput struct {
-	Channel         string `json:"channel"`
-	Thread          string `json:"thread_ts"`
-	Timestamp       string `json:"timestamp"`
-	Status          string `json:"status"`
-	Text            string `json:"text"`
-	ConfirmMentions bool   `json:"confirm_mentions"`
-	Broadcast       bool   `json:"broadcast"`
-	Query           string `json:"query"`
-	Cursor          string `json:"cursor"`
-	Oldest          string `json:"oldest"`
-	Latest          string `json:"latest"`
-	Limit           int    `json:"limit"`
-	Page            int    `json:"page"`
-	FileID          string `json:"file_id"`
-	Path            string `json:"path"`
-	Title           string `json:"title"`
-	Remove          bool   `json:"remove"`
-	Emoji           string `json:"emoji"`
-	Choices         labels `json:"choices"`
+	Channel         string   `json:"channel"`
+	Thread          string   `json:"thread_ts"`
+	Timestamp       string   `json:"timestamp"`
+	Status          string   `json:"status"`
+	Text            string   `json:"text"`
+	ConfirmMentions bool     `json:"confirm_mentions"`
+	Broadcast       bool     `json:"broadcast"`
+	Query           string   `json:"query"`
+	Cursor          string   `json:"cursor"`
+	Oldest          string   `json:"oldest"`
+	Latest          string   `json:"latest"`
+	Limit           int      `json:"limit"`
+	Page            int      `json:"page"`
+	FileID          string   `json:"file_id"`
+	Paths           []string `json:"paths"`
+	Path            string   `json:"path"`
+	Title           string   `json:"title"`
+	Remove          bool     `json:"remove"`
+	Emoji           string   `json:"emoji"`
+	Choices         labels   `json:"choices"`
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
@@ -306,84 +307,118 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	return map[string]string{"path": in.Path, "id": file.ID}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, error) {
-	if in.Broadcast && in.Thread == "" {
-		return nil, errors.New("broadcast requires thread_ts")
-	}
-	file, err := os.Open(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
+func validateUpload(file *os.File, broadcast bool) (sdk.GetUploadURLExternalParameters, error) {
+	var params sdk.GetUploadURLExternalParameters
 	stat, err := file.Stat()
 	if err != nil {
-		return nil, err
+		return params, err
 	}
 	if !stat.Mode().IsRegular() || stat.Size() == 0 {
-		return nil, errors.New("upload requires a nonempty regular file")
+		return params, fmt.Errorf("%s: upload requires a nonempty regular file", file.Name())
 	}
-	filename := filepath.Base(in.Path)
-	params := sdk.UploadFileParameters{Reader: file, FileSize: int(stat.Size()), Filename: filename, Title: in.Title, Channel: in.Channel, ThreadTimestamp: in.Thread}
-	if in.Broadcast {
+	if broadcast {
 		var header [512]byte
 		n, err := file.ReadAt(header[:], 0)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return nil, err
+			return params, err
 		}
 		switch http.DetectContentType(header[:n]) {
 		case "image/png", "image/jpeg", "image/gif":
 		default:
-			return nil, errors.New("broadcast requires a PNG, JPEG, or GIF image")
+			return params, fmt.Errorf("%s: broadcast requires a PNG, JPEG, or GIF image", file.Name())
 		}
-		params.Channel, params.ThreadTimestamp = "", ""
-	} else if in.Text != "" {
-		params.Blocks.BlockSet = []sdk.Block{sdk.NewMarkdownBlock("", in.Text)}
 	}
-	fileID, id, err := a.postFile(ctx, in, params)
+	return sdk.GetUploadURLExternalParameters{FileName: stat.Name(), FileSize: int(stat.Size())}, nil
+}
+
+func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, error) {
+	if in.Broadcast && in.Thread == "" {
+		return nil, errors.New("broadcast requires thread_ts")
+	}
+	type upload struct {
+		file   *os.File
+		params sdk.GetUploadURLExternalParameters
+	}
+	var uploads []upload
+	for _, path := range in.Paths {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		params, err := validateUpload(file, in.Broadcast)
+		if err != nil {
+			return nil, err
+		}
+		uploads = append(uploads, upload{file, params})
+	}
+	var complete sdk.CompleteUploadExternalParameters
+	message := domain.OutboundMessage{Text: in.Text}
+	for _, u := range uploads {
+		ticket, err := a.bot.GetUploadURLExternalContext(ctx, u.params)
+		if err != nil {
+			return nil, slackError("get Slack upload URL failed", err)
+		}
+		err = a.bot.UploadToURL(ctx, sdk.UploadToURLParameters{UploadURL: ticket.UploadURL, Reader: u.file, Filename: u.params.FileName})
+		if err != nil {
+			return nil, slackError("upload Slack file failed", err)
+		}
+		complete.Files = append(complete.Files, sdk.FileSummary{ID: ticket.FileID})
+		message.Attachments = append(message.Attachments, domain.Attachment{Ref: ticket.FileID, Name: u.params.FileName})
+	}
+	if !in.Broadcast {
+		complete.Channel, complete.ThreadTimestamp = in.Channel, in.Thread
+		if in.Text != "" {
+			complete.Blocks.BlockSet = []sdk.Block{sdk.NewMarkdownBlock("", in.Text)}
+		}
+	}
+	result, err := a.bot.CompleteUploadExternalContext(ctx, complete)
 	if err != nil {
-		return nil, err
+		return nil, slackError("complete Slack upload failed", err)
 	}
-	message := domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: fileID, Name: filename}}}
+	if len(result.Files) != len(uploads) {
+		return nil, fmt.Errorf("unexpected Slack upload count: got %d, want %d", len(result.Files), len(uploads))
+	}
+	id := complete.Files[0].ID
+	if in.Broadcast {
+		id, err = a.broadcastImages(ctx, in, message.Attachments)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if err := a.record(ctx, id, Conversation(a.name, in.Channel, in.Thread), message); err != nil {
 		return nil, err
 	}
+	var files []map[string]string
+	for _, file := range complete.Files {
+		files = append(files, a.uploadResult(ctx, file.ID))
+	}
+	response := a.resultContext(ctx, in, nil)
+	response["files"] = files
+	return response, nil
+}
+
+func (a *adapter) uploadResult(ctx context.Context, fileID string) map[string]string {
 	// The user token may lack access to files the bot uploads.
 	info, _, _, err := a.bot.GetFileInfoContext(ctx, fileID, 0, 0)
 	var sdkErr sdk.SlackErrorResponse
 	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
 		info, _, _, err = a.reader.GetFileInfoContext(ctx, fileID, 0, 0)
 	}
-	response := a.resultContext(ctx, in, nil)
-	response["id"] = fileID
 	if err != nil {
-		response["warning"] = prompts.Render("slack-upload", nil)
-	} else {
-		response["permalink"] = info.Permalink
+		return map[string]string{"id": fileID, "warning": prompts.Render("slack-upload", nil)}
 	}
-	return response, nil
+	return map[string]string{"id": fileID, "permalink": info.Permalink}
 }
 
-func (a *adapter) postFile(ctx context.Context, in toolInput, params sdk.UploadFileParameters) (string, string, error) {
-	result, err := a.bot.UploadFileContext(ctx, params)
-	if err != nil {
-		return "", "", slackError("upload Slack file failed", err)
-	}
-	id := result.ID
-	if in.Broadcast {
-		id, err = a.broadcastImage(ctx, in, result.ID, params.Filename)
-		if err != nil {
-			return "", "", err
-		}
-	}
-	return result.ID, id, nil
-}
-
-func (a *adapter) broadcastImage(ctx context.Context, in toolInput, fileID, filename string) (string, error) {
+func (a *adapter) broadcastImages(ctx context.Context, in toolInput, files []domain.Attachment) (string, error) {
 	var blocks []sdk.Block
 	if in.Text != "" {
 		blocks = append(blocks, sdk.NewMarkdownBlock("", in.Text))
 	}
-	blocks = append(blocks, sdk.NewImageBlockSlackFile(&sdk.SlackFileObject{ID: fileID}, filename, "", nil))
+	for _, file := range files {
+		blocks = append(blocks, sdk.NewImageBlockSlackFile(&sdk.SlackFileObject{ID: file.Ref}, file.Name, "", nil))
+	}
 	options := postOptions(in.Thread, true, sdk.MsgOptionBlocks(blocks...))
 	for attempt := 0; ; attempt++ {
 		_, timestamp, err := a.bot.PostMessageContext(ctx, in.Channel, options...)
@@ -444,16 +479,11 @@ func (a *adapter) resolveMarkdown(ctx context.Context, text string) (string, men
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	if in.Path != "" && in.Choices != nil {
-		return nil, errors.New("choices cannot be used with path")
+	if len(in.Paths) > 0 && in.Choices != nil {
+		return nil, errors.New("choices cannot be used with paths")
 	}
-	if in.Path == "" {
-		if in.Title != "" {
-			return nil, errors.New("title requires path")
-		}
-		if in.Text == "" {
-			return nil, errors.New("send requires text or path")
-		}
+	if len(in.Paths) == 0 && in.Text == "" {
+		return nil, errors.New("send requires text or paths")
 	}
 	text, ms, err := a.resolveMarkdown(ctx, in.Text)
 	if err != nil {
@@ -463,7 +493,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	if err := a.verifyParticipants(ctx, in, ms); err != nil {
 		return nil, err
 	}
-	if in.Path != "" {
+	if len(in.Paths) > 0 {
 		r, err := a.upload(ctx, in)
 		if err != nil {
 			return nil, err

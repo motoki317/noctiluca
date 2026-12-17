@@ -31,7 +31,7 @@ func TestChoiceLimits(t *testing.T) {
 		{`"choices":null`, "list of strings"}, {`"choices":[1]`, "list of strings"},
 		{`"choices":[]`, "1 to 5"}, {`"choices":["1","2","3","4","5","6"]`, "1 to 5"},
 		{`"choices":["  "]`, "nonblank"}, {`"choices":["` + label + `x"]`, "75 characters"},
-		{`"choices":["A"],"path":"file"`, "path"},
+		{`"choices":["A"],"paths":["file"]`, "paths"},
 	} {
 		_, err := namedTool(t, a, "slack_send").Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose",`+tc.args+`}`))
 		require.ErrorContains(t, err, tc.want)
