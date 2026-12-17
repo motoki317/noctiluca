@@ -4,18 +4,18 @@ Each schedule sends the agent an input at set times, like a chat message.
 
 ## heartbeat
 
-The heartbeat makes the agent take a light upkeep pass at a regular interval: it moves open work forward, cleans up after finished tasks, and fixes one thing in memory.
+At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks forward, cleans up finished work, and fixes one thing in memory.
 
 | Key | Description |
 |---|---|
-| `enabled` | Default `true`. |
+| `enabled` | Whether the heartbeat runs. Default `true`. |
 | `interval` | Time between heartbeats. Default `1h`. |
 
 To add your own steps, see [Add your own steps](#add-your-own-steps).
 
 ## rest
 
-The nightly rest takes the same upkeep pass in depth: it saves session context, turns your corrections into general rules, forgets what is old or unused, and then starts a fresh session. It always runs, at the time that `cron` and `tz` set.
+At the time set by `cron` and `tz`, the agent [reviews the day’s work](reference/prompts.md#rest), updates memory, and closes the session so the next input starts fresh.
 
 | Key | Description |
 |---|---|
@@ -38,7 +38,7 @@ cron:
 
 | Key | Description |
 |---|---|
-| `name` | **Required.** `heartbeat` and `rest` are reserved. |
+| `name` | **Required.** Task name. `heartbeat` and `rest` are reserved. |
 | `cron` | **Required.** Five cron fields. |
 | `tz` | **Required.** IANA time zone. |
 | `prompt` | The text that the agent receives. |
@@ -48,8 +48,8 @@ The agent can also add and remove tasks with its `schedule_add` and `schedule_re
 
 ## Add your own steps
 
-Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in its [memory](memory.md) and links them from `core.md`, the memory page that noctiluca loads into every system prompt. The heartbeat, the rest, and each cron task find their steps through these links.
+Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in its [memory](memory.md) and links them from `core.md`. The heartbeat, the rest, and each cron task find their steps through these links.
 
-The agent fits each step into the shipped [heartbeat procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/heartbeat.md) or [rest procedure](https://github.com/motoki317/noctiluca/blob/main/pkg/usecase/memory/rest.md), and makes a step replace one of their sentences only when you ask.
+The agent fits each step into the shipped [heartbeat procedure](reference/prompts.md#heartbeat) or [rest procedure](reference/prompts.md#rest), and makes a step replace one of their sentences only when you ask.
 
 If you edit `core.md` yourself, commit the change in the memory directory. The heartbeat and rest read the new link on their next run, and other turns see it after the next rest or restart.

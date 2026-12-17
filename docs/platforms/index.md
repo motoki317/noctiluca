@@ -27,7 +27,7 @@ noctiluca sends its own failures as a DM to the owner of the first entry.
 
 ## owner
 
-**Required.** Your user ID on the platform. The owner is always trusted. Each platform page shows where to find the IDs that `owner`, `trust`, and `conversations` take.
+**Required.** Your user ID on the platform. The owner is always trusted. When the bot connects, it [catches up on missed messages](../overview.md#startup), including those in the owner DM. Each platform page shows where to find the IDs that `owner`, `trust`, and `conversations` take.
 
 ## trust
 
@@ -90,10 +90,6 @@ Overrides for single channels or DMs. Each override also covers the threads in t
 | `ignore` | `true` ignores every message, including the owner's. An ignored conversation allows only `id` and `ignore`. |
 | `require_mention` | Replaces the entry's [`require_mention`](#require-mention) in this conversation. Omit it to keep the entry's value. |
 | `trust` | Replaces the entry's `trust` in this conversation. Omit it to keep the entry's `trust`. |
-
-## Messages sent while noctiluca was down
-
-When an entry connects, noctiluca reads the messages posted since the last message it stored in each conversation it knows, and in the owner DM. It reads at most the last 24 hours and 200 messages per conversation, and handles each new message as if it had just arrived. With a new database, it knows only the owner DM, so it handles up to 200 messages from the last 24 hours of old DMs.
 
 ## One running entry per token
 
