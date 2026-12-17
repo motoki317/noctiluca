@@ -4,8 +4,6 @@
 
 The [Quickstart](../quickstart.md#_2-create-the-slack-app) creates the app from [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml) and saves its two tokens. The manifest creates a Slack app for one `messaging` entry.
 
-To use an app that you created earlier, turn on **Agents** and **Interactivity & Shortcuts** in [your app settings](https://api.slack.com/apps), then reinstall the app in your workspace.
-
 ## Config
 
 ```yaml

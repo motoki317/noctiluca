@@ -38,7 +38,7 @@ Each social image renders the mark as a raised relief on dark paper in Blender C
 assets/social/build.sh
 ```
 
-Requires `nix` and `uv`. After `nix` downloads Blender on the first run, a build takes about 20 seconds on a 24-thread CPU. Two builds on the same machine wrote the same bytes. Builds on different machines have not been compared.
+Requires `nix` and `uv`. After `nix` downloads Blender on the first run, a build takes about 20 seconds on a 24-thread CPU.
 
 For each size, the script runs:
 

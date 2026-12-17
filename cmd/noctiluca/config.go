@@ -333,24 +333,12 @@ const modelCommandExample = `model:
     - --strict-mcp-config`
 
 func validateConfigShape(v *viper.Viper) ([]any, error) {
-	// Viper's UnmarshalExact ignores unknown keys with null or empty-map values, so check presence.
 	keys := v.AllKeys()
-	for _, key := range []string{"owner", "slack", "conversations"} {
-		if v.InConfig(key) || slices.Contains(keys, key) {
-			return nil, errors.New("invalid config: move owner, slack, and conversations into messaging entries")
-		}
-	}
 	if _, set := os.LookupEnv("NOCTILUCA_REST_ENABLED"); set {
 		return nil, errors.New("unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
 	}
-	if v.InConfig("rest.enabled") || slices.Contains(keys, "rest.enabled") {
-		return nil, errors.New("remove rest.enabled: noctiluca always schedules the nightly rest")
-	}
 	if _, set := os.LookupEnv("NOCTILUCA_MODEL_EXECUTABLE"); set {
 		return nil, errors.New("unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n" + modelCommandExample)
-	}
-	if v.InConfig("model.executable") || slices.Contains(keys, "model.executable") {
-		return nil, errors.New("replace model.executable with model.command, a list such as:\n" + modelCommandExample)
 	}
 	if _, set := os.LookupEnv("NOCTILUCA_MODEL_COMMAND"); set {
 		return nil, errors.New("unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
@@ -384,20 +372,7 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 	for i, raw := range entries {
 		entry, _ := raw.(map[string]any)
 		if _, mapping := entry["conversations"].(map[string]any); mapping {
-			return nil, errors.New("invalid config: replace conversations.direct_messages and conversations.rules with entry trust.users, trust.groups, trust.bots, and a conversations list of overrides")
-		}
-		trust, _ := entry["trust"].(map[string]any)
-		fields := []map[string]any{entry, trust}
-		overrides, _ := entry["conversations"].([]any)
-		for _, raw := range overrides {
-			override, _ := raw.(map[string]any)
-			trust, _ := override["trust"].(map[string]any)
-			fields = append(fields, override, trust)
-		}
-		for _, field := range fields {
-			if _, present := field["allow_bots"]; present {
-				return nil, errors.New("invalid config: replace allow_bots with trust.bots listing bot sender IDs")
-			}
+			return nil, fmt.Errorf("invalid config: messaging entry %d conversations must be a list", i+1)
 		}
 		for _, platform := range []string{"slack", "discord", "traq"} {
 			if _, present := entry[platform]; present && entry["type"] != platform {
