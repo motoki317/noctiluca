@@ -32,7 +32,6 @@ func TestRunConfigFieldsAndPaths(t *testing.T) {
 model: {command: [./claude, --config, ./settings]}
 memory: {dir: memories}
 database: {path: history.db}
-toolhub: {listen: '127.0.0.1:12345'}
 rest: {cron: '30 4 * * *', tz: Europe/London}
 cron:
   - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks, workdir: work}
@@ -41,11 +40,10 @@ cron:
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "bot-token"), []byte("bot-secret\n"), 0600))
 	c, err := loadConfig(path)
 	require.NoError(t, err)
-	tokens, port, err := c.validateRun()
+	tokens, err := c.validateRun()
 	require.NoError(t, err)
 	require.Equal(t, "app-secret", tokens[0].Slack.AppToken)
 	require.Equal(t, "bot-secret", tokens[0].Slack.BotToken)
-	require.Equal(t, 12345, port)
 	require.Equal(t, "30 4 * * *", c.Rest.Cron)
 	require.Equal(t, "Europe/London", c.Rest.TZ)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "history.db"), c.Database.Path)
@@ -95,13 +93,11 @@ func TestRunValidationBeforeResources(t *testing.T) {
 		{"", "messaging"},
 		{"messaging: [{name: slack, type: slack}]\n", "owner"},
 		{slackEntry, "slack.app_token"},
-		{slackEntry + "toolhub: {listen: '0.0.0.0:1234'}\n", "toolhub.listen"},
 		{slackEntry + "heartbeat: {interval: -1s}\n", "interval"},
 		{slackEntry + "    conversations: [{id: CCHANNEL}, {id: CCHANNEL}]\n", "unique"},
 		{"messaging: [{type: slack, owner: U_OWNER}]", "names"},
 		{"messaging: [{name: slack, type: slack, owner: U_OWNER}, {name: slack, type: slack, owner: U_OTHER}]", "unique"},
 		{"messaging: [{name: slack, type: other, owner: U_OWNER}]", "type"},
-		{slackEntry + "    slack: {group_refresh_interval: 0s}\n", "positive"},
 		{"messaging: [{name: 'slack:team', type: slack, owner: U_OWNER}]", "names"},
 		{"messaging: [{name: Slack, type: slack, owner: U_OWNER}]", "names"},
 	} {
@@ -124,7 +120,7 @@ func TestExampleConfig(t *testing.T) {
 	}
 	c, err := loadConfig(path)
 	require.NoError(t, err)
-	_, _, err = c.validateRun()
+	_, err = c.validateRun()
 	require.NoError(t, err)
 }
 
@@ -310,7 +306,7 @@ func TestReservedCronNames(t *testing.T) {
 	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
 		c, err := loadConfig(writeConfig(t, slackEntry+"cron:\n  - {name: "+name+", cron: '0 4 * * *', tz: UTC, prompt: run}\n"))
 		require.NoError(t, err)
-		_, _, err = c.validateRun()
+		_, err = c.validateRun()
 		require.ErrorContains(t, err, "reserved cron names")
 	}
 }
@@ -334,7 +330,7 @@ func TestModelWorkdirDefault(t *testing.T) {
 func TestCronConfigRequiresFiveFields(t *testing.T) {
 	c, err := loadConfig(writeConfig(t, slackEntry+"cron: [{name: test, cron: '@daily', tz: UTC, prompt: run}]\n"))
 	require.NoError(t, err)
-	_, _, err = c.validateRun()
+	_, err = c.validateRun()
 	require.ErrorContains(t, err, "five fields")
 }
 
@@ -344,10 +340,4 @@ func TestCronConfigRejectsUnknownKey(t *testing.T) {
 `))
 	require.ErrorContains(t, err, "invalid config")
 	require.ErrorContains(t, err, "invalid keys: nextrun")
-}
-
-func TestRestEnabledMigration(t *testing.T) {
-	t.Setenv("NOCTILUCA_REST_ENABLED", "")
-	_, err := loadConfig(writeConfig(t, "{}"))
-	require.EqualError(t, err, "unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")
 }

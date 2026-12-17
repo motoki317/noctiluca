@@ -7,12 +7,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/motoki317/noctiluca/pkg/domain"
-	"github.com/motoki317/noctiluca/pkg/usecase/toolhub"
 	"github.com/stretchr/testify/require"
 )
 
 func TestReplaceSourceAndTextResults(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	require.NoError(t, h.AddSource("core", []domain.Tool{echo("reserved")}))
 	require.NoError(t, h.AddSource("remote", []domain.Tool{echo("old"), echo("kept")}))
 	endpoint, err := h.OpenSession("member")

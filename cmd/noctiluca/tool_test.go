@@ -18,7 +18,7 @@ import (
 )
 
 func TestTool(t *testing.T) {
-	h, err := toolhub.New(toolhub.Config{})
+	h, err := toolhub.New()
 	require.NoError(t, err)
 	echo := domain.Tool{Name: "echo", Description: "Echo\nSecond line", InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(_ context.Context, data json.RawMessage) (json.RawMessage, error) { return data, nil }}
 	fail := echo
@@ -112,7 +112,7 @@ func TestToolSignal(t *testing.T) {
 		t.Run(sig.String(), func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
-			h, err := toolhub.New(toolhub.Config{})
+			h, err := toolhub.New()
 			require.NoError(t, err)
 			started, stopped := make(chan struct{}), make(chan struct{})
 			require.NoError(t, h.AddSource("test", []domain.Tool{{Name: "block", InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {

@@ -49,7 +49,7 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 				stored.Expiry = time.Now().Add(-time.Minute)
 				require.NoError(t, repo.Save(t.Context(), config.Name, stored))
 			}
-			hub, err := toolhub.New(toolhub.Config{})
+			hub, err := toolhub.New()
 			require.NoError(t, err)
 			hubDone := make(chan error, 1)
 			go func() { hubDone <- hub.Start(t.Context()) }()
@@ -115,7 +115,7 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 				stored.Expiry = time.Now().Add(-time.Minute)
 				require.NoError(t, repo.Save(t.Context(), config.Name, stored))
 				f.runtimeStatus.Store(http.StatusUnauthorized)
-				restartedHub, err := toolhub.New(toolhub.Config{})
+				restartedHub, err := toolhub.New()
 				require.NoError(t, err)
 				defer restartedHub.Shutdown(t.Context())
 				restarted, err := New([]ServerConfig{config}, repo, inbox, restartedHub, slog.New(slog.DiscardHandler))
@@ -200,7 +200,7 @@ func TestRuntime401RefreshAndRetry(t *testing.T) {
 	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
 	tokens, err := restoreTokens(t.Context(), config, repo)
 	require.NoError(t, err)
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	defer hub.Shutdown(t.Context())
 	require.NoError(t, hub.AddSource("external:wiki", nil))
@@ -280,7 +280,7 @@ func TestExpiryWarningOnlyWithinThirtyDays(t *testing.T) {
 				stored.Expiry = time.Time{}
 			}
 			require.NoError(t, repo.Save(t.Context(), config.Name, stored))
-			hub, err := toolhub.New(toolhub.Config{})
+			hub, err := toolhub.New()
 			require.NoError(t, err)
 			defer hub.Shutdown(t.Context())
 			var logs bytes.Buffer

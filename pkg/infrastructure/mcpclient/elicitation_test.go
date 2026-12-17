@@ -40,7 +40,7 @@ func elicitationProxyClient(t *testing.T, server *mcp.Server, stateless bool) *m
 	reg := registration{Resource: config.URL, OAuth: oauth2.Config{ClientID: "test-client", Endpoint: oauth2.Endpoint{TokenURL: remote.URL + "/token"}}}
 	require.NoError(t, saveToken(t.Context(), repo, config.Name, reg, &oauth2.Token{AccessToken: access, TokenType: "Bearer"}))
 
-	hub, err := toolhub.New(toolhub.Config{})
+	hub, err := toolhub.New()
 	require.NoError(t, err)
 	hubDone := make(chan error, 1)
 	go func() { hubDone <- hub.Start(context.Background()) }()

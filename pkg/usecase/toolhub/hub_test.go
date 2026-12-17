@@ -18,9 +18,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func startHub(t *testing.T, config toolhub.Config) domain.ToolHub {
+func startHub(t *testing.T) domain.ToolHub {
 	t.Helper()
-	h, err := toolhub.New(config)
+	h, err := toolhub.New()
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() { done <- h.Start(context.Background()) }()
@@ -68,7 +68,7 @@ func call(t *testing.T, c *mcp.ClientSession, name string, args any) *mcp.CallTo
 }
 
 func TestSourcesAndSessionContext(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	identity := echo("identity")
 	identity.Handler = func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 		session, ok := domain.ToolSessionFromContext(ctx)
@@ -106,7 +106,7 @@ func TestSourcesAndSessionContext(t *testing.T) {
 }
 
 func TestSessionLifetime(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	require.NoError(t, h.AddSource("core", []domain.Tool{echo("echo")}))
 	endpoint, err := h.OpenSession("session")
 	require.NoError(t, err)
@@ -146,7 +146,7 @@ func requestStatus(t *testing.T, endpoint domain.MCPEndpoint, authorization stri
 }
 
 func TestInvalidTokensAndRegistry(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	endpoint, err := h.OpenSession("session")
 	require.NoError(t, err)
 	for _, auth := range []string{"", "Bearer wrong", "Basic " + endpoint.BearerToken, "Bearer " + endpoint.BearerToken + " extra"} {
@@ -195,7 +195,7 @@ func TestInvalidTokensAndRegistry(t *testing.T) {
 }
 
 func TestCloseCancelsActiveCall(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	entered := make(chan struct{})
 	canceled := make(chan struct{})
 	waiting := echo("wait")
@@ -226,7 +226,7 @@ func TestCloseCancelsActiveCall(t *testing.T) {
 }
 
 func TestConcurrentSessions(t *testing.T) {
-	h := startHub(t, toolhub.Config{})
+	h := startHub(t)
 	require.NoError(t, h.AddSource("core", []domain.Tool{echo("echo")}))
 	var wg sync.WaitGroup
 	for i := range 12 {
@@ -246,7 +246,7 @@ func TestConcurrentSessions(t *testing.T) {
 }
 
 func TestStartCancellationDrainsHandlers(t *testing.T) {
-	h, err := toolhub.New(toolhub.Config{})
+	h, err := toolhub.New()
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -288,7 +288,7 @@ func TestStartCancellationDrainsHandlers(t *testing.T) {
 }
 
 func TestStartAfterShutdownReturns(t *testing.T) {
-	h, err := toolhub.New(toolhub.Config{})
+	h, err := toolhub.New()
 	require.NoError(t, err)
 	require.NoError(t, h.Shutdown(context.Background()))
 	require.NoError(t, h.Start(context.Background()))

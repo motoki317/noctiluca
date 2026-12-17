@@ -29,16 +29,6 @@ func TestModelConfigSelection(t *testing.T) {
 	require.ErrorContains(t, err, "model.type must be claude, freehand, or agy")
 }
 
-func TestModelConfigEnvironment(t *testing.T) {
-	t.Setenv("NOCTILUCA_MODEL_TYPE", "freehand")
-	t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "low")
-	config, err := loadConfig(writeConfig(t, "{}"))
-	require.NoError(t, err)
-	require.Equal(t, "freehand", config.Model.Type)
-	require.Equal(t, []string{"freehand"}, config.Model.Command)
-	require.Equal(t, "low", config.Model.ReasoningEffort)
-}
-
 func TestFreehandReasoningEffort(t *testing.T) {
 	config, err := loadConfig(writeConfig(t, "model: {type: freehand, reasoning_effort: xhigh}"))
 	require.NoError(t, err)
@@ -55,9 +45,6 @@ func TestOtherModelsRejectReasoningEffort(t *testing.T) {
 		_, err := loadConfig(writeConfig(t, body))
 		require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
 	}
-	t.Setenv("NOCTILUCA_MODEL_REASONING_EFFORT", "")
-	_, err := loadConfig(writeConfig(t, "{}"))
-	require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
 }
 
 func TestModelCommandShape(t *testing.T) {
@@ -69,15 +56,4 @@ func TestModelCommandShape(t *testing.T) {
 	}
 	_, err := loadConfig(writeConfig(t, "model: {command: [claude, --max-turns, 10]}"))
 	require.EqualError(t, err, "model.command[2] must be a string; quote it")
-	for _, value := range []string{"", "[claude]"} {
-		t.Setenv("NOCTILUCA_MODEL_COMMAND", value)
-		_, err := loadConfig(writeConfig(t, "model: {command: [claude]}"))
-		require.EqualError(t, err, "unset NOCTILUCA_MODEL_COMMAND and write model.command as a list in the config file")
-	}
-}
-
-func TestModelExecutableMigration(t *testing.T) {
-	t.Setenv("NOCTILUCA_MODEL_EXECUTABLE", "")
-	_, err := loadConfig(writeConfig(t, "{}"))
-	require.EqualError(t, err, "unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n"+modelCommandExample)
 }

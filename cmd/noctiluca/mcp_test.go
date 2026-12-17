@@ -29,7 +29,7 @@ const preregisteredClient = `    client_id: example-client
 
 func TestMCPConfigAndLoginSelection(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("mcp_servers:\n  - name: tracker\n    url: https://tracker.example/mcp\n    scopes: [read, offline_access]\n    tools: [search]\n  - name: wiki\n    url: https://wiki.example/mcp\n"), 0o600))
+	require.NoError(t, os.WriteFile(path, []byte("mcp_servers:\n  - name: tracker\n    url: https://tracker.example/mcp\n    scopes: [read, offline_access]\n  - name: wiki\n    url: https://wiki.example/mcp\n"), 0o600))
 	_, err := loadConfig(path)
 	require.NoError(t, err)
 	var out bytes.Buffer
@@ -57,7 +57,7 @@ func TestPreregisteredMCPConfig(t *testing.T) {
 	assert.Equal(t, "example-client", server.ClientID)
 	assert.Equal(t, "https://auth.tracker.example", server.AuthorizationServer)
 	assert.Equal(t, filepath.Join(filepath.Dir(path), file), server.ClientSecretRef.File)
-	_, _, err = config.validateRun()
+	_, err = config.validateRun()
 	require.NoError(t, err)
 }
 

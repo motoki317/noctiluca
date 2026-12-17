@@ -16,10 +16,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-type Config struct {
-	Port int
-}
-
 type grant struct {
 	session domain.ToolSession
 	ctx     context.Context
@@ -40,8 +36,8 @@ type hub struct {
 	started, closed bool
 }
 
-func New(config Config) (domain.ToolHub, error) {
-	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", config.Port))
+func New() (domain.ToolHub, error) {
+	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("listen for tool hub: %w", err)
 	}
