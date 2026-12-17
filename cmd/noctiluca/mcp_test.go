@@ -48,31 +48,17 @@ func TestPreregisteredMCPConfig(t *testing.T) {
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {env: TEST_BOT_TOKEN}
 `
-	for _, test := range []struct {
-		name    string
-		file    string
-		wantErr string
-	}{
-		{name: "missing secret is optional for run", file: "secrets/client"},
-		{name: "secret must be outside workdir", file: "work/client", wantErr: "model.workdir must be separate"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			path := writeConfig(t, messaging+mcpEntry+preregisteredClient+"    client_secret: {file: "+test.file+"}\n")
-			config, err := loadConfig(path)
-			require.NoError(t, err)
-			require.Len(t, config.MCPServers, 1)
-			server := config.MCPServers[0]
-			assert.Equal(t, "example-client", server.ClientID)
-			assert.Equal(t, "https://auth.tracker.example", server.AuthorizationServer)
-			assert.Equal(t, filepath.Join(filepath.Dir(path), test.file), server.ClientSecretRef.File)
-			_, _, err = config.validateRun()
-			if test.wantErr != "" {
-				require.ErrorContains(t, err, test.wantErr)
-			} else {
-				require.NoError(t, err)
-			}
-		})
-	}
+	const file = "secrets/client"
+	path := writeConfig(t, messaging+mcpEntry+preregisteredClient+"    client_secret: {file: "+file+"}\n")
+	config, err := loadConfig(path)
+	require.NoError(t, err)
+	require.Len(t, config.MCPServers, 1)
+	server := config.MCPServers[0]
+	assert.Equal(t, "example-client", server.ClientID)
+	assert.Equal(t, "https://auth.tracker.example", server.AuthorizationServer)
+	assert.Equal(t, filepath.Join(filepath.Dir(path), file), server.ClientSecretRef.File)
+	_, _, err = config.validateRun()
+	require.NoError(t, err)
 }
 
 func TestInvalidPreregisteredMCPConfig(t *testing.T) {

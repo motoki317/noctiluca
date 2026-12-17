@@ -28,27 +28,6 @@ func TestMismatchedMessagingSettingsRejected(t *testing.T) {
 	}
 }
 
-func TestEveryInstanceTokenFileProtected(t *testing.T) {
-	for _, tc := range []struct{ platform, field, settings string }{
-		{"slack", "app_token", ""}, {"slack", "bot_token", ""}, {"slack", "user_token", ""},
-		{"discord", "token", ""}, {"traq", "access_token", "origin: https://chat.example.org, "},
-	} {
-		t.Run(tc.platform+"."+tc.field, func(t *testing.T) {
-			c, err := loadConfig(writeConfig(t, fmt.Sprintf(`messaging:
-  - {name: slack, type: slack, owner: U_OWNER}
-  - name: support
-    type: %s
-    owner: U_SUPPORT
-    %s: {%s%s: {file: work/token}}
-model: {workdir: work}
-`, tc.platform, tc.platform, tc.settings, tc.field)))
-			require.NoError(t, err)
-			_, _, err = c.validateRun()
-			require.ErrorContains(t, err, "model.workdir")
-		})
-	}
-}
-
 func TestMixedMessagingTypesConfig(t *testing.T) {
 	path := writeConfig(t, `messaging:
   - name: office

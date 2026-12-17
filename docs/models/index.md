@@ -32,4 +32,4 @@ FreeHand only. noctiluca passes it as `--effort`. Setting it with another `model
 
 ## model.workdir
 
-The directory where the model runs. Default `work` in the directory of `database.path`. noctiluca creates it with mode 0700. It must not be `memory.dir`, sit inside `memory.dir`, or contain the config file, the database, token files, or `memory.dir`.
+The directory where the model runs. Default `work` in the directory of `database.path`. noctiluca creates it with mode 0700.
