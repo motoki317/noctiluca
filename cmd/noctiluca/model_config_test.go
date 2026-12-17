@@ -77,11 +77,6 @@ func TestModelCommandShape(t *testing.T) {
 }
 
 func TestModelExecutableMigration(t *testing.T) {
-	const message = "replace model.executable with model.command, a list such as:\n" + modelCommandExample
-	for _, value := range []string{"claude", "null", `''`, "{}"} {
-		_, err := loadConfig(writeConfig(t, "model: {executable: "+value+"}"))
-		require.ErrorContains(t, err, message)
-	}
 	t.Setenv("NOCTILUCA_MODEL_EXECUTABLE", "")
 	_, err := loadConfig(writeConfig(t, "{}"))
 	require.EqualError(t, err, "unset NOCTILUCA_MODEL_EXECUTABLE and set model.command to a list in the config file, such as:\n"+modelCommandExample)

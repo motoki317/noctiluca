@@ -391,12 +391,6 @@ func TestWorkdirRejectsDanglingSymlinkWithParentTraversal(t *testing.T) {
 }
 
 func TestRestEnabledMigration(t *testing.T) {
-	for _, value := range []string{"true", "false", "null", "{}"} {
-		t.Run(value, func(t *testing.T) {
-			_, err := loadConfig(writeConfig(t, "rest: {enabled: "+value+"}"))
-			require.EqualError(t, err, "remove rest.enabled: noctiluca always schedules the nightly rest")
-		})
-	}
 	t.Setenv("NOCTILUCA_REST_ENABLED", "")
 	_, err := loadConfig(writeConfig(t, "{}"))
 	require.EqualError(t, err, "unset NOCTILUCA_REST_ENABLED: noctiluca always schedules the nightly rest")

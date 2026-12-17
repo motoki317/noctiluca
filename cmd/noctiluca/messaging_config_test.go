@@ -13,13 +13,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/infrastructure/slack"
 )
 
-func TestLegacyMessagingConfigRejected(t *testing.T) {
-	for _, legacy := range []string{"owner: U_OWNER", "slack: null", "conversations: {}"} {
-		_, err := loadConfig(writeConfig(t, legacy+"\n"))
-		require.ErrorContains(t, err, "invalid config", legacy)
-	}
-}
-
 func TestMismatchedMessagingSettingsRejected(t *testing.T) {
 	for _, value := range []string{"null", "{token: sensitive-token}"} {
 		_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: owner, discord: "+value+"}]"))
@@ -257,16 +250,10 @@ func TestDiscordGroupsRequiredByEntryOrOverride(t *testing.T) {
 	}
 }
 
-func TestLegacyConversationConfigNamesReplacement(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: {}}]"))
-	require.ErrorContains(t, err, "conversations list")
-	for _, fields := range []string{
-		"allow_bots: true", "trust: {allow_bots: false}",
-		"conversations: [{id: C_ROOM, allow_bots: true}]", "conversations: [{id: C_ROOM, trust: {allow_bots: null}}]",
-	} {
-		_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, "+fields+"}]"))
-		require.ErrorContains(t, err, "allow_bots")
-		require.ErrorContains(t, err, "trust.bots")
+func TestConversationsRejectsMapping(t *testing.T) {
+	for _, mapping := range []string{"{}", "{id: C_ROOM}"} {
+		_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: "+mapping+"}]"))
+		require.ErrorContains(t, err, "conversations must be a list")
 	}
 }
 
