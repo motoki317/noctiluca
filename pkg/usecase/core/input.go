@@ -3,10 +3,12 @@ package core
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserInput, error) {
@@ -51,11 +53,7 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 	const clockLayout = "15:04:05 MST"
 	input := item.Payload.Input
 	if external := item.Payload.External; external != nil {
-		header := fmt.Sprintf("Event %s | external | %s\n", external.Name, item.ReadyAt.In(location).Format(clockLayout))
-		if external.Truncated {
-			header += "The body was cut. Read the rest from its source.\n"
-		}
-		input.Text = header + "\n" + input.Text
+		input.Text = prompts.Render("event", prompts.Input{Name: external.Name, Time: item.ReadyAt.In(location).Format(clockLayout), Truncated: external.Truncated, Body: input.Text})
 		return input
 	}
 	event := item.Payload.Event
@@ -64,11 +62,11 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 			return input
 		}
 		if item.Lane == domain.LaneTask {
-			header := fmt.Sprintf("Task %s | system | %s\n", item.Payload.Context.TaskName, item.ReadyAt.In(location).Format(clockLayout))
-			if hint := item.Payload.Context.Workdir; hint != "" && hint != workdir {
-				header += "workdir: " + hint + "\n"
+			hint := item.Payload.Context.Workdir
+			if hint == workdir {
+				hint = ""
 			}
-			input.Text = header + "\n" + input.Text
+			input.Text = prompts.Render("task", prompts.Input{Name: item.Payload.Context.TaskName, Time: item.ReadyAt.In(location).Format(clockLayout), Workdir: hint, Body: input.Text})
 		}
 		return input
 	}
@@ -80,62 +78,27 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 	if info.Sender != "" && (info.Sender != event.Sender.ID || event.Sender.DisplayName == "") {
 		sender = info.Sender
 	}
-	if event.Sender.ID == owner {
-		sender += " (owner)"
-	}
-	kind, mentioned := event.Kind, event.MentionsMe
-	input = domain.UserInput{Text: event.Text, Attachments: event.Attachments}
 	where := info.Conversation
 	if where == "" {
 		where = string(channelRef)
 	}
-	if direct {
-		where = "DM with " + where
+	chat := prompts.Chat{
+		Direct: direct, Where: where, Thread: conversation != "" && conversation != channelRef,
+		RootDeleted: history.Root != nil && history.Root.Deleted, Broadcast: event.AlsoInChannel,
+		Sender: sender, Owner: event.Sender.ID == owner, Mentioned: event.MentionsMe, Time: at.In(location).Format(clockLayout),
+		Edited: event.Kind == domain.InboundEventMessageEdited, Deleted: event.Deleted, Reaction: event.Kind == domain.InboundEventReaction,
+		ReplyInThread: conversation != channelRef, Location: info.Location, Body: event.Text,
 	}
-	thread := "top level"
-	if conversation != "" && conversation != channelRef {
-		thread = "thread"
-		if !info.ThreadAt.IsZero() {
-			thread += " " + info.ThreadAt.In(location).Format(clockLayout)
-		}
-		if history.Root != nil && history.Root.Deleted {
-			thread += " (root deleted)"
-		} else if info.ThreadText != "" {
-			thread += fmt.Sprintf(" %q", excerpt(info.ThreadText))
-		}
-		if event.AlsoInChannel {
-			thread += " (also sent to channel)"
-		}
+	if !info.ThreadAt.IsZero() {
+		chat.ThreadAt = info.ThreadAt.In(location).Format(clockLayout)
 	}
-	where += " · " + thread
-	if mentioned {
-		sender += " → you"
-	}
-	header := fmt.Sprintf("%s | %s | %s\n", where, sender, at.In(location).Format(clockLayout))
-	if kind == domain.InboundEventMessageEdited {
-		if item.Payload.Event.Deleted {
-			header += "Message deleted.\n"
-		} else {
-			header += "Message edited.\n"
-		}
-	}
-	if kind == domain.InboundEventReaction {
-		header += "Reaction.\n"
+	if info.ThreadText != "" {
+		chat.QuotedRoot = strconv.Quote(excerpt(info.ThreadText))
 	}
 	if history.LastReply.After(at) {
-		place := "this conversation"
-		if conversation != channelRef {
-			place = "this thread"
-		}
-		header += fmt.Sprintf("Sent at %s, before your reply at %s in %s.\n", at.In(location).Format(clockLayout), history.LastReply.In(location).Format(clockLayout), place)
-	} else if history.Running {
-		input.SentDuringTurn = true
+		chat.LastReply = history.LastReply.In(location).Format(clockLayout)
 	}
-	if info.Location != "" {
-		header += info.Location + "\n"
-	}
-	input.Text = header + "\n" + input.Text
-	return input
+	return domain.UserInput{Text: prompts.Render("chat", chat), Attachments: event.Attachments, SentDuringTurn: history.Running && chat.LastReply == ""}
 }
 
 func excerpt(text string) string {

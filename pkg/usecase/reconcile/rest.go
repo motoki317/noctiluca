@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type sessionAction int
@@ -21,14 +22,14 @@ func (r *Reconciler) rest(ctx context.Context, _ json.RawMessage) (json.RawMessa
 	if err := r.requestSessionAction(ctx, restSession); err != nil {
 		return nil, err
 	}
-	return json.RawMessage(`{"status":"closing when idle"}`), nil
+	return json.Marshal(map[string]string{"status": prompts.Render("rest-result", nil)})
 }
 
 func (r *Reconciler) compact(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 	if err := r.requestSessionAction(ctx, compactSession); err != nil {
 		return nil, err
 	}
-	return json.RawMessage(`{"status":"compacting after this turn"}`), nil
+	return json.Marshal(map[string]string{"status": prompts.Render("compact-result", nil)})
 }
 
 func (r *Reconciler) requestSessionAction(ctx context.Context, action sessionAction) error {

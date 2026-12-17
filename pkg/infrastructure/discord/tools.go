@@ -15,6 +15,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type toolInput struct {
@@ -32,12 +33,12 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`Pass bare numeric IDs. The input's channel and thread locate the conversation: copy thread to reply in a thread.
-To start a thread from an input, set thread to its message ID. A DM has no threads.
-Only user mentions notify.
-A reaction on the input shows people that you are on it: call %[1]s_react with message_channel as channel and message as message.`, a.name)
+	return prompts.Render("discord", prompts.DiscordNotes{Name: a.name, OwnerDM: a.ownerChannel(ctx)})
+}
+
+func (a *adapter) ownerChannel(ctx context.Context) string {
 	if a.config.Owner == "" {
-		return notes
+		return ""
 	}
 	a.ownerDMMu.Lock()
 	defer a.ownerDMMu.Unlock()
@@ -45,34 +46,34 @@ A reaction on the input shows people that you are on it: call %[1]s_react with m
 		ref, err := a.DirectMessage(ctx, a.config.Owner)
 		if err != nil {
 			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		channel, _, err := a.destination(ref)
 		if err != nil {
 			slog.WarnContext(ctx, "Invalid owner DM for tool notes", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		a.ownerDM = channel.String()
 	}
-	return notes + fmt.Sprintf("\nOwner DM: use %s_send with channel=%s and no thread.", a.name, a.ownerDM)
+	return a.ownerDM
 }
 
 func (a *adapter) Tools() []domain.Tool {
-	str := map[string]any{"type": "string", "minLength": 1}
-	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
-	makeTool := func(name, description string, props map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
-		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false})
-		return domain.Tool{Name: a.name + "_" + name, Description: description, ReadOnly: name == "read" || name == "search", InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	tool := func(name string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
+		t := domain.Builtin("discord", name, nil)
+		t.Name = a.name + "_" + t.Name
+		schema := t.Arguments()
+		t.Handler = func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(raw, &fields); err != nil {
 				return nil, err
 			}
 			for key := range fields {
-				if _, ok := props[key]; !ok {
+				if _, ok := schema.Properties[key]; !ok {
 					return nil, fmt.Errorf("unknown argument %q", key)
 				}
 			}
-			for _, key := range required {
+			for _, key := range schema.Required {
 				var value string
 				if err := json.Unmarshal(fields[key], &value); err != nil || value == "" {
 					return nil, fmt.Errorf("%s is required", key)
@@ -100,10 +101,11 @@ func (a *adapter) Tools() []domain.Tool {
 				return nil, err
 			}
 			return json.Marshal(result)
-		}}
+		}
+		return t
 	}
 	return []domain.Tool{
-		makeTool("send", "Send text or a local file at path, with text as its caption. With thread, post in that thread or start one from the message with that ID.", map[string]any{"channel": str, "thread": str, "text": str, "path": str}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("send", func(ctx context.Context, in toolInput) (any, error) {
 			if in.Path != "" {
 				return a.upload(ctx, in)
 			}
@@ -112,15 +114,15 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return a.sendTool(ctx, in)
 		}),
-		makeTool("read", "With thread, read its starter and replies. Otherwise read recent channel messages. Messages are newest first. Paginate with before.", map[string]any{"channel": str, "thread": str, "before": str, "limit": limit}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("read", func(ctx context.Context, in toolInput) (any, error) {
 			if in.Thread != "" {
 				return a.readThread(ctx, in)
 			}
 			return a.readHistory(ctx, in)
 		}),
-		makeTool("search", "Search messages in the guild that contains channel. DM channels cannot be searched.", map[string]any{"channel": str, "query": str, "offset": map[string]any{"type": "integer", "minimum": 0, "maximum": 9975}, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 25}}, []string{"channel", "query"}, a.search),
-		makeTool("react", "Add a Unicode emoji or a custom emoji in name:id form.", map[string]any{"channel": str, "message": str, "emoji": str}, []string{"channel", "message", "emoji"}, a.react),
-		makeTool("download_file", "Download an attachment to a new local file using its file_ref.", map[string]any{"file_ref": str, "path": str}, []string{"file_ref", "path"}, a.download),
+		tool("search", a.search),
+		tool("react", a.react),
+		tool("download_file", a.download),
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type toolInput struct {
@@ -44,11 +44,12 @@ type toolInput struct {
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {
-	notes := fmt.Sprintf(`To reply in a thread, pass its thread_ts. To a top-level input, reply at the top level, or start a thread by setting thread_ts to its timestamp.
-Write %[1]s_send and %[1]s_edit text in the Markdown that %[1]s_send describes, not in the Slack mrkdwn that inputs and read tools show.
-%[1]s_set_status shows people that you are on it.`, a.name)
+	return prompts.Render("slack", prompts.SlackNotes{Name: a.name, OwnerDM: a.ownerChannel(ctx)})
+}
+
+func (a *adapter) ownerChannel(ctx context.Context) string {
 	if a.owner == "" {
-		return notes
+		return ""
 	}
 	a.ownerDMMu.Lock()
 	defer a.ownerDMMu.Unlock()
@@ -56,28 +57,23 @@ Write %[1]s_send and %[1]s_edit text in the Markdown that %[1]s_send describes, 
 		ref, err := a.DirectMessage(ctx, a.owner)
 		if err != nil {
 			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		channel, _, err := a.destination(ref)
 		if err != nil {
 			slog.WarnContext(ctx, "Invalid owner DM for tool notes", "messaging", a.name, "error", err)
-			return notes
+			return ""
 		}
 		a.ownerDM = channel
 	}
-	return notes + fmt.Sprintf("\nOwner DM: use %s_send with channel=%s and no thread_ts.", a.name, a.ownerDM)
+	return a.ownerDM
 }
 
 func (a *adapter) Tools() []domain.Tool {
-	str := map[string]any{"type": "string", "minLength": 1}
-	oldest := maps.Clone(str)
-	oldest["description"] = "Read only messages after this message ts."
-	latest := maps.Clone(str)
-	latest["description"] = "Read only messages before this message ts."
-	limit := map[string]any{"type": "integer", "minimum": 1, "maximum": 100}
-	tool := func(name, description string, properties map[string]any, required []string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
-		schema, _ := json.Marshal(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false})
-		return domain.Tool{Name: a.name + "_" + name, ReadOnly: name == "read" || name == "search", Description: description, InputSchema: schema, Handler: func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	tool := func(name string, handler func(context.Context, toolInput) (any, error)) domain.Tool {
+		t := domain.Builtin("slack", name, nil)
+		t.Name = a.name + "_" + t.Name
+		t.Handler = func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var input toolInput
 			if err := json.Unmarshal(raw, &input); err != nil {
 				return nil, err
@@ -96,24 +92,19 @@ func (a *adapter) Tools() []domain.Tool {
 				return nil, err
 			}
 			return json.Marshal(result)
-		}}
+		}
+		return t
 	}
-	title := maps.Clone(str)
-	title["maxLength"] = 200
-	title["description"] = "Short summary shown as the thread's title. Slack rejects a title that contains #."
-	choices := map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}
 	return []domain.Tool{
-		tool("read", "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.", map[string]any{
-			"channel": str, "thread_ts": str, "limit": limit, "cursor": str, "oldest": oldest, "latest": latest,
-		}, []string{"channel"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("read", func(ctx context.Context, in toolInput) (any, error) {
 			if in.Thread != "" {
 				return a.readThread(ctx, in)
 			}
 			return a.readHistory(ctx, in)
 		}),
-		tool("search", "Search Slack messages.", map[string]any{"query": str, "limit": limit, "page": map[string]any{"type": "integer", "minimum": 1}}, []string{"query"}, a.search),
-		tool("download_file", "Download a file to a new local path as raw bytes.", map[string]any{"file_id": str, "path": str}, []string{"file_id", "path"}, a.download),
-		tool("react", "Add an emoji reaction, or set remove to delete your own. While you have any reaction on a channel's top-level message, its thread replies reach you, as they do after you post in the thread.", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp", "emoji"}, func(ctx context.Context, in toolInput) (any, error) {
+		tool("search", a.search),
+		tool("download_file", a.download),
+		tool("react", func(ctx context.Context, in toolInput) (any, error) {
 			if err := a.changeReaction(ctx, in); err != nil {
 				if in.Remove {
 					return nil, slackError("remove Slack reaction failed", err)
@@ -122,19 +113,9 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return map[string]bool{"ok": true}, nil
 		}),
-		tool("set_status", "Set processing when you start, and keep it while work continues, including after your turn while a subagent, watch, or background command runs. Set active once you are only waiting for someone else or the work has ended. Posting does not change the status. Slack resets processing to active after one hour, so set it again if work continues.", map[string]any{
-			"channel": str, "thread_ts": str, "title": title,
-			"status": map[string]any{"type": "string", "enum": []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}},
-		}, []string{"channel", "thread_ts", "status"}, a.setStatus),
-		tool("send", `Post a message or upload a file. Write text, including a file caption, in Markdown, not in the Slack mrkdwn that inputs and read tools show:
-- Bold takes two asterisks, and list items start with "- " or "1. ".
-- Write each URL with its scheme, bare or as <url|label> or [label](url).
-- Leave &, <, and > unescaped.
-- Put a code block's opening `+"```"+` on its own line or after only a language tag.
-- Mention people as @handle or with a <@U…|name> copied from an input. The result lists who each mention resolved to.
-- A pipe table shows as a table.
-`+"Set choices on a text post to show buttons, whose clicks arrive as new inputs. Slack cuts a long label off on screen, so keep each to a few words. Set broadcast to show a thread reply in the channel too. Supply path to upload a file with text as its caption.", map[string]any{"choices": choices, "path": str, "title": str, "channel": str, "thread_ts": str, "text": str, "broadcast": map[string]any{"type": "boolean"}, "confirm_mentions": map[string]any{"type": "boolean"}}, []string{"channel"}, a.sendTool),
-		tool("edit", `Rewrite a message that you posted as clean final text that reads as if first posted. Instead of text, set broadcast to also show your thread reply in the channel.`, map[string]any{"channel": str, "timestamp": str, "text": str, "broadcast": map[string]any{"type": "boolean"}}, []string{"channel", "timestamp"}, a.edit),
+		tool("set_status", a.setStatus),
+		tool("send", a.sendTool),
+		tool("edit", a.edit),
 	}
 }
 
@@ -375,7 +356,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	response := a.resultContext(ctx, in, nil)
 	response["id"] = fileID
 	if err != nil {
-		response["warning"] = "The file was posted, but the permalink is unavailable. Do not send the file again."
+		response["warning"] = prompts.Render("slack-upload", nil)
 	} else {
 		response["permalink"] = info.Permalink
 	}
@@ -457,7 +438,7 @@ func (a *adapter) resolveMarkdown(ctx context.Context, text string) (string, men
 		return "", nil, err
 	}
 	if utf8.RuneCountInString(text) > maxMarkdown {
-		return "", nil, fmt.Errorf("text must be at most %d characters; split it into several posts", maxMarkdown)
+		return "", nil, errors.New(prompts.Render("slack-limit", maxMarkdown))
 	}
 	return text, ms, nil
 }
@@ -513,7 +494,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if (in.Text != "") == in.Broadcast {
-		return nil, errors.New("set exactly one of text or broadcast: true")
+		return nil, errors.New(prompts.Render("slack-edit", nil))
 	}
 	text, ms, err := a.resolveMarkdown(ctx, in.Text)
 	if err != nil {

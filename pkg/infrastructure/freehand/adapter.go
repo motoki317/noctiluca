@@ -13,14 +13,8 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
+	"github.com/motoki317/noctiluca/prompts"
 )
-
-const harnessNotes = "FreeHand harness notes:\n" +
-	"- Use bash for the noctiluca CLI described above.\n" +
-	"- Run any command that can outlast the turn with the watch tool, because only watch reports back when a command ends.\n" +
-	"- `%s -p -` starts a headless FreeHand run that reads its prompt from stdin and prints its final answer.\n" +
-	"- A message that arrives while you work reaches you in your next turn.\n" +
-	"- You manage your own context in transcript.json, so shrink it by pruning there. Keep these instructions in the transcript."
 
 type adapter struct {
 	command []string
@@ -55,7 +49,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	}
 	command := slices.Clone(a.command)
 	command[0] = path
-	prompt := config.SystemPrompt + "\n\n" + fmt.Sprintf(harnessNotes, shellquote.Command(command))
+	prompt := config.SystemPrompt + "\n\n" + prompts.Render("freehand", prompts.Command{Binary: shellquote.Command(command)})
 	s := &session{
 		prefix: command, args: a.args, workdir: workdir, hub: config.ToolHub,
 		prompt: prompt, promptHash: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))[:16], token: config.ResumeToken,

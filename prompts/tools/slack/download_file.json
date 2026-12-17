@@ -1,0 +1,23 @@
+{
+  "description": "Download a file to a new local path as raw bytes.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "file_id": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "file_id",
+      "path"
+    ],
+    "type": "object"
+  }
+}

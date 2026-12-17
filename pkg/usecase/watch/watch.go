@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
@@ -15,6 +14,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
 	"github.com/motoki317/noctiluca/pkg/util/output"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type watcher struct {
@@ -51,7 +51,7 @@ func (w *watcher) Start(ctx context.Context) error {
 		return err
 	}
 	for _, pending := range unfinished {
-		if err := w.repo.Complete(ctx, pending.ID, fmt.Sprintf("watch %q was interrupted by a restart, so its exit code is unknown", pending.Command), time.Now()); err != nil {
+		if err := w.repo.Complete(ctx, pending.ID, prompts.Render("watch", prompts.Watch{Command: pending.Command, Interrupted: true}), time.Now()); err != nil {
 			return err
 		}
 	}
@@ -82,8 +82,8 @@ func (w *watcher) complete(ctx context.Context, id int64, outcome string) error 
 
 func (w *watcher) Tools() []domain.Tool {
 	return []domain.Tool{
-		{Name: "wake_at", MainSessionOnly: true, Description: "Schedule a note at an RFC3339 time, then end this turn. The note returns as a new input. A fresh session can receive it, so write in the note where to post the result.", InputSchema: json.RawMessage(`{"type":"object","properties":{"at":{"type":"string"},"note":{"type":"string","minLength":1}},"required":["at","note"],"additionalProperties":false}`), Handler: w.wake},
-		{Name: "watch", MainSessionOnly: true, Description: "Start a shell command and end this turn immediately. The command, exit code, and output tail return as a new input. A fresh session can receive it, and a restart returns only the command, so write in the command what the result is for and where to post it.", InputSchema: json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","minLength":1},"cwd":{"type":"string","minLength":1}},"required":["command","cwd"],"additionalProperties":false}`), Handler: w.watch},
+		domain.Builtin("core", "wake_at", w.wake),
+		domain.Builtin("core", "watch", w.watch),
 	}
 }
 
@@ -127,7 +127,7 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 		return nil, err
 	}
 	if token := session.Hub.BearerToken; token != "" && (strings.Contains(in.Command, token) || strings.Contains(in.CWD, token)) {
-		return nil, errors.New("do not include session credentials in watch arguments")
+		return nil, errors.New(prompts.Render("watch-credentials", nil))
 	}
 	if in.Command == "" || in.CWD == "" {
 		return nil, errors.New("command and cwd are required")
@@ -161,7 +161,7 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	cmd.Stdout = tail
 	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
-		return nil, errors.Join(err, w.complete(lifetime, id, fmt.Sprintf("watch %q failed to start: %s", in.Command, err)))
+		return nil, errors.Join(err, w.complete(lifetime, id, prompts.Render("watch", prompts.Watch{Command: in.Command, Error: err.Error()})))
 	}
 	w.wg.Add(1)
 	go func() {
@@ -175,14 +175,14 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 		if err != nil && code == 0 {
 			code = -1
 		}
-		_ = w.complete(lifetime, id, fmt.Sprintf("watch %q exited with code %d\n%s", in.Command, code, watchOutput(tail)))
+		_ = w.complete(lifetime, id, prompts.Render("watch", prompts.Watch{Command: in.Command, Code: code, Output: watchOutput(tail)}))
 	}()
 	return json.Marshal(map[string]int{"pid": cmd.Process.Pid})
 }
 
 func watchOutput(t *output.Tail) string {
 	if t.Cut {
-		return fmt.Sprintf("(earlier output cut; last %d bytes follow)\n%s", output.Limit, t)
+		return prompts.Render("watch-cut", output.Limit) + "\n" + t.String()
 	}
 	return t.String()
 }

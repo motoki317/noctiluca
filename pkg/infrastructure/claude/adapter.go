@@ -19,14 +19,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const MinimumVersion = "2.1.316"
 
-// Unlike an interactive session, claude -p routes these results past the spawning subagent.
-// https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents
-const subagentNotes = "In this session, a background subagent that you start reports to the main session instead of to you if it outlasts you, " +
-	"and an agent that you resume with SendMessage can report there too."
+var subagentNotes = prompts.Render("claude", nil)
 
 type adapter struct {
 	command []string

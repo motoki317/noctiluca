@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type envelope struct {
@@ -349,7 +349,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if ctx.Err() != nil {
 			return nil
 		}
-		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + key, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: Conversation(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: fmt.Sprintf(":%s: on message %s", name, body.MessageID), ReceivedAt: stamp.UpdatedAt}
+		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + key, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: Conversation(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
 		if err := consume(ctx, event); err != nil {
 			return err
 		}

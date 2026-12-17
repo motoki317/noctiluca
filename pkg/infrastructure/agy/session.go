@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type prompt struct {
@@ -182,7 +183,7 @@ func (s *session) loop() error {
 
 func (s *session) flush() error {
 	var p *prompt
-	text := "/compact"
+	text := prompts.Render("compact", nil)
 	s.mu.Lock()
 	switch {
 	case s.compact == requested && len(s.open) == 0:

@@ -1,0 +1,17 @@
+{
+  "description": "Remove a cron task. Config tasks return on restart.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "name"
+    ],
+    "additionalProperties": false
+  }
+}

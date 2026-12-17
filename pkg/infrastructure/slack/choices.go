@@ -16,6 +16,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const (
@@ -106,7 +107,7 @@ func (a *adapter) choose(ctx context.Context, callback sdk.InteractionCallback, 
 		Conversation: Conversation(a.name, channel, cmp.Or(m.ThreadTimestamp, ts)), Parent: Conversation(a.name, channel, ""),
 		MessageRef: Conversation(a.name, channel, choiceRefPrefix+ts), Direct: strings.HasPrefix(channel, "D"),
 		Sender: domain.Sender{ID: user, Kind: domain.SenderHuman}, ReceivedAt: time.Now(),
-		Text: fmt.Sprintf("<@%s> clicked %q on message %s.", user, action.Value, ts),
+		Text: prompts.Render("slack-click", prompts.Click{User: user, Choice: action.Value, Message: ts}),
 	}
 	if err := consume(ctx, event); err != nil {
 		return err

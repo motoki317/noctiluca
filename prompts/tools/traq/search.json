@@ -1,0 +1,32 @@
+{
+  "description": "Search traQ messages by words, optionally within a channel.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "maximum": 2147483547,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "query": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "type": "object"
+  }
+}

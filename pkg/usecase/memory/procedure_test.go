@@ -13,13 +13,14 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
 	memoryusecase "github.com/motoki317/noctiluca/pkg/usecase/memory"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
 func TestProcedureFrames(t *testing.T) {
 	procedure := memoryusecase.Procedure(newStore(t), nil)
 	for _, schedule := range []string{domain.RestSchedule, domain.HeartbeatSchedule} {
-		frame, err := os.ReadFile(schedule + ".md")
+		frame, err := prompts.Files.ReadFile(schedule + ".md")
 		require.NoError(t, err)
 		require.NotEmpty(t, frame)
 		input, err := procedure(t.Context(), schedule)

@@ -15,6 +15,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type Config struct {
@@ -104,7 +105,7 @@ func (a *adapter) messageText(ref domain.ConversationRef, message domain.Outboun
 		text += "\n" + a.config.Origin + "/messages/" + quote
 	}
 	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > 10000 {
-		return "", "", errors.New("traQ messages must be valid UTF-8 and at most 10000 characters, including file and quote URLs")
+		return "", "", errors.New(prompts.Render("traq-message", nil))
 	}
 	if strings.TrimSpace(text) == "" {
 		return "", "", errors.New("traQ message must not be empty")

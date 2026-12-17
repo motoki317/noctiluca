@@ -1,0 +1,23 @@
+{
+  "description": "Start a shell command and end this turn immediately. The command, exit code, and output tail return as a new input. A fresh session can receive it, and a restart returns only the command, so write in the command what the result is for and where to post it.",
+  "mainSessionOnly": true,
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "command": {
+        "type": "string",
+        "minLength": 1
+      },
+      "cwd": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "command",
+      "cwd"
+    ],
+    "additionalProperties": false
+  }
+}

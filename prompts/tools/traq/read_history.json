@@ -1,0 +1,28 @@
+{
+  "description": "Read channel messages, newest first. Continue with next_offset.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "maximum": 2147483547,
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "channel"
+    ],
+    "type": "object"
+  }
+}

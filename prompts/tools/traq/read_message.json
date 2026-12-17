@@ -1,0 +1,18 @@
+{
+  "description": "Read one message by ID.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "message_id": {
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "message_id"
+    ],
+    "type": "object"
+  }
+}

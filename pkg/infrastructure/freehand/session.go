@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type session struct {
@@ -43,7 +44,7 @@ type queuedInput struct {
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	text := input.Text
 	if input.SentDuringTurn {
-		text = "This message was sent while your previous turn was running.\n\n" + text
+		text = prompts.Render("freehand-queued", nil) + "\n\n" + text
 	}
 	text, err := domain.AppendAttachmentReferences(text, input.Attachments)
 	if err != nil {
@@ -163,7 +164,7 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 	}
 	if id == "" || previousHash != s.promptHash {
 		if id != "" {
-			prefix = append(prefix, "These instructions replace the earlier instructions.")
+			prefix = append(prefix, prompts.Render("freehand-replace", nil))
 		}
 		prefix = append(prefix, s.prompt)
 	}

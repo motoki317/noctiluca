@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const maxContinuations = 1
-const continuationInstructions = "The interrupted turn may cover several inputs. Finish each unfinished part, following the posting instructions in its input."
 
 type sessionRepository struct{ db *sql.DB }
 
@@ -99,13 +99,13 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 		openingInputStarted = status == domain.InboxDone
 	}
 	now := time.Now()
-	note := "previous turn was interrupted: " + reason
+	note := prompts.Render("interrupted", reason)
 	if err := saveModel(ctx, tx, domain.ModelRecord{SessionKey: key, RecordedAt: now, Event: domain.ModelEvent{Kind: domain.ModelEventError, Text: note, Err: errors.New(note)}}); err != nil {
 		return err
 	}
 	if openingInputStarted && turn.Continuations < maxContinuations {
 		source := fmt.Sprintf("interrupted:%s:%d", key, now.UnixNano())
-		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + continuationInstructions}}}
+		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + prompts.Render("continuation", nil)}}}
 		if _, err := insertInbox(ctx, tx, item); err != nil {
 			return err
 		}

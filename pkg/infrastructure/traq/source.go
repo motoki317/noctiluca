@@ -2,11 +2,11 @@ package traq
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func sender(id, name string, bot bool) domain.Sender {
@@ -80,7 +80,7 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 		return info
 	}
 	_, messageID, _ := a.destination(event.MessageRef)
-	info.Location = fmt.Sprintf("%s: channel=%s message_id=%s", a.name, channel, messageID)
+	info.Location = prompts.Render("traq-location", prompts.TraQLocation{Name: a.name, Channel: channel, Message: messageID})
 	info.Conversation = a.channelName(ctx, channel)
 	if user != "" {
 		info.Sender = a.displayName(ctx, user)

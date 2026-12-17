@@ -1,0 +1,28 @@
+{
+  "description": "Add a Unicode emoji or a custom emoji in name:id form.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "emoji": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "message": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel",
+      "message",
+      "emoji"
+    ],
+    "type": "object"
+  }
+}

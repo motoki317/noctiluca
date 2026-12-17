@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type SessionKey string
@@ -47,7 +49,7 @@ func AppendAttachmentReferences(text string, attachments []Attachment) (string, 
 	if err != nil {
 		return "", err
 	}
-	return text + "\n\nAttachment references (use the messaging tools to download):\n" + string(refs), nil
+	return text + "\n\n" + prompts.Render("attachments", string(refs)), nil
 }
 
 type ModelEventKind string

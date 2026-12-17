@@ -1,0 +1,41 @@
+{
+  "description": "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "cursor": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "latest": {
+        "description": "Read only messages before this message ts.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "oldest": {
+        "description": "Read only messages after this message ts.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "thread_ts": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel"
+    ],
+    "type": "object"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "Add a stamp to a message by stamp name.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "message_id": {
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string"
+      },
+      "stamp": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "message_id",
+      "stamp"
+    ],
+    "type": "object"
+  }
+}

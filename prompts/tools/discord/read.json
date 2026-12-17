@@ -1,0 +1,31 @@
+{
+  "description": "With thread, read its starter and replies. Otherwise read recent channel messages. Messages are newest first. Paginate with before.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "before": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "channel": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 100,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "thread": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel"
+    ],
+    "type": "object"
+  }
+}
