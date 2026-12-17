@@ -101,7 +101,6 @@ func TestRunValidationBeforeResources(t *testing.T) {
 		{"messaging: [{type: slack, owner: U_OWNER}]", "names"},
 		{"messaging: [{name: slack, type: slack, owner: U_OWNER}, {name: slack, type: slack, owner: U_OTHER}]", "unique"},
 		{"messaging: [{name: slack, type: other, owner: U_OWNER}]", "type"},
-		{slackEntry + "    slack: {group_refresh_interval: 0s}\n", "positive"},
 		{"messaging: [{name: 'slack:team', type: slack, owner: U_OWNER}]", "names"},
 		{"messaging: [{name: Slack, type: slack, owner: U_OWNER}]", "names"},
 	} {

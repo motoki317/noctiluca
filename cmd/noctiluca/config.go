@@ -94,10 +94,9 @@ type messagingConfig struct {
 	Type  string `mapstructure:"type"`
 	Owner string `mapstructure:"owner"`
 	Slack struct {
-		AppToken             secretRef      `mapstructure:"app_token"`
-		BotToken             secretRef      `mapstructure:"bot_token"`
-		UserToken            secretRef      `mapstructure:"user_token"`
-		GroupRefreshInterval *time.Duration `mapstructure:"group_refresh_interval"`
+		AppToken  secretRef `mapstructure:"app_token"`
+		BotToken  secretRef `mapstructure:"bot_token"`
+		UserToken secretRef `mapstructure:"user_token"`
 	} `mapstructure:"slack"`
 	Discord struct {
 		Token secretRef `mapstructure:"token"`
@@ -115,15 +114,6 @@ func (c messagingConfig) rule() domain.AcceptRule {
 	r := c.Trust.rule()
 	r.RequireMention = c.RequireMention
 	return r
-}
-
-const defaultGroupRefreshInterval = time.Hour
-
-func (c messagingConfig) groupRefreshInterval() time.Duration {
-	if c.Slack.GroupRefreshInterval == nil {
-		return defaultGroupRefreshInterval
-	}
-	return *c.Slack.GroupRefreshInterval
 }
 
 func (c *messagingConfig) tokenRefs() []*secretRef {
@@ -479,9 +469,6 @@ func (c Config) validateRun() ([]messagingTokens, int, error) {
 		case "slack":
 			if err := instance.validateSlackIDs(); err != nil {
 				return nil, 0, err
-			}
-			if instance.groupRefreshInterval() <= 0 {
-				return nil, 0, fmt.Errorf("messaging.%s.slack.group_refresh_interval must be positive", instance.Name)
 			}
 			fields = []tokenField{
 				{"app_token", instance.Slack.AppToken, &tokens[i].Slack.AppToken, true},

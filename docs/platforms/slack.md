@@ -24,12 +24,11 @@ messaging:
 | `app_token` | **Required.** App-level token (`xapp-…`) with the `connections:write` scope. |
 | `bot_token` | **Required.** Bot User OAuth Token (`xoxb-…`). All posts use this token. |
 | `user_token` | A user token (`xoxp-…`). With it, the agent can read the public channels that the token's user joined and search the workspace. It needs the user scopes that are commented out in the manifest. |
-| `group_refresh_interval` | How often noctiluca refreshes the members of the Slack user groups in `trust.groups`. Default `1h`. |
 
 ## IDs
 
 - User: the member ID (`U…`). In Slack, open the profile, then **⋮** (More), then **Copy member ID**.
 - Channel: `C…`, `D…` (DM), or `G…`.
-- User group: `S…`.
+- User group: `S…`. noctiluca reads its members again every hour.
 - Bot: a Slack post without a user ID, such as an incoming webhook post, carries only its bot ID (`B…`). If unsure, list both the bot's user ID and its bot ID in `trust.bots`.
 - A post that a person makes through an app with their own user token carries their user ID and a bot ID. noctiluca treats it as a bot post from that user ID, even for the owner, so list the user ID in `trust.bots` to trust such posts.
