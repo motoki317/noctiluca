@@ -53,7 +53,7 @@ Save this as `~/.config/noctiluca/config.yaml`, and replace `U_OWNER_ID` with yo
 
 <<< @/../config.example.yaml
 
-`trust: {}` lets only you start turns. Every turn can run shell commands, so read [Trust](design.md#trust) before you let others in.
+`trust: {}` lets only you start turns. Read [Trust](design.md#trust) before you let others in.
 
 ## 4. Run
 
