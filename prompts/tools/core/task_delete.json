@@ -1,5 +1,5 @@
 {
-  "description": "Keep finished work out of future reminders. Delete a task by id only when its work ends.",
+  "description": "Delete a task from the list. Delete it only when its work has ended. Keep a task that waits on someone.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

@@ -36,8 +36,8 @@ func TestTaskTools(t *testing.T) {
 		require.Error(t, err)
 	}
 	call("task_list", `{}`, `[{"id":1,"text":"`+limit+`"}]`)
-	call("task_done", `{"id":1}`, `{"id":1}`)
-	_, err = tools["task_done"].Handler(ctx, json.RawMessage(`{"id":1}`))
+	call("task_delete", `{"id":1}`, `{"id":1}`)
+	_, err = tools["task_delete"].Handler(ctx, json.RawMessage(`{"id":1}`))
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	call("task_list", `{}`, `[]`)
 }

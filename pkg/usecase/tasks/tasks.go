@@ -40,7 +40,7 @@ func Tools(repo domain.TaskRepository) []domain.Tool {
 			}
 			return json.Marshal(map[string]int64{"id": id})
 		}),
-		domain.Builtin("core", "task_done", func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+		domain.Builtin("core", "task_delete", func(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 			var in struct {
 				ID int64 `json:"id"`
 			}
