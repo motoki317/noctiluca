@@ -1,0 +1,13 @@
+{
+  "description": "Keep finished work out of future reminders. Delete a task by id only when its work ends.",
+  "mainSessionOnly": false,
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "integer", "minimum": 1}
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  }
+}
