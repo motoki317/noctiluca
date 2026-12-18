@@ -29,7 +29,7 @@ func TestPreparationHasBoundBeforeModelOpens(t *testing.T) {
 				}
 				f := newDeliveryRig(t, Config{
 					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
-					Procedure: func(ctx context.Context, _ string) (string, error) {
+					Procedure: func(ctx context.Context, _ string, _ string) (string, error) {
 						return "", block(ctx)
 					},
 					Prepare: func(ctx context.Context, item domain.InboxItem) (domain.UserInput, error) {

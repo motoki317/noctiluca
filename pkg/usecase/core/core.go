@@ -24,7 +24,7 @@ type Config struct {
 	MaxAttempts  int
 	Workdir      string
 	Jobs         []domain.Schedule
-	Procedure    func(context.Context, string) (string, error)
+	Procedure    func(context.Context, string, string) (string, error)
 	EventsListen string
 	EventsToken  string
 }

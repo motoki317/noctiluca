@@ -23,7 +23,7 @@ func TestProcedureFrames(t *testing.T) {
 		frame, err := prompts.Files.ReadFile(schedule + ".md")
 		require.NoError(t, err)
 		require.NotEmpty(t, frame)
-		input, err := procedure(t.Context(), schedule)
+		input, err := procedure(t.Context(), schedule, "")
 		require.NoError(t, err)
 		require.True(t, strings.HasPrefix(input, string(frame)), schedule)
 		require.NotContains(t, input, "<!--")
@@ -31,7 +31,7 @@ func TestProcedureFrames(t *testing.T) {
 }
 
 func TestProcedureUnknown(t *testing.T) {
-	text, err := memoryusecase.Procedure(nil, nil)(t.Context(), "unknown")
+	text, err := memoryusecase.Procedure(nil, nil)(t.Context(), "unknown", "")
 	require.ErrorContains(t, err, "unknown")
 	require.Empty(t, text)
 }
@@ -68,31 +68,24 @@ func TestProcedureMemoryFiles(t *testing.T) {
 		"core.md":       "café",
 		"private.md":    "",
 		"private/a.md":  "- fact\n",
-		"short-term.md": "# Tasks\n\nProse\n- one\n  - nested\n* two\n12. three",
 	} {
 		require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), path), []byte(text), 0600))
 	}
-	const block = `
-
-Memory files (last read in local time):
-- core.md — bytes: 5, never read
+	const block = `- core.md — bytes: 5, never read
 - private.md — bytes: 0, never read
 - private/a.md — bytes: 7, read 2026-12-01
-- short-term.md — bytes: 47, entries: 3, never read
 `
 	for _, schedule := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		input, err := procedure(t.Context(), schedule)
+		input, err := procedure(t.Context(), schedule, "1: first task\n2: second task")
 		require.NoError(t, err)
-		require.True(t, strings.HasSuffix(input, block), input)
+		require.Contains(t, input, block)
+		require.NotContains(t, input, "owner/soul.md")
+		require.Contains(t, input, "1: first task\n2: second task")
 	}
-	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "short-term.md"), []byte("+ a\n+ b"), 0600))
-	input, err := procedure(t.Context(), domain.HeartbeatSchedule)
-	require.NoError(t, err)
-	require.Contains(t, input, "- short-term.md — bytes: 7, entries: 2")
 }
 
 func TestProcedureHistoryError(t *testing.T) {
-	input, err := memoryusecase.Procedure(newStore(t), readHistory{})(t.Context(), domain.RestSchedule)
+	input, err := memoryusecase.Procedure(newStore(t), readHistory{})(t.Context(), domain.RestSchedule, "")
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	require.Empty(t, input)
 }
@@ -106,7 +99,7 @@ func (unreadableStore) Read(context.Context, string) (string, error) {
 func TestProcedureReadError(t *testing.T) {
 	store := unreadableStore{newStore(t)}
 	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "core.md"), nil, 0600))
-	input, err := memoryusecase.Procedure(store, nil)(t.Context(), domain.RestSchedule)
+	input, err := memoryusecase.Procedure(store, nil)(t.Context(), domain.RestSchedule, "")
 	require.ErrorIs(t, err, fs.ErrPermission)
 	require.Empty(t, input)
 }
@@ -127,14 +120,14 @@ func TestProcedureSkipsDisappearingFile(t *testing.T) {
 		t.Run(schedule, func(t *testing.T) {
 			store := disappearingStore{newStore(t)}
 			procedure := memoryusecase.Procedure(store, nil)
-			for _, path := range []string{"core.md", "short-term.md"} {
+			for _, path := range []string{"core.md", "notes.md"} {
 				require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), path), []byte("- task"), 0600))
 			}
-			want, err := procedure(t.Context(), schedule)
+			want, err := procedure(t.Context(), schedule, "")
 			require.NoError(t, err)
 			gone := filepath.Join(store.Dir(), "gone.md")
 			require.NoError(t, os.WriteFile(gone, nil, 0600))
-			input, err := procedure(t.Context(), schedule)
+			input, err := procedure(t.Context(), schedule, "")
 			require.NoError(t, err)
 			require.NoFileExists(t, gone)
 			require.Equal(t, want, input)

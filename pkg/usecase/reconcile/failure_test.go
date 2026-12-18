@@ -110,7 +110,7 @@ func TestPreparationFailureEndsOnlyItsRow(t *testing.T) {
 					notes := make(chan string, 4)
 					cfg := Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }}
 					if phase == "Procedure" {
-						cfg.Procedure = func(context.Context, string) (string, error) { return "", errors.New("cannot read procedure") }
+						cfg.Procedure = func(context.Context, string, string) (string, error) { return "", errors.New("cannot read procedure") }
 					} else {
 						cfg.Prepare = func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
 							if item.Payload.Input.Text == "bad" {

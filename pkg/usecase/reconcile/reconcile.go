@@ -33,7 +33,7 @@ type Config struct {
 	MaxAttempts  int
 	Prompt       domain.PromptAssembler
 	Prepare      func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	Procedure    func(context.Context, string) (string, error)
+	Procedure    func(context.Context, string, string) (string, error)
 	TaskReminder func(context.Context) (string, error)
 	NotifyOwner  func(context.Context, string) error
 }
@@ -281,6 +281,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 		out.process = p
 		r.results <- out
 	}
+	pendingReminders := make(map[int64]bool)
 	var lastReminder time.Time
 	var lastTokens int
 	var model domain.ModelSession
@@ -325,8 +326,15 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			input := item.Payload.Input
 			var err error
 			prepareCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-			if r.config.Procedure != nil && item.Payload.Procedure != "" {
-				input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure)
+			procedure := r.config.Procedure != nil && item.Payload.Procedure != ""
+			var reminder string
+			if procedure {
+				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
+					reminder, err = r.config.TaskReminder(prepareCtx)
+				}
+				if err == nil {
+					input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure, reminder)
+				}
 			}
 			if err == nil && r.config.Prepare != nil {
 				item.Payload.Input = input
@@ -367,21 +375,26 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
 				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
-					shrank := tokens > 0 && tokens < lastTokens
+					if tokens > 0 && tokens < lastTokens {
+						clear(pendingReminders)
+						lastReminder = time.Time{}
+						lastTokens = 0
+					}
 					if tokens > 0 {
 						lastTokens = tokens
 					}
-					if shrank || time.Since(lastReminder) >= taskReminderInterval {
-						var reminder string
+					if !procedure && len(pendingReminders) == 0 && time.Since(lastReminder) >= taskReminderInterval {
 						reminder, err = r.config.TaskReminder(ctx)
 						if reminder != "" {
 							input.Text = reminder + "\n\n" + input.Text
-							lastReminder = time.Now()
 						}
 					}
 				}
 				if err == nil {
 					err = model.Send(ctx, input)
+					if reminder != "" {
+						pendingReminders[input.ID] = true
+					}
 				}
 			}
 			emit(result{kind: inputDeliveryFinished, err: err})
@@ -392,6 +405,12 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			if !ok {
 				emit(result{kind: modelEventsClosed})
 				return
+			}
+			if event.Kind == domain.ModelEventInputStarted || event.Kind == domain.ModelEventInputRefused {
+				if event.Kind == domain.ModelEventInputStarted && pendingReminders[event.InputID] {
+					lastReminder = time.Now()
+				}
+				delete(pendingReminders, event.InputID)
 			}
 			emit(result{kind: modelEventReceived, event: &event})
 		}

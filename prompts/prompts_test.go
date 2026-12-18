@@ -63,7 +63,7 @@ func TestTemplateFields(t *testing.T) {
 		"messaging":        {prompts.File{}},
 		"freehand":         {prompts.Command{}},
 		"memory":           {prompts.Memory{}, prompts.Memory{Notes: "notes", Store: &prompts.Store{Remote: true, Files: []prompts.File{{}}}}},
-		"inventory":        {[]prompts.Entry{{}, {Read: "today", Entries: new(int)}}},
+		"inventory":        {prompts.Inventory{Files: []prompts.Entry{{}, {Read: "today"}}}},
 		"slack":            {prompts.SlackNotes{OwnerDM: "dm"}},
 		"discord":          {prompts.DiscordNotes{OwnerDM: "dm"}},
 		"traq":             {prompts.TraQNotes{OwnerDM: "dm"}},

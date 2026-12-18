@@ -36,10 +36,14 @@ type Store struct {
 
 type File struct{ Name, Text string }
 
+type Inventory struct {
+	Files []Entry
+	Tasks string
+}
+
 type Entry struct {
 	Path, Read string
 	Bytes      int
-	Entries    *int
 }
 
 type Context struct{ Tokens, Threshold int }
