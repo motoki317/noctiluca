@@ -1,5 +1,5 @@
 {
-  "description": "Start a shell command and end this turn immediately. The command, exit code, and output tail return as a new input. A fresh session can receive it, and a restart returns only the command, so write in the command what the result is for and where to post it.",
+  "description": "Wait for a shell command without holding the turn open. End the turn immediately. To ensure every watch ends, set timeout to the longest useful wait (Go duration from 1s to 168h, e.g. 30m). The command, exit code or timeout, and output tail return as a new input. Include the purpose and reply destination in the command for a fresh session.",
   "mainSessionOnly": true,
   "readOnly": false,
   "inputSchema": {
@@ -9,6 +9,7 @@
         "type": "string",
         "minLength": 1
       },
+      "timeout": {"type": "string"},
       "cwd": {
         "type": "string",
         "minLength": 1
@@ -16,7 +17,8 @@
     },
     "required": [
       "command",
-      "cwd"
+      "cwd",
+      "timeout"
     ],
     "additionalProperties": false
   }

@@ -121,6 +121,7 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	}
 	var in struct {
 		Command string `json:"command"`
+		Timeout string `json:"timeout"`
 		CWD     string `json:"cwd"`
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
@@ -128,6 +129,10 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	}
 	if token := session.Hub.BearerToken; token != "" && (strings.Contains(in.Command, token) || strings.Contains(in.CWD, token)) {
 		return nil, errors.New(prompts.Render("watch-credentials", nil))
+	}
+	timeout, err := time.ParseDuration(in.Timeout)
+	if err != nil || timeout < time.Second || timeout > 168*time.Hour {
+		return nil, errors.New("timeout must be a Go duration from 1s to 168h")
 	}
 	if in.Command == "" || in.CWD == "" {
 		return nil, errors.New("command and cwd are required")
@@ -138,14 +143,21 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	if w.ctx == nil || w.ctx.Err() != nil {
 		return nil, errors.New("watch service is not running")
 	}
-	id, err := w.repo.Add(ctx, domain.Watch{Command: in.Command, CWD: in.CWD, Item: item})
+	pending := domain.Watch{Command: in.Command, CWD: in.CWD, Item: item}
+	deadline := time.Now().UTC().Add(timeout)
+	pending.ID, err = w.repo.Add(ctx, pending)
 	if err != nil {
 		return nil, err
 	}
-	lifetime := w.ctx
-	cmd := exec.CommandContext(lifetime, "sh", "-c", in.Command)
-	cmd.Dir = in.CWD
-	cmd.Env = session.Hub.AppendEnv(cmd.Environ())
+	return w.run(w.ctx, pending, deadline, session.Hub)
+}
+
+func (w *watcher) run(lifetime context.Context, pending domain.Watch, deadline time.Time, hub domain.MCPEndpoint) (json.RawMessage, error) {
+	ctx, cancel := context.WithDeadline(lifetime, deadline)
+	result := prompts.Watch{Command: pending.Command}
+	cmd := exec.CommandContext(ctx, "sh", "-c", pending.Command)
+	cmd.Dir = pending.CWD
+	cmd.Env = hub.AppendEnv(cmd.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	kill := func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -157,15 +169,18 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	cmd.Cancel = kill
 	// A descendant must not keep output pipes open after the command exits.
 	cmd.WaitDelay = 100 * time.Millisecond
-	tail := &output.Tail{Bearer: session.Hub.BearerToken}
+	tail := &output.Tail{Bearer: hub.BearerToken}
 	cmd.Stdout = tail
 	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
-		return nil, errors.Join(err, w.complete(lifetime, id, prompts.Render("watch", prompts.Watch{Command: in.Command, Error: err.Error()})))
+		cancel()
+		result.Error = err.Error()
+		return nil, errors.Join(err, w.complete(lifetime, pending.ID, prompts.Render("watch", result)))
 	}
 	w.wg.Add(1)
 	go func() {
 		defer w.wg.Done()
+		defer cancel()
 		err := cmd.Wait()
 		_ = kill()
 		if lifetime.Err() != nil {
@@ -175,7 +190,12 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 		if err != nil && code == 0 {
 			code = -1
 		}
-		_ = w.complete(lifetime, id, prompts.Render("watch", prompts.Watch{Command: in.Command, Code: code, Output: watchOutput(tail)}))
+		result.Code = code
+		result.Output = watchOutput(tail)
+		if ctx.Err() == context.DeadlineExceeded {
+			result.TimedOut = deadline.Format(time.RFC3339Nano)
+		}
+		_ = w.complete(lifetime, pending.ID, prompts.Render("watch", result))
 	}()
 	return json.Marshal(map[string]int{"pid": cmd.Process.Pid})
 }

@@ -172,14 +172,16 @@ func TestInvalidTokensAndRegistry(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list.Tools, 1)
 	strict := echo("strict")
-	strict.InputSchema = json.RawMessage(`{"type":"object","required":["text"],"properties":{"text":{"type":"string"}},"additionalProperties":false}`)
+	strict.InputSchema = json.RawMessage(`{"type":"object","description":"Use plain text.","required":["text"],"properties":{"text":{"type":"string"}},"additionalProperties":false}`)
 	require.NoError(t, h.AddSource("strict", []domain.Tool{strict}))
 	invalidArgs := call(t, c, "strict", map[string]any{"text": 5})
 	require.True(t, invalidArgs.IsError)
 	message := invalidArgs.Content[0].(*mcp.TextContent).Text
 	require.Contains(t, message, "Invalid tool arguments: ")
 	require.Contains(t, message, "string")
-	require.True(t, call(t, c, "strict", nil).IsError)
+	missing := call(t, c, "strict", nil)
+	require.True(t, missing.IsError)
+	require.Contains(t, missing.Content[0].(*mcp.TextContent).Text, "Use plain text.")
 	require.False(t, call(t, c, "strict", map[string]any{"text": "ok"}).IsError)
 	failed := echo("failed")
 	failed.Handler = func(context.Context, json.RawMessage) (json.RawMessage, error) {
