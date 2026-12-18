@@ -23,7 +23,7 @@
 - External tools: an issue tracker, wiki, error tracker, and read-only metrics CLI.
 - Events pushed by local programs, such as new mail found by a timer script.
 - Reading any thread, searching the workspace, and downloading files.
-- Nightly rest: saving session context, learning from owner teachings and corrections, and keeping memory short.
+- Nightly rest: saving session context, learning from owner teachings and corrections, and keeping facts where they belong.
 - Many tasks in one long session, requiring context compaction.
 
 ## Docs
