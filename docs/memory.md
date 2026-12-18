@@ -1,6 +1,6 @@
 # Memory
 
-The agent keeps its memory as Markdown files in a Git repository, `memory/` next to the config by default. You write the files in `owner/`. The agent maintains every other file, and [Design](design.md#memory-remember-little-find-it-when-needed) explains how it organizes them. To give the agent standing steps, such as a check in each heartbeat, tell it instead ([Add your own steps](schedules.md#add-your-own-steps)).
+The agent keeps its memory as Markdown files in a Git repository, `memory/` next to the config by default. You write the files in `owner/`. The agent maintains every other file, and [Design](design.md#memory) explains how it organizes them. To give the agent standing steps, such as a check in each heartbeat, tell it instead ([Add your own steps](schedules.md#add-your-own-steps)).
 
 ## Tell the agent who it is and who you are
 
