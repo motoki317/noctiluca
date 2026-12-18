@@ -8,12 +8,14 @@ const source = (path: string) => `[${basename(path)}](https://github.com/motoki3
 const block = (text: string, lang = 'text') => `~~~~${lang}\n${text.trimEnd()}\n~~~~`
 
 function prompts(markdown: string) {
-  const remaining = new Set(files('.', '.md'))
+  const dirs = readdirSync(root, { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name !== 'tools').map(entry => entry.name)
+  const remaining = new Set(dirs.flatMap(dir => files(dir, '.md').map(file => `${dir}/${file}`)))
   const result = markdown.replace(/<!-- prompts: (.+?) -->/g, (_, names: string) =>
     names.split(' ').map(name => {
       const path = `${name}.md`
       if (!remaining.delete(path)) throw new Error(`Unknown or repeated prompt: ${path}`)
-      return `### ${name} {#${name}}\n\n${source(path)}\n\n${block(read(path))}`
+      const id = basename(name)
+      return `### ${id} {#${id}}\n\n${source(path)}\n\n${block(read(path))}`
     }).join('\n\n'))
   if (remaining.size) throw new Error(`Unlisted prompts: ${[...remaining].join(', ')}`)
   return result

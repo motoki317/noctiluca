@@ -4,7 +4,18 @@ pageClass: prompt-reference
 
 # Prompt reference
 
-noctiluca embeds these template files in its executable, and Go fills in the double-brace fields at runtime. Your messages, memory files and the model CLI's own instructions are not part of this site.
+noctiluca embeds them in its executable, and Go fills in the double-brace fields at runtime. Your messages, memory files and the model CLI's own instructions are not part of this site.
+
+Each directory of [`prompts/`](https://github.com/motoki317/noctiluca/tree/main/prompts) holds the text that reaches the model in one way:
+
+| Directory | When the model reads it |
+|---|---|
+| `session/` | Once per session, in the [session instructions](#session-instructions). |
+| `models/` | Once per session or per subagent, from the [model adapter](#model-adapters). |
+| `inputs/` | With each [input](#inputs), around the message or event. |
+| `procedures/` | In the [heartbeat and rest](#procedures) inputs. |
+| `results/` | In [tool results and errors](#tool-results). |
+| `tools/` | When it lists or reads a [tool](tools.md). |
 
 ## Session instructions
 
@@ -17,21 +28,17 @@ noctiluca assembles these sections in order when a session opens or resumes:
 
 The session instructions list built-in [tool names](tools.md), not their descriptions or input schemas.
 
-<!-- prompts: posting memory session messaging slack discord traq -->
+<!-- prompts: session/posting session/memory session/session session/messaging session/slack session/discord session/traq -->
 
 ## Model adapters
 
-Claude Code appends the session instructions to its system prompt. agy also appends its harness notes. FreeHand puts the instructions and its harness notes before the first batch of inputs. On resume, FreeHand sends them only if their hash changed, preceded by `freehand-replace.md`.
-
-<!-- prompts: agy freehand freehand-replace -->
-
-## Subagents
+Claude Code appends the session instructions to its system prompt. agy also appends its harness notes. FreeHand puts the instructions and its harness notes before the first batch of inputs. On resume, FreeHand sends them only if their hash changed, preceded by `freehand-replace.md`. A compaction request sends `compact.md` to Claude Code or agy.
 
 Claude Code appends `claude.md` to the subagent's system prompt. In `claude -p`, a [background subagent that outlasts its parent](https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents) reports to the main session. agy makes `worker.md` available as the `worker` subagent. The task itself comes from the caller.
 
-<!-- prompts: claude worker -->
+<!-- prompts: models/agy models/freehand models/freehand-replace models/compact models/claude models/worker -->
 
-## Input order
+## Inputs
 
 Each input starts with any applicable prefixes in this order: [FreeHand mid-turn notice](#freehand-queued), [task reminder](#task-reminder), [context notice](#context), then [previous delivery error](#retry). noctiluca then appends the parts for the input type:
 
@@ -48,22 +55,22 @@ Each input starts with any applicable prefixes in this order: [FreeHand mid-turn
 
 FreeHand separates inputs in a batch with `---`. The mid-turn notice applies to chat messages sent during the previous turn unless the header already places the message before a later reply.
 
-<!-- prompts: freehand-queued task-reminder context retry chat slack-location discord-location traq-location slack-reaction discord-reaction traq-reaction slack-click attachments task event watch watch-cut interrupted continuation -->
+<!-- prompts: inputs/freehand-queued inputs/task-reminder inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/task inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
 
 ## Procedures
 
 The scheduler stores the text of `procedure.md` in the queue. At delivery, noctiluca replaces it with the procedure, the sizes and last read dates of memory files outside `owner/`, and the [task list](../overview.md#compaction) instead of a separate reminder. The procedures ask the agent to read `core.md` again.
 
-<!-- prompts: procedure heartbeat rest inventory -->
+<!-- prompts: procedures/procedure procedures/heartbeat procedures/rest procedures/inventory -->
 
-## Tool instructions
+## Tool results
 
-A compaction request sends `compact.md` to the CLI. The following templates supply status messages and guidance in tool results and errors.
+These templates supply status messages and guidance in tool results and errors.
 
-<!-- prompts: compact compact-result rest-result tool-search watch-credentials slack-lookup slack-mention slack-confirm slack-limit slack-upload slack-edit traq-message -->
+<!-- prompts: results/compact-result results/rest-result results/tool-search results/watch-credentials results/slack-lookup results/slack-mention results/slack-confirm results/slack-limit results/slack-upload results/slack-edit results/traq-message -->
 
-## External MCP tools
+### External MCP tools
 
 On servers that support input requests, noctiluca adds the [retry field description](#mcp-retry) to `_mcp_retry` when the schema permits it and the name is free. A form request returns [instructions](#mcp-form) with the server's questions and request state. If the transport fails without a result, the agent receives a [warning](#mcp-no-result).
 
-<!-- prompts: mcp-retry mcp-form mcp-no-result mcp-busy mcp-unsupported mcp-form-unavailable mcp-form-encoding -->
+<!-- prompts: results/mcp-retry results/mcp-form results/mcp-no-result results/mcp-busy results/mcp-unsupported results/mcp-form-unavailable results/mcp-form-encoding -->

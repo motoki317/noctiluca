@@ -20,7 +20,7 @@ import (
 func TestProcedureFrames(t *testing.T) {
 	procedure := memoryusecase.Procedure(newStore(t), nil)
 	for _, schedule := range []string{domain.RestSchedule, domain.HeartbeatSchedule} {
-		frame, err := prompts.Files.ReadFile(schedule + ".md")
+		frame, err := prompts.Files.ReadFile("procedures/" + schedule + ".md")
 		require.NoError(t, err)
 		require.NotEmpty(t, frame)
 		input, err := procedure(t.Context(), schedule, "")
