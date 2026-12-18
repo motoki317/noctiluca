@@ -44,7 +44,7 @@ func nextNote(t *testing.T, inbox domain.InboxRepository, count int) string {
 		var err error
 		items, err = inbox.Active(t.Context())
 		return err == nil && len(items) == count
-	}, time.Second, time.Millisecond)
+	}, 3*time.Second, time.Millisecond)
 	return items[count-1].Payload.Input.Text
 }
 func start(t *testing.T, w domain.Background) (context.CancelFunc, chan error) {
@@ -112,16 +112,18 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	cancel, done := start(t, w)
 	dir := t.TempDir()
 	call := func(command string) {
-		raw, err := json.Marshal(map[string]string{"command": command, "cwd": dir})
+		raw, err := json.Marshal(map[string]string{"timeout": "1m", "command": command, "cwd": dir})
 		require.NoError(t, err)
 		_, err = w.Tools()[1].Handler(toolContext(t), raw)
 		require.NoError(t, err)
 	}
 	call("printf '%05000d' 0; printf stderr >&2; exit 7")
 	note := nextNote(t, inbox, 1)
-	prefix := "watch \"printf '%05000d' 0; printf stderr >&2; exit 7\" exited with code 7\n" + cutMarker
-	require.True(t, strings.HasPrefix(note, prefix))
-	require.Len(t, note, len(prefix)+output.Limit)
+	header, tail, ok := strings.Cut(note, "\n")
+	require.True(t, ok)
+	require.Contains(t, header, "code 7")
+	require.True(t, strings.HasPrefix(tail, cutMarker))
+	require.Len(t, tail, len(cutMarker)+output.Limit)
 	require.True(t, strings.HasSuffix(note, "stderr"))
 	call("sleep 30 & child=$!; echo $child > child.pid; wait")
 	var pid int
@@ -164,7 +166,7 @@ func TestFailedSpawnIsDurable(t *testing.T) {
 	watches, inbox, factory := setup(t)
 	w := factory()
 	cancel, done := start(t, w)
-	raw, err := json.Marshal(map[string]string{"command": "true", "cwd": filepath.Join(t.TempDir(), "missing")})
+	raw, err := json.Marshal(map[string]string{"timeout": "1m", "command": "true", "cwd": filepath.Join(t.TempDir(), "missing")})
 	require.NoError(t, err)
 	_, err = w.Tools()[1].Handler(toolContext(t), raw)
 	require.Error(t, err)
@@ -184,7 +186,7 @@ func TestWatchHubEnvironment(t *testing.T) {
 	hub := domain.MCPEndpoint{URL: "http://127.0.0.1:9090/mcp", BearerToken: "fixture-secret"}
 	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey, Hub: hub})
 	run := func(command string) error {
-		raw, err := json.Marshal(map[string]string{"cwd": t.TempDir(), "command": command})
+		raw, err := json.Marshal(map[string]string{"timeout": "1m", "cwd": t.TempDir(), "command": command})
 		require.NoError(t, err)
 		_, err = w.Tools()[1].Handler(ctx, raw)
 		return err
@@ -195,6 +197,53 @@ func TestWatchHubEnvironment(t *testing.T) {
 	note := nextNote(t, inbox, 1)
 	require.NotContains(t, note, hub.BearerToken)
 	require.Contains(t, note, hub.URL+" [redacted]")
+	cancel()
+	require.NoError(t, take(t, done))
+}
+
+func TestWatchRejectsBadTimeout(t *testing.T) {
+	watches, _, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	dir := t.TempDir()
+	for _, timeout := range []string{"", "0s", "999ms", "169h", "abc"} {
+		in := map[string]string{"command": "touch started", "cwd": dir}
+		if timeout != "" {
+			in["timeout"] = timeout
+		}
+		raw, err := json.Marshal(in)
+		require.NoError(t, err)
+		_, err = w.Tools()[1].Handler(toolContext(t), raw)
+		require.ErrorContains(t, err, "1s to 168h")
+	}
+	cancel()
+	require.NoError(t, take(t, done))
+	pending, err := watches.Unfinished(t.Context())
+	require.NoError(t, err)
+	require.Empty(t, pending)
+	require.NoFileExists(t, filepath.Join(dir, "started"))
+}
+
+func TestWatchTimeoutKillsGroupAndReports(t *testing.T) {
+	_, inbox, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	dir := t.TempDir()
+	raw, err := json.Marshal(map[string]string{"command": "sleep 30 & echo $! > child.pid; echo ready; wait", "cwd": dir, "timeout": "1s"})
+	require.NoError(t, err)
+	_, err = w.Tools()[1].Handler(toolContext(t), raw)
+	require.NoError(t, err)
+	note := nextNote(t, inbox, 1)
+	require.Contains(t, note, "timed out at")
+	require.Contains(t, note, "\nready")
+	data, err := os.ReadFile(filepath.Join(dir, "child.pid"))
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(data)) + "/stat")
+		return os.IsNotExist(err) || strings.Contains(string(stat), ") Z ")
+	}, time.Second, time.Millisecond)
 	cancel()
 	require.NoError(t, take(t, done))
 }

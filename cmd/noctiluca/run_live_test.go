@@ -191,7 +191,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	})
 	run("4_watch_completion", func(t *testing.T) {
 		// Name D_WATCH because the Slack notes identify D_OWNER as the owner DM.
-		id := send(t, "D_WATCH", "", fmt.Sprintf("Call the watch tool exactly once with command `sleep 5; echo DONE` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
+		id := send(t, "D_WATCH", "", fmt.Sprintf("Call the watch tool exactly once with command `sleep 5; echo DONE`, timeout `1m` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
 		reply(t, "D_WATCH", "", "DONE")
 		idle(t)
 		var finishedBeforeExit, finished int

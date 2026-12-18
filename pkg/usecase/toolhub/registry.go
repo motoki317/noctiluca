@@ -100,7 +100,11 @@ func (p preparedTool) call(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 		return toolError("Invalid tool arguments"), nil
 	}
 	if err := p.schema.Validate(value); err != nil {
-		return toolError("Invalid tool arguments: " + err.Error()), nil
+		message := "Invalid tool arguments: " + err.Error()
+		if hint := p.schema.Schema().Description; hint != "" {
+			message += "\n" + hint
+		}
+		return toolError(message), nil
 	}
 	callCtx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(g.ctx, cancel)

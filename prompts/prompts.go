@@ -69,9 +69,9 @@ type TraQReaction struct{ Stamp, Message string }
 type Click struct{ User, Choice, Message string }
 
 type Watch struct {
-	Command, Error, Output string
-	Code                   int
-	Interrupted            bool
+	Command, Error, Output, TimedOut string
+	Code                             int
+	Interrupted                      bool
 }
 
 type Form struct{ Name, RetryKey, Challenge string }
