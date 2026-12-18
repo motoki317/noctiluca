@@ -1,5 +1,5 @@
 {
-  "description": "Stop a scheduled task from running again. Remove it by name. Tasks defined in the config return on restart.",
+  "description": "Remove a scheduled task by name, so that it does not run again. A task that the config defines comes back after a restart.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

@@ -1,5 +1,5 @@
 {
-  "description": "Rewrite a message that you posted as clean final text that reads as if first posted. Instead of text, set broadcast to also show your thread reply in the channel.",
+  "description": "Replace the text of a message that you posted. Write the new text as if you posted it first. To also show your thread reply in the channel, set broadcast instead of text.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

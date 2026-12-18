@@ -1,5 +1,5 @@
 {
-  "description": "Set processing when you start, and keep it while work continues, including after your turn while a subagent, watch, or background command runs. Set active once you are only waiting for someone else or the work has ended. Posting does not change the status. Slack resets processing to active after one hour, so set it again if work continues.",
+  "description": "Show people in a thread whether you are working on their request. Set processing when you start. Keep processing while work continues, including after your turn ends while a subagent, watch, or background command runs. Set active when you only wait for someone else, or when the work is done. Posting does not change the status. Slack resets processing to active after one hour, so set it again if the work continues.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

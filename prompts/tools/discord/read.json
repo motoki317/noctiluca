@@ -1,5 +1,5 @@
 {
-  "description": "With thread, read its starter and replies. Otherwise read recent channel messages. Messages are newest first. Paginate with before.",
+  "description": "Read a Discord thread or recent channel messages, newest first. With thread, read the first message of the thread and its replies. To read older messages, set before.",
   "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {

@@ -1,5 +1,5 @@
 {
-  "description": "Search messages in the guild that contains channel. DM channels cannot be searched.",
+  "description": "Search the messages in the server that contains channel. You cannot search DM channels.",
   "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {

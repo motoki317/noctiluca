@@ -1,5 +1,5 @@
 {
-  "description": "Download a file to a new local path as raw bytes.",
+  "description": "Download a Slack file by its file_id to a new local path, as raw bytes.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

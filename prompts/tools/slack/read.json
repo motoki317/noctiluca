@@ -1,5 +1,5 @@
 {
-  "description": "With thread_ts, read that thread; otherwise read recent channel messages. Returns messages and the next cursor.",
+  "description": "Read a Slack thread or recent channel messages. With thread_ts, read that thread. Returns the messages and the next cursor.",
   "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {

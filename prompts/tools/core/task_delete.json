@@ -1,5 +1,5 @@
 {
-  "description": "Delete a task from the list. Delete it only when its work has ended. Keep a task that waits on someone.",
+  "description": "Delete a task by its id when the task ends. A task that waits for a person has not ended.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
