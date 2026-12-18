@@ -15,6 +15,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/pkg/usecase/tasks"
 	"github.com/stretchr/testify/require"
 )
 
@@ -530,4 +531,56 @@ func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {
 	f.runner.Notify()
 	require.Equal(t, "owner alert", take(t, notes))
 	f.status(t, id, domain.InboxDone)
+}
+
+func TestMainTaskReminder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan string, 1)
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
+		repo := repository.NewTaskRepository(f.db)
+		f.config.TaskReminder = tasks.Reminder(repo)
+		for _, text := range []string{"first task", "second\ntask"} {
+			_, err := repo.Save(t.Context(), domain.Task{Text: text})
+			require.NoError(t, err)
+		}
+		f.start(t)
+		f.enqueue(t, "room", "open")
+		s := take(t, f.model.opened)
+		check := func() {
+			t.Helper()
+			text := take(t, s.inputs).Text
+			require.Contains(t, text, "1: first task\n- 2: second task")
+		}
+		check()
+		s.tokens.Store(500)
+		time.Sleep(15*time.Minute - time.Second)
+		f.enqueue(t, "room", "early")
+		require.Equal(t, "early", take(t, s.inputs).Text)
+		time.Sleep(time.Second)
+		f.enqueue(t, "room", "due")
+		check()
+		s.tokens.Store(0)
+		f.enqueue(t, "room", "unknown")
+		require.Equal(t, "unknown", take(t, s.inputs).Text)
+		s.tokens.Store(100)
+		f.enqueue(t, "room", "compacted")
+		check()
+		f.enqueue(t, "room", "stable")
+		require.Equal(t, "stable", take(t, s.inputs).Text)
+		for _, id := range []int64{1, 2} {
+			require.NoError(t, repo.Delete(t.Context(), id))
+		}
+		time.Sleep(15 * time.Minute)
+		f.enqueue(t, "room", "empty")
+		require.Equal(t, "empty", take(t, s.inputs).Text)
+		_, err := repo.Save(t.Context(), domain.Task{Text: "third"})
+		require.NoError(t, err)
+		id, err := f.inbox.Enqueue(t.Context(), domain.NewOwnerNotice("notice", "notice"))
+		require.NoError(t, err)
+		f.runner.Notify()
+		require.Equal(t, "notice", take(t, notes))
+		f.status(t, id, domain.InboxDone)
+		f.enqueue(t, "room", "new")
+		require.Contains(t, take(t, s.inputs).Text, "3: third")
+	})
 }
