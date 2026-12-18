@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -219,6 +220,9 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		blocked[item.SessionKey] = true
+		if p != nil && p.model != nil && p.model.Compacting() {
+			continue
+		}
 		if !item.SessionKey.IsNotice() && r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
 			if err := r.inbox.Reject(ctx, item.ID, "session no longer has an accept rule"); err != nil {
 				return 0, err
@@ -281,6 +285,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 		out.process = p
 		r.results <- out
 	}
+	var compacted atomic.Bool
 	pendingReminders := make(map[int64]bool)
 	var lastReminder time.Time
 	var lastTokens int
@@ -357,7 +362,12 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{
 						Key: p.key, ResumeToken: token, ToolHub: endpoint, Workdir: r.config.Workdir, SystemPrompt: prompt,
-						OnCompactionDone: r.Notify,
+						OnCompactionDone: func(success bool) {
+							if success {
+								compacted.Store(true)
+							}
+							r.Notify()
+						},
 					})
 				}
 				if err == nil {
@@ -375,7 +385,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
 				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
-					if tokens > 0 && tokens < lastTokens {
+					if compacted.Swap(false) || (tokens > 0 && tokens < lastTokens) {
 						clear(pendingReminders)
 						lastReminder = time.Time{}
 						lastTokens = 0
@@ -408,6 +418,9 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			}
 			if event.Kind == domain.ModelEventInputStarted || event.Kind == domain.ModelEventInputRefused {
 				if event.Kind == domain.ModelEventInputStarted && pendingReminders[event.InputID] {
+					if event.QueuedAcrossCompaction && compacted.Swap(false) {
+						lastTokens = 0
+					}
 					lastReminder = time.Now()
 				}
 				delete(pendingReminders, event.InputID)

@@ -81,7 +81,7 @@ type openResult struct {
 	err error
 }
 
-func launch(t *testing.T, resume, model string, done func()) *peer {
+func launch(t *testing.T, resume, model string, done func(bool)) *peer {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "acp-")
 	require.NoError(t, err)
@@ -511,8 +511,8 @@ func TestPermissionAttachmentsAndTools(t *testing.T) {
 func TestCompact(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint("fail=", fail), func(t *testing.T) {
-			done := make(chan struct{}, 2)
-			p := launch(t, "", "", func() { done <- struct{}{} })
+			done := make(chan bool, 2)
+			p := launch(t, "", "", func(success bool) { done <- success })
 			p.open()
 			p.input(1)
 			a := p.prompt("1")
@@ -524,6 +524,7 @@ func TestCompact(t *testing.T) {
 			p.session.Compact()
 			p.session.Compact()
 			require.Zero(t, p.session.ContextTokens())
+			require.False(t, p.session.Compacting())
 			p.input(2)
 			b := p.prompt("2")
 			p.input(3)
@@ -532,7 +533,7 @@ func TestCompact(t *testing.T) {
 			p.barrier()
 			require.Zero(t, p.session.ContextTokens())
 			p.end(b)
-			p.event(domain.ModelEventInputStarted, 2)
+			require.False(t, p.event(domain.ModelEventInputStarted, 2).QueuedAcrossCompaction)
 			p.event(domain.ModelEventTurnFinished, 0)
 			compact := p.prompt("/compact")
 			p.input(4)
@@ -540,6 +541,7 @@ func TestCompact(t *testing.T) {
 			p.update("agent_message_chunk", object{"content": object{"type": "text", "text": "summary"}})
 			p.barrier()
 			require.Zero(t, p.session.ContextTokens())
+			require.True(t, p.session.Compacting())
 			require.False(t, p.session.Idle())
 			if fail {
 				p.fail(compact, -1, "compact failed")
@@ -548,14 +550,15 @@ func TestCompact(t *testing.T) {
 				p.end(compact)
 			}
 			select {
-			case <-done:
+			case success := <-done:
+				require.Equal(t, !fail, success)
 			case <-time.After(3 * time.Second):
 				t.Fatal("no compaction callback")
 			}
 			require.Zero(t, p.session.ContextTokens())
 			p.end(p.prompt("3"))
 			p.event(domain.ModelEventTurnStarted, 0)
-			p.event(domain.ModelEventInputStarted, 3)
+			require.Equal(t, !fail, p.event(domain.ModelEventInputStarted, 3).QueuedAcrossCompaction)
 			p.event(domain.ModelEventTurnFinished, 0)
 			f := p.prompt("4")
 			p.update("usage_update", object{"used": 20})
@@ -564,8 +567,13 @@ func TestCompact(t *testing.T) {
 			p.event(domain.ModelEventInputStarted, 4)
 			p.event(domain.ModelEventTurnFinished, 0)
 			require.Equal(t, 20, p.session.ContextTokens())
+			require.False(t, p.session.Compacting())
 			require.True(t, p.session.Idle())
 			require.Empty(t, done)
+			p.update("usage_update", object{"used": 10})
+			p.barrier()
+			require.Len(t, done, 1)
+			require.True(t, <-done)
 		})
 	}
 }
@@ -574,7 +582,7 @@ func TestUnexpectedExit(t *testing.T) {
 	for _, mode := range []string{"tool", "unstarted", "compact"} {
 		t.Run(mode, func(t *testing.T) {
 			done := make(chan bool, 1)
-			p := launch(t, "", "", func() { done <- true })
+			p := launch(t, "", "", func(success bool) { done <- success })
 			p.open()
 			switch mode {
 			case "tool":
@@ -602,7 +610,7 @@ func TestUnexpectedExit(t *testing.T) {
 				require.Error(t, p.event(domain.ModelEventInputRefused, 2).Err)
 			case "compact":
 				require.Error(t, p.event(domain.ModelEventInputRefused, 1).Err)
-				require.True(t, <-done)
+				require.False(t, <-done)
 			}
 			require.ErrorContains(t, p.event(domain.ModelEventError, 0).Err, "EOF")
 			_, ok := <-p.session.Events()

@@ -108,7 +108,7 @@ func TestRestAfterCompactClosesWhenCompactionEnds(t *testing.T) {
 		require.Empty(t, s.closed)
 		s.busy.Store(false)
 		require.NotNil(t, s.config.OnCompactionDone)
-		s.config.OnCompactionDone()
+		s.config.OnCompactionDone(true)
 		take(t, s.closed)
 	})
 }

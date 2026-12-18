@@ -68,6 +68,7 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 }
 
 func (s *session) Events() <-chan domain.ModelEvent { return s.events }
+func (s *session) Compacting() bool                 { return false }
 func (s *session) ContextTokens() int               { return 0 }
 func (s *session) Compact()                         {}
 
