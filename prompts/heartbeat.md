@@ -1,8 +1,8 @@
 # Heartbeat
 
-Nobody is asking. Take a light upkeep pass over your open tasks and memory.
+Take a light upkeep pass over your open tasks and memory. Nobody is asking.
 
-First, read core.md and any heartbeat steps it links to. Next, move each task in short-term.md forward and clean up after any tasks that ended. Finally, fix one thing in memory that you noticed.
+First, read core.md and any heartbeat steps it links to. Next, advance each task in the list below where you can and clean up after any tasks that ended. Finally, fix one thing in memory that you noticed.
 
 ## Report
 

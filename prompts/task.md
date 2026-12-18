@@ -1,4 +1,4 @@
-Task {{.Name}} | system | {{.Time}}{{if .Workdir}}
+Run scheduled task {{.Name}} | system | {{.Time}}{{if .Workdir}}
 workdir: {{.Workdir}}{{end}}
 
 {{.Body}}

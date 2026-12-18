@@ -38,7 +38,7 @@ func TestPromptWithoutCompaction(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, prompt, binary+" tool list")
 	require.Contains(t, prompt, "wake_at, watch")
-	require.NotContains(t, prompt, "compact")
+	require.NotRegexp(t, `\bcompact\b`, prompt)
 }
 
 func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {

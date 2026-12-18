@@ -1,5 +1,5 @@
 {
-  "description": "Remove a cron task. Config tasks return on restart.",
+  "description": "Stop a scheduled task from running again. Remove it by name. Tasks defined in the config return on restart.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
