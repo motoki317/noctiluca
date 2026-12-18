@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func Tools(repo domain.TaskRepository) []domain.Tool {
@@ -58,5 +59,18 @@ func Tools(repo domain.TaskRepository) []domain.Tool {
 			}
 			return json.Marshal(tasks)
 		}),
+	}
+}
+
+func Reminder(repo domain.TaskRepository) func(context.Context) (string, error) {
+	return func(ctx context.Context) (string, error) {
+		list, err := repo.List(ctx)
+		if err != nil || len(list) == 0 {
+			return "", err
+		}
+		for i := range list {
+			list[i].Text = strings.Join(strings.Fields(list[i].Text), " ")
+		}
+		return prompts.Render("task-reminder", list), nil
 	}
 }

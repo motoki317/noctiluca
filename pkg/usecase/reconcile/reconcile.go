@@ -19,6 +19,7 @@ const (
 	defaultRetryDelay      = time.Second
 	defaultMaxAttempts     = 3
 	compactNudgeTokens     = 200000
+	taskReminderInterval   = 15 * time.Minute
 	modelProcessExited     = "model process exited"
 	ownerNoticeSent        = "owner notice sent"
 	restCompletedAtIdle    = "rest"
@@ -26,14 +27,15 @@ const (
 )
 
 type Config struct {
-	Workdir     string
-	Accept      func(domain.SessionContext) bool
-	RetryDelay  time.Duration
-	MaxAttempts int
-	Prompt      domain.PromptAssembler
-	Prepare     func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	Procedure   func(context.Context, string) (string, error)
-	NotifyOwner func(context.Context, string) error
+	Workdir      string
+	Accept       func(domain.SessionContext) bool
+	RetryDelay   time.Duration
+	MaxAttempts  int
+	Prompt       domain.PromptAssembler
+	Prepare      func(context.Context, domain.InboxItem) (domain.UserInput, error)
+	Procedure    func(context.Context, string) (string, error)
+	TaskReminder func(context.Context) (string, error)
+	NotifyOwner  func(context.Context, string) error
 }
 
 type Reconciler struct {
@@ -279,6 +281,8 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 		out.process = p
 		r.results <- out
 	}
+	var lastReminder time.Time
+	var lastTokens int
 	var model domain.ModelSession
 	var events <-chan domain.ModelEvent
 	defer func() {
@@ -358,10 +362,27 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if item.LastError != "" {
 					input.Text = prompts.Render("retry", strings.Join(strings.Fields(item.LastError), " ")) + "\n\n" + input.Text
 				}
-				if tokens := model.ContextTokens(); p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
+				tokens := model.ContextTokens()
+				if p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
-				err = model.Send(ctx, input)
+				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
+					shrank := tokens > 0 && tokens < lastTokens
+					if tokens > 0 {
+						lastTokens = tokens
+					}
+					if shrank || time.Since(lastReminder) >= taskReminderInterval {
+						var reminder string
+						reminder, err = r.config.TaskReminder(ctx)
+						if reminder != "" {
+							input.Text = reminder + "\n\n" + input.Text
+							lastReminder = time.Now()
+						}
+					}
+				}
+				if err == nil {
+					err = model.Send(ctx, input)
+				}
 			}
 			emit(result{kind: inputDeliveryFinished, err: err})
 			if err != nil {
