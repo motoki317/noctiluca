@@ -2,6 +2,7 @@ package prompts_test
 
 import (
 	"io/fs"
+	"path"
 	"strings"
 	"testing"
 
@@ -99,10 +100,10 @@ func TestTemplateFields(t *testing.T) {
 		"mcp-form":             {prompts.Form{}},
 		"tool-search":          {0, 1},
 	}
-	files, err := fs.Glob(prompts.Files, "*.md")
+	files, err := fs.Glob(prompts.Files, "*/*.md")
 	require.NoError(t, err)
 	for _, file := range files {
-		name := strings.TrimSuffix(file, ".md")
+		name := strings.TrimSuffix(path.Base(file), ".md")
 		t.Run(name, func(t *testing.T) {
 			inputs := samples[name]
 			if inputs == nil {

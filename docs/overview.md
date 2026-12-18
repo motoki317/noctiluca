@@ -72,7 +72,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 | [Webhook](events.md) | The event name, time and request body. |
 | [`watch`](reference/tools.md#core-watch) | The command, exit code or timeout, and output tail. Every watch has a timeout (1s to 168h). |
 | [`wake_at`](reference/tools.md#core-wake-at) | The note at the requested time, even across a restart. |
-| [Background subagent](reference/prompts.md#subagents) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
+| [Background subagent](reference/prompts.md#model-adapters) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
 
 ## Compaction
 

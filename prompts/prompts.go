@@ -8,10 +8,10 @@ import (
 
 // Rest: original text (MIT), research ideas from ACE, Reflexion, Letta and Mem0. See THIRD_PARTY_NOTICES.md.
 //
-//go:embed *.md tools/*/*.json
+//go:embed */*.md tools/*/*.json
 var Files embed.FS
 
-var templates = template.Must(template.New("").Option("missingkey=error").ParseFS(Files, "*.md"))
+var templates = template.Must(template.New("").Option("missingkey=error").ParseFS(Files, "*/*.md"))
 
 func Render(name string, data any) string {
 	var out strings.Builder
