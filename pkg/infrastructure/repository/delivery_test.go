@@ -7,6 +7,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,7 +42,7 @@ func TestRestartContinuesDeliveredTurnOnce(t *testing.T) {
 	require.Equal(t, domain.LaneConversation, continued.Lane)
 	require.Equal(t, 1, continued.Payload.Continuations)
 	require.Nil(t, continued.Payload.Event)
-	require.Contains(t, continued.Payload.Input.Text, "Finish each unfinished part")
+	require.Contains(t, continued.Payload.Input.Text, prompts.Render("continuation", nil))
 	_, err = inbox.Claim(t.Context(), continued.ID)
 	require.NoError(t, err)
 	require.NoError(t, inbox.Delivered(t.Context(), continued.ID, domain.Session{Key: domain.MainSessionKey, ResumeToken: "resume", Turn: &domain.SessionTurn{InputID: continued.ID, Continuations: 1}}))
@@ -70,7 +71,7 @@ func TestInterruptContinuesRegardlessOfTaskOrReason(t *testing.T) {
 				require.Equal(t, domain.LaneConversation, active[0].Lane)
 				require.Equal(t, 1, active[0].Payload.Continuations)
 				require.Contains(t, active[0].Payload.Input.Text, "previous turn was interrupted: "+reason)
-				require.Contains(t, active[0].Payload.Input.Text, "Finish each unfinished part")
+				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("continuation", nil))
 				require.Empty(t, active[0].Payload.Notice)
 			})
 		}

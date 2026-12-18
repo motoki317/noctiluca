@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"strings"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/prompts"
@@ -11,13 +12,16 @@ import (
 
 func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler) domain.PromptAssembler {
 	return func(ctx context.Context, session domain.ToolSession) (string, error) {
-		data := prompts.Memory{Notes: notes}
+		var parts []string
+		if notes != "" {
+			parts = append(parts, notes)
+		}
 		if memory != nil {
 			hasRemote, err := memory.HasRemote(ctx)
 			if err != nil {
 				return "", err
 			}
-			data.Store = &prompts.Store{Dir: memory.Dir(), Remote: hasRemote}
+			store := prompts.Memory{Dir: memory.Dir(), Remote: hasRemote}
 			names, err := memory.List(ctx, "owner")
 			if err != nil {
 				return "", err
@@ -31,18 +35,18 @@ func Prompt(memory domain.MemoryStore, notes string, next domain.PromptAssembler
 					return "", err
 				}
 				if text != "" {
-					data.Store.Files = append(data.Store.Files, prompts.File{Name: name, Text: text})
+					store.Files = append(store.Files, prompts.File{Name: name, Text: text})
 				}
 			}
+			parts = append(parts, prompts.Render("memory", store))
 		}
-		result := prompts.Render("memory", data)
 		if next != nil {
 			text, err := next(ctx, session)
 			if err != nil {
 				return "", err
 			}
-			result += text
+			parts = append(parts, text)
 		}
-		return result, nil
+		return strings.Join(parts, "\n\n"), nil
 	}
 }

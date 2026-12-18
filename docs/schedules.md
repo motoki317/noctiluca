@@ -4,7 +4,7 @@ Each schedule sends the agent an input at set times, like a chat message: the [h
 
 ## Add your own steps
 
-Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in the store that fits their role, often its [memory](memory.md), and links them from `core.md`. It fits each step into the shipped [heartbeat procedure](reference/prompts.md#heartbeat) or [rest procedure](reference/prompts.md#rest), and replaces one of their sentences only when you ask.
+Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent writes the steps down, often in its [memory](memory.md), and links them from `core.md`. The [heartbeat procedure](reference/prompts.md#heartbeat) and the [rest procedure](reference/prompts.md#rest) read `core.md` and run the linked steps. The agent asks you before it removes a step that you added.
 
 You can also edit `core.md` yourself. Commit the change in the memory directory. The heartbeat and the rest read it on their next run, and other turns after the next rest or restart.
 

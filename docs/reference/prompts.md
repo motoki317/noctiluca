@@ -4,7 +4,7 @@ pageClass: prompt-reference
 
 # Prompt reference
 
-noctiluca embeds them in its executable, and Go fills in the double-brace fields at runtime. Your messages, memory files and the model CLI's own instructions are not part of this site.
+The built-in prompts state the principles the agent acts on and only the facts that the model cannot infer. noctiluca embeds them in its executable, and Go fills in the double-brace fields at runtime. Your messages, memory files and the model CLI's own instructions are not part of this site.
 
 Each directory of [`prompts/`](https://github.com/motoki317/noctiluca/tree/main/prompts) holds the text that reaches the model in one way:
 
@@ -21,14 +21,12 @@ Each directory of [`prompts/`](https://github.com/motoki317/noctiluca/tree/main/
 
 noctiluca assembles these sections in order when a session opens or resumes:
 
-1. [Posting rule](#posting).
-2. [Memory template](#memory). Its `Notes` field contains the [session notes](#session), then one [messaging section](#messaging) per configured entry in order. Each section takes the notes for [Slack](#slack), [Discord](#discord) or [traQ](#traq). The owner DM line appears only if the adapter resolves the channel.
-3. The rest of the memory template contains the memory rules, the push instruction if a Git remote exists, then the nonempty files in `owner/` and `core.md` (see [From a message to a reply](../overview.md#from-a-message-to-a-reply)).
+1. The [session notes](#session): the principles, then how to call tools, with the built-in [tool names](tools.md) but not their descriptions or input schemas.
+2. One [messaging section](#messaging) per configured entry, in order. Each section holds the notes for [Slack](#slack), [Discord](#discord) or [traQ](#traq). The owner DM line appears only if the adapter resolves the channel.
+3. The [memory rules](#memory), with the push instruction if a Git remote exists, then the nonempty files in `owner/` and `core.md` (see [From a message to a reply](../overview.md#from-a-message-to-a-reply)).
 4. The [model adapter](#model-adapters) adds its own instructions.
 
-The session instructions list built-in [tool names](tools.md), not their descriptions or input schemas.
-
-<!-- prompts: session/posting session/memory session/session session/messaging session/slack session/discord session/traq -->
+<!-- prompts: session/session session/messaging session/slack session/discord session/traq session/memory -->
 
 ## Model adapters
 

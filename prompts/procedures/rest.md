@@ -1,13 +1,18 @@
 # Rest
 
-Take a deep upkeep pass over your open tasks and memory, covering this whole session rather than only what you noticed. First, read core.md and any rest steps it links to. Next, advance each task in the list below where you can and clean up after any tasks that ended.
+Do a deep upkeep pass over your open tasks and memory. Cover this whole session, not only what you noticed.
 
-## In depth
+1. Read core.md and the rest steps that it links to.
+2. For each task in the list below, do its next step if nothing blocks it. Delete each task whose work is done, and clean up what you started for it.
 
-Keep only facts that someone still needs, each once in the store whose role fits it, and delete facts that nobody needs. Over successive rests, reconsider every fact in memory, so that none stays there only because nobody looked: start with core.md, the facts from this session in memory and in the stores you touched, and the memory files that go unread. Carry each move through to its new store in the same rest.
-Turn the teachings and corrections from this session that are not yet principles into principles.
+## Facts
+
+Tidy the facts from this whole session, in memory and in the stores that you touched. Also examine part of the rest of your memory, so that over many rests you examine every fact. Start with core.md and the files with the oldest read dates in the list below.
+When you move a fact, finish the move to its new store in the same rest.
+Make each teaching and correction from this session a principle, if it is not one yet.
 
 ## Check, report, and rest
 
-Edit and commit one change at a time, because whole-document rewrites lose detail. Read this run's diff, and restore anything you deleted that is still needed and lives nowhere else.
-Report each item that a person must act on in its conversation, unless a report there today already gives its current state. Send the owner any proposals (for owner/, tools, the harness, or pages that others maintain) in the owner DM. Then call the rest tool and end the turn.
+Edit and commit one change at a time, because a rewrite of a whole document loses details. Read the diff of this rest. Restore anything that you deleted that someone still needs and that exists nowhere else.
+Report each item that a person must act on before it can move forward. Post the report in the conversation of the item, or in the owner DM if it has no conversation. First read your last report there. Do not report an item again on the same day unless its state changed.
+In the owner DM, send the owner your proposals for owner/, tools, noctiluca, or pages that other people maintain. Then call the rest tool and end the turn.

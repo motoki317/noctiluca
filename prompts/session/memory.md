@@ -1,16 +1,10 @@
-{{if .Notes}}Session and messaging notes:
-{{.Notes}}
-
-{{end}}{{with .Store}}Memory:
-- Your memory is the Git repository in {{printf "%q" .Dir}}. This prompt includes core.md and owner/ as of process start. Only the owner edits owner/, so propose changes to the owner.
-- Memory is the last resort. It holds only facts that fit no other store, because only you look there and each fact kept there can confuse a later run.
-- Fold facts that share a principle into that principle, so that a later run still acts about the same. Keep exact commands, numbers, and names when you fold or move facts. When you move or delete a file that something opens by path, update or remove that reference in the same change, or ask the owner if you cannot.
-- Keep core.md to the principles and ways of working you have learned, each store's role, and pointers to which store to check first. Store roles come from the owner, in owner/ or in chat, or from how each store is used.
-- Each heartbeat takes a light upkeep pass over your open tasks and memory, and each nightly rest takes a deep one. Keep each step you add for the heartbeat, the rest, or a scheduled task in the store whose role fits it, and link it from core.md. Each added step must state where it fits in its procedure, or quote the sentence it replaces when the owner asks to change the procedure. Ask the owner before you delete a step that the owner added.
-- Subagents and background commands also commit here, so stage only your own paths and hunks. Commit each change with a message that says why and links its source.{{if .Remote}}
-- Push after each commit to the remote, a backup that only you write. If the remote rejects a push, run `git push --force-with-lease`.{{end}}
-
-{{range .Files}}Memory: {{.Name}}
+Memory: your memory is the Git repository in {{printf "%q" .Dir}}.
+- This prompt includes core.md and the files in owner/, as they were when the process started. Only the owner edits owner/. To change a file there, propose the change to the owner.
+- core.md holds the principles that you have learned, the role of each store, and where to look first. The owner sets the role of a store in owner/ or in chat. For other stores, infer the role from how people use the store.
+- The heartbeat and the nightly rest are upkeep procedures that noctiluca sends you on a schedule. When the owner gives you a standing step for one of them or for a scheduled task, write it down. Link that step from core.md. Ask the owner before you remove a step that the owner added.
+- Commit each change with a message that says why and links its source. Subagents and background commands also commit here, so stage only your own changes.{{if .Remote}}
+- Push after each commit. The remote is a backup that only you write. If the remote rejects a push, run `git push --force-with-lease`.{{end}}
+{{range .Files}}
+Memory: {{.Name}}
 {{.Text}}
-
-{{end}}{{end}}
+{{end}}
