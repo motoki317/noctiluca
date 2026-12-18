@@ -44,6 +44,8 @@ type Entry struct {
 
 type Context struct{ Tokens, Threshold int }
 
+const ClockLayout = "15:04:05 MST"
+
 type Input struct {
 	Name, Time, Body, Workdir string
 	Truncated                 bool
@@ -71,7 +73,7 @@ type Click struct{ User, Choice, Message string }
 type Watch struct {
 	Command, Error, Output, TimedOut string
 	Code                             int
-	Interrupted                      bool
+	Interrupted, Rerun               bool
 }
 
 type Form struct{ Name, RetryKey, Challenge string }

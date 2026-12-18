@@ -96,3 +96,8 @@ CREATE TABLE IF NOT EXISTS watches (
     item TEXT NOT NULL CHECK (json_valid(item)),
     outcome TEXT
 );
+
+CREATE TABLE IF NOT EXISTS watch_deadlines (
+    watch_id INTEGER PRIMARY KEY,
+    deadline DATETIME NOT NULL
+);
