@@ -18,10 +18,10 @@ The model delegates work to subagents and background commands as it sees fit, so
 
 To continue the same work across a restart, rest or compaction, noctiluca keeps open tasks in SQLite. Each task links to the conversation that holds the details. A task stays on the list even while the agent waits for someone else. [Reminders](overview.md#compaction) bring the list back into context.
 
-## Memory: remember little, find it when needed
+## Memory: leave no knowledge that only the agent has {#memory}
 
-The agent keeps each fact once, in the store where its readers look, such as a pull request, a ticket, or a shared doc. Its own [memory](memory.md) holds only what fits no other store, because nobody else reads it and facts kept there can confuse later runs.
+The agent writes what it learns where the people who need it will look. Examples are a code comment, the nearest docs, a ticket, or a shared knowledge base. These people are the agent in a later session, you, and the people you work with. Its own [memory](memory.md) holds only what fits no other store, because only the agent reads it.
 
-The task and the reply come first. As part of a task, the agent moves, merges, or deletes any misplaced, duplicated, or unneeded fact it touches, between memory and a store or between stores. It asks you before changing a page someone else maintains. The [heartbeat and the nightly rest](schedules.md) tidy facts the same way.
+In each store, the agent keeps each fact that someone needs once, and deletes the rest. It tidies the facts that each task touches as part of that task, after the work and the reply. It asks you before it changes a page that someone else maintains. The [heartbeat and the nightly rest](schedules.md) tidy facts in the same way.
 
-`core.md` holds the principles and ways of working the agent has learned, pointers to which store to check first, and each store's role, unless [you set the roles in `owner/`](memory.md#tell-the-agent-who-it-is-and-who-you-are).
+`core.md` holds the principles the agent has learned and where to look first. It also holds each store's role, unless [you set the roles in `owner/`](memory.md#tell-the-agent-who-it-is-and-who-you-are).
