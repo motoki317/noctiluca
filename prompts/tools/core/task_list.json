@@ -1,0 +1,10 @@
+{
+  "description": "Recover open work between reminders. Read every task with its id and text in id order.",
+  "mainSessionOnly": false,
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

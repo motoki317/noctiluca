@@ -125,7 +125,7 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		Jobs:    run.jobs, Procedure: memoryusecase.Procedure(store, events),
 		EventsListen: config.Events.Listen, EventsToken: run.eventsToken,
 	}, messaging, model, hub, events, repository.NewSessionRepository(db), nil,
-		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), external, store, repository.NewInboxRepository(db))
+		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), repository.NewTaskRepository(db), external, store, repository.NewInboxRepository(db))
 	if err != nil {
 		return nil, err
 	}

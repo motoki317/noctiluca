@@ -50,6 +50,11 @@ CREATE TABLE IF NOT EXISTS sessions (
     turn_json TEXT NOT NULL DEFAULT 'null' CHECK (json_valid(turn_json))
 );
 
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    text TEXT NOT NULL
+);
+
 -- schedules.actor, inbox.actor, and inbox.deadline are unused, but dropping them causes existing databases to fail the schema check.
 CREATE TABLE IF NOT EXISTS schedules (
     name TEXT PRIMARY KEY NOT NULL,
