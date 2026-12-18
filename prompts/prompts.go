@@ -24,11 +24,6 @@ func Render(name string, data any) string {
 type Command struct{ Binary, Shared, MainOnly string }
 
 type Memory struct {
-	Notes string
-	Store *Store
-}
-
-type Store struct {
 	Dir    string
 	Remote bool
 	Files  []File

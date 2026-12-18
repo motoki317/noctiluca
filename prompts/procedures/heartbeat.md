@@ -1,9 +1,11 @@
 # Heartbeat
 
-Take a light upkeep pass over your open tasks and memory. Nobody is asking.
+Do a light upkeep pass over your open tasks and memory. Nobody asked for this input.
 
-First, read core.md and any heartbeat steps it links to. Next, advance each task in the list below where you can, and clean up after any tasks that ended. Finally, fix any facts you noticed in memory or other stores that are misplaced, duplicated, or needed by no one.
+1. Read core.md and the heartbeat steps that it links to.
+2. For each task in the list below, do its next step if nothing blocks it. Delete each task whose work is done, and clean up what you started for it.
+3. Tidy the facts that you saw in the wrong store, in more than one place, or that nobody needs.
 
 ## Report
 
-Report an item only when a person must act on it before it can move on. Post the report in the item's conversation, or in the owner DM if it has none. Read your last report there first, and report again on the same day only if the item's state changed.
+Report each item that a person must act on before it can move forward. Post the report in the conversation of the item, or in the owner DM if it has no conversation. First read your last report there. Do not report an item again on the same day unless its state changed.

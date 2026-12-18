@@ -351,13 +351,11 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				continue
 			}
 			if model == nil {
-				prompt := prompts.Render("posting", nil)
+				var prompt string
 				if r.config.Prompt != nil {
-					var extra string
 					promptCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-					extra, err = r.config.Prompt(promptCtx, domain.ToolSession{Key: p.key})
+					prompt, err = r.config.Prompt(promptCtx, domain.ToolSession{Key: p.key})
 					cancel()
-					prompt += "\n\n" + extra
 				}
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{

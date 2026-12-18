@@ -1,5 +1,5 @@
 agy harness notes:
 - Use run_command for the noctiluca CLI.
-- invoke_subagent returns at once, and the subagent's result arrives as a new input when it finishes. Subagent type "worker" has run_command for the noctiluca CLI.
-- Leave /swarm, /teamwork, /boost, and run_workflow unused, because they spend the subscription quota at scale.
-- Run any command that can outlast the turn with noctiluca's watch tool instead of an agy background or daemon task. For later work, use wake_at, because /schedule timers end when agy exits.
+- invoke_subagent returns at once. The result of the subagent arrives as a new input when the subagent finishes. Subagent type "worker" has run_command for the noctiluca CLI.
+- Do not use /swarm, /teamwork, /boost, or run_workflow, because they use a large part of the subscription quota.
+- Run any command that can continue after the turn with noctiluca's watch tool. Do not run it as an agy background or daemon task. For later work, use wake_at, because /schedule timers stop when agy exits.
