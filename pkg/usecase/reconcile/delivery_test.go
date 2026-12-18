@@ -141,7 +141,7 @@ func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
 func TestTaskProcedureReplacesInput(t *testing.T) {
 	const text = "procedure instructions"
 	f := newDeliveryRig(t, Config{
-		Procedure: func(_ context.Context, name string) (string, error) {
+		Procedure: func(_ context.Context, name string, _ string) (string, error) {
 			require.Equal(t, domain.HeartbeatSchedule, name)
 			return text, nil
 		},

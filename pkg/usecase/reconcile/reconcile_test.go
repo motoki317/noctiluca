@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -19,7 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func testProcedure(_ context.Context, name string) (string, error) { return "procedure: " + name, nil }
+func testProcedure(_ context.Context, name string, _ string) (string, error) {
+	return "procedure: " + name, nil
+}
 
 type modelFake struct {
 	manualAck    bool
@@ -582,5 +585,57 @@ func TestMainTaskReminder(t *testing.T) {
 		f.status(t, id, domain.InboxDone)
 		f.enqueue(t, "room", "new")
 		require.Contains(t, take(t, s.inputs).Text, "3: third")
+	})
+}
+
+func TestProcedureCountsAsTaskReminder(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{Procedure: func(_ context.Context, name, reminder string) (string, error) { return name + "\n" + reminder, nil }})
+		repo := repository.NewTaskRepository(f.db)
+		f.config.TaskReminder = tasks.Reminder(repo)
+		f.start(t)
+		procedure := func(name string) {
+			item := TaskItem(name, "", "")
+			item.Payload.Procedure = name
+			_, err := f.inbox.Enqueue(t.Context(), item)
+			require.NoError(t, err)
+			f.runner.Notify()
+		}
+		procedure(domain.RestSchedule)
+		s := take(t, f.model.opened)
+		require.Equal(t, "rest\n", take(t, s.inputs).Text)
+		_, err := repo.Save(t.Context(), domain.Task{Text: "open work"})
+		require.NoError(t, err)
+		f.enqueue(t, "room", "new")
+		require.Contains(t, take(t, s.inputs).Text, "open work")
+		time.Sleep(10 * time.Minute)
+		procedure(domain.HeartbeatSchedule)
+		text := take(t, s.inputs).Text
+		require.True(t, strings.HasPrefix(text, "heartbeat\n"))
+		require.Equal(t, 1, strings.Count(text, "open work"))
+		time.Sleep(5 * time.Minute)
+		f.enqueue(t, "room", "after")
+		require.Equal(t, "after", take(t, s.inputs).Text)
+	})
+}
+
+func TestRefusedReminderRetriesUntilAccepted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{TaskReminder: func(context.Context) (string, error) { return "open work", nil }})
+		f.model.manualAck = true
+		f.start(t)
+		id := f.enqueue(t, "room", "first")
+		s := take(t, f.model.opened)
+		require.Contains(t, take(t, s.inputs).Text, "open work")
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventInputRefused, InputID: id, Err: errors.New("busy")}
+		retry := take(t, s.inputs)
+		require.Equal(t, id, retry.ID)
+		require.Contains(t, retry.Text, "open work")
+		time.Sleep(10 * time.Minute)
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id}
+		f.status(t, id, domain.InboxDone)
+		time.Sleep(5 * time.Minute)
+		f.enqueue(t, "room", "next")
+		require.Equal(t, "next", take(t, s.inputs).Text)
 	})
 }
