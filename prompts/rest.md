@@ -4,9 +4,8 @@ Take a deep upkeep pass over your open tasks and memory, covering this whole ses
 
 ## In depth
 
-Keep only what later sessions need. Review the facts from this session, core.md and the memory pages you read. Move, forget or fold facts as needed, and shorten each item over the word caps and each file over 8 KB.
+Keep only facts that someone still needs, each once in the store whose role fits it, and delete facts that nobody needs. Over successive rests, reconsider every fact in memory, so that none stays there only because nobody looked: start with core.md, the facts from this session in memory and in the stores you touched, and the memory files that go unread. Carry each move through to its new store in the same rest.
 Turn the teachings and corrections from this session that are not yet principles into principles.
-Ask the owner before you merge a page that someone else maintains, delete steps that the owner added, or move or delete a file that something outside memory opens by path.
 
 ## Check, report, and rest
 
