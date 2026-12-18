@@ -86,10 +86,11 @@ type InboxRepository interface {
 }
 
 type Watch struct {
-	ID      int64
-	Command string
-	CWD     string
-	Item    InboxItem
+	ID       int64
+	Command  string
+	CWD      string
+	Item     InboxItem
+	Deadline time.Time
 }
 
 type WatchRepository interface {

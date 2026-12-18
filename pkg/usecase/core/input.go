@@ -50,10 +50,9 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 }
 
 func formatInput(item domain.InboxItem, history domain.InputContext, info domain.SourceInfo, owner string, location *time.Location, workdir string) domain.UserInput {
-	const clockLayout = "15:04:05 MST"
 	input := item.Payload.Input
 	if external := item.Payload.External; external != nil {
-		input.Text = prompts.Render("event", prompts.Input{Name: external.Name, Time: item.ReadyAt.In(location).Format(clockLayout), Truncated: external.Truncated, Body: input.Text})
+		input.Text = prompts.Render("event", prompts.Input{Name: external.Name, Time: item.ReadyAt.In(location).Format(prompts.ClockLayout), Truncated: external.Truncated, Body: input.Text})
 		return input
 	}
 	event := item.Payload.Event
@@ -66,7 +65,7 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 			if hint == workdir {
 				hint = ""
 			}
-			input.Text = prompts.Render("task", prompts.Input{Name: item.Payload.Context.TaskName, Time: item.ReadyAt.In(location).Format(clockLayout), Workdir: hint, Body: input.Text})
+			input.Text = prompts.Render("task", prompts.Input{Name: item.Payload.Context.TaskName, Time: item.ReadyAt.In(location).Format(prompts.ClockLayout), Workdir: hint, Body: input.Text})
 		}
 		return input
 	}
@@ -85,18 +84,18 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 	chat := prompts.Chat{
 		Direct: direct, Where: where, Thread: conversation != "" && conversation != channelRef,
 		RootDeleted: history.Root != nil && history.Root.Deleted, Broadcast: event.AlsoInChannel,
-		Sender: sender, Owner: event.Sender.ID == owner, Mentioned: event.MentionsMe, Time: at.In(location).Format(clockLayout),
+		Sender: sender, Owner: event.Sender.ID == owner, Mentioned: event.MentionsMe, Time: at.In(location).Format(prompts.ClockLayout),
 		Edited: event.Kind == domain.InboundEventMessageEdited, Deleted: event.Deleted, Reaction: event.Kind == domain.InboundEventReaction,
 		ReplyInThread: conversation != channelRef, Location: info.Location, Body: event.Text,
 	}
 	if !info.ThreadAt.IsZero() {
-		chat.ThreadAt = info.ThreadAt.In(location).Format(clockLayout)
+		chat.ThreadAt = info.ThreadAt.In(location).Format(prompts.ClockLayout)
 	}
 	if info.ThreadText != "" {
 		chat.QuotedRoot = strconv.Quote(excerpt(info.ThreadText))
 	}
 	if history.LastReply.After(at) {
-		chat.LastReply = history.LastReply.In(location).Format(clockLayout)
+		chat.LastReply = history.LastReply.In(location).Format(prompts.ClockLayout)
 	}
 	return domain.UserInput{Text: prompts.Render("chat", chat), Attachments: event.Attachments, SentDuringTurn: history.Running && chat.LastReply == ""}
 }

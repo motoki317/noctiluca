@@ -145,14 +145,26 @@ func (r *watchRepository) Add(ctx context.Context, w domain.Watch) (int64, error
 	if err != nil {
 		return 0, err
 	}
-	result, err := r.db.ExecContext(ctx, `INSERT INTO watches(command,cwd,item) VALUES(?,?,?)`, w.Command, w.CWD, string(raw))
+	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
-	return result.LastInsertId()
+	defer tx.Rollback()
+	result, err := tx.ExecContext(ctx, `INSERT INTO watches(command,cwd,item) VALUES(?,?,?)`, w.Command, w.CWD, string(raw))
+	if err != nil {
+		return 0, err
+	}
+	id, err := result.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO watch_deadlines(watch_id,deadline) VALUES(?,?)`, id, w.Deadline.UTC()); err != nil {
+		return 0, err
+	}
+	return id, tx.Commit()
 }
 func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item FROM watches WHERE outcome IS NULL`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL`)
 	if err != nil {
 		return nil, err
 	}
@@ -160,13 +172,15 @@ func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error
 	var watches []domain.Watch
 	for rows.Next() {
 		var w domain.Watch
+		var deadline sql.NullTime
 		var raw string
-		if err := rows.Scan(&w.ID, &w.Command, &w.CWD, &raw); err != nil {
+		if err := rows.Scan(&w.ID, &w.Command, &w.CWD, &raw, &deadline); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(raw), &w.Item); err != nil {
 			return nil, err
 		}
+		w.Deadline = deadline.Time
 		watches = append(watches, w)
 	}
 	return watches, rows.Err()

@@ -168,3 +168,31 @@ func TestDeadNoticeClassificationUsesSessionKey(t *testing.T) {
 	require.Len(t, active, 1)
 	require.Contains(t, active[0].Payload.Notice, "for room failed after 1 attempts")
 }
+
+func TestWatchDeadlineReopen(t *testing.T) {
+	cfg := repository.Config{Path: t.TempDir() + "/db"}
+	db, err := repository.New(t.Context(), cfg)
+	require.NoError(t, err)
+	_, err = db.Exec(`DROP TABLE watch_deadlines; INSERT INTO watches(command,cwd,item) VALUES('true','/','{}')`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	db, err = repository.New(t.Context(), cfg)
+	require.NoError(t, err)
+	deadline := time.Now().UTC().Add(time.Hour)
+	id, err := repository.NewWatchRepository(db).Add(t.Context(), domain.Watch{Command: "true", Deadline: deadline})
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+	db, err = repository.New(t.Context(), cfg)
+	require.NoError(t, err)
+	defer db.Close()
+	rows, err := repository.NewWatchRepository(db).Unfinished(t.Context())
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	for _, row := range rows {
+		if row.ID == id {
+			require.Equal(t, deadline, row.Deadline)
+		} else {
+			require.Zero(t, row.Deadline)
+		}
+	}
+}

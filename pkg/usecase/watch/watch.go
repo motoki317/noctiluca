@@ -51,11 +51,14 @@ func (w *watcher) Start(ctx context.Context) error {
 		return err
 	}
 	for _, pending := range unfinished {
-		if err := w.repo.Complete(ctx, pending.ID, prompts.Render("watch", prompts.Watch{Command: pending.Command, Interrupted: true}), time.Now()); err != nil {
-			return err
+		if pending.Deadline.IsZero() {
+			if err := w.complete(ctx, pending.ID, prompts.Render("watch", prompts.Watch{Command: pending.Command, Interrupted: true})); err != nil {
+				return err
+			}
+			continue
 		}
+		_, _ = w.run(ctx, pending, domain.MCPEndpoint{}, true)
 	}
-	w.notify()
 	w.mu.Lock()
 	w.ctx = ctx
 	w.mu.Unlock()
@@ -144,20 +147,20 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 		return nil, errors.New("watch service is not running")
 	}
 	pending := domain.Watch{Command: in.Command, CWD: in.CWD, Item: item}
-	deadline := time.Now().UTC().Add(timeout)
+	pending.Deadline = time.Now().UTC().Add(timeout)
 	pending.ID, err = w.repo.Add(ctx, pending)
 	if err != nil {
 		return nil, err
 	}
-	return w.run(w.ctx, pending, deadline, session.Hub)
+	return w.run(w.ctx, pending, session.Hub, false)
 }
 
-func (w *watcher) run(lifetime context.Context, pending domain.Watch, deadline time.Time, hub domain.MCPEndpoint) (json.RawMessage, error) {
-	ctx, cancel := context.WithDeadline(lifetime, deadline)
-	result := prompts.Watch{Command: pending.Command}
+func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant domain.MCPEndpoint, rerun bool) (json.RawMessage, error) {
+	ctx, cancel := context.WithDeadline(lifetime, pending.Deadline)
+	result := prompts.Watch{Command: pending.Command, Rerun: rerun}
 	cmd := exec.CommandContext(ctx, "sh", "-c", pending.Command)
 	cmd.Dir = pending.CWD
-	cmd.Env = hub.AppendEnv(cmd.Environ())
+	cmd.Env = grant.AppendEnv(cmd.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	kill := func() error {
 		err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -169,12 +172,20 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, deadline t
 	cmd.Cancel = kill
 	// A descendant must not keep output pipes open after the command exits.
 	cmd.WaitDelay = 100 * time.Millisecond
-	tail := &output.Tail{Bearer: hub.BearerToken}
+	tail := &output.Tail{Bearer: grant.BearerToken}
 	cmd.Stdout = tail
 	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
 		cancel()
-		result.Error = err.Error()
+		if lifetime.Err() != nil {
+			return nil, lifetime.Err()
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			result.Rerun = false
+			result.TimedOut = pending.Deadline.Local().Format(prompts.ClockLayout)
+		} else {
+			result.Error = err.Error()
+		}
 		return nil, errors.Join(err, w.complete(lifetime, pending.ID, prompts.Render("watch", result)))
 	}
 	w.wg.Add(1)
@@ -193,7 +204,7 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, deadline t
 		result.Code = code
 		result.Output = watchOutput(tail)
 		if ctx.Err() == context.DeadlineExceeded {
-			result.TimedOut = deadline.Format(time.RFC3339Nano)
+			result.TimedOut = pending.Deadline.Local().Format(prompts.ClockLayout)
 		}
 		_ = w.complete(lifetime, pending.ID, prompts.Render("watch", result))
 	}()
