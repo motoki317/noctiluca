@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
 
 func TestRunConfig(t *testing.T) {
@@ -98,4 +100,33 @@ func TestCheckConfig(t *testing.T) {
 			assert.Equal(t, filepath.Base(path), entries[0].Name())
 		})
 	}
+}
+
+func TestTaskList(t *testing.T) {
+	path := writeConfig(t, "database:\n  path: tasks.db\n")
+	dbPath := filepath.Join(filepath.Dir(path), "tasks.db")
+	var stdout bytes.Buffer
+	list := func() error {
+		cmd := newRootCommand()
+		cmd.SetOut(&stdout)
+		cmd.SetArgs([]string{"-c", path, "task", "list"})
+		return cmd.Execute()
+	}
+	require.Error(t, list())
+	require.NoFileExists(t, dbPath)
+
+	db, err := repository.New(t.Context(), repository.Config{Path: dbPath})
+	require.NoError(t, err)
+	defer db.Close()
+	require.NoError(t, list())
+	require.Empty(t, stdout.String())
+	_, err = db.Exec(`INSERT INTO tasks(id,text) VALUES (10,'waiting'),(2,'review')`)
+	require.NoError(t, err)
+	tx, err := db.Begin()
+	require.NoError(t, err)
+	defer tx.Rollback()
+	_, err = tx.Exec(`DELETE FROM tasks`)
+	require.NoError(t, err)
+	require.NoError(t, list())
+	require.Equal(t, "2: review\n10: waiting\n", stdout.String())
 }

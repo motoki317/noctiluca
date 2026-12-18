@@ -20,13 +20,29 @@ type Config struct {
 	Path string `mapstructure:"path"`
 }
 
-func New(ctx context.Context, config Config) (*sql.DB, error) {
+func (config Config) absolutePath() (string, error) {
 	if config.Path == "" {
-		return nil, errors.New("database.path must not be empty")
+		return "", errors.New("database.path must not be empty")
 	}
 	path, err := filepath.Abs(config.Path)
 	if err != nil {
-		return nil, fmt.Errorf("resolve database path: %w", err)
+		return "", fmt.Errorf("resolve database path: %w", err)
+	}
+	return path, nil
+}
+
+func OpenReadOnly(config Config) (*sql.DB, error) {
+	path, err := config.absolutePath()
+	if err != nil {
+		return nil, err
+	}
+	return openSQLite(path, url.Values{"mode": {"ro"}})
+}
+
+func New(ctx context.Context, config Config) (*sql.DB, error) {
+	path, err := config.absolutePath()
+	if err != nil {
+		return nil, err
 	}
 	// OAuth credentials must not inherit the usual world-readable file mode.
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
@@ -40,19 +56,10 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 	if err := file.Close(); err != nil {
 		return nil, fmt.Errorf("close database file: %w", err)
 	}
-	dsn := url.URL{Scheme: "file", Path: path}
-	query := url.Values{}
-	query.Set("modeof", path)
-	query.Set("_pragma", "busy_timeout(5000)")
-	// Fixed-width UTC timestamps keep lexical ordering precise to the nanosecond.
-	query.Set("_timefmt", "2006-01-02T15:04:05.000000000Z07:00")
-	dsn.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
-	// SQLite needs FTS5 to drop events_fts from existing databases.
-	db, err := driver.Open(dsn.String(), fts5.Register)
+	db, err := openSQLite(path, url.Values{"modeof": {path}})
 	if err != nil {
-		return nil, fmt.Errorf("open SQLite: %w", err)
+		return nil, err
 	}
-	db.SetMaxOpenConns(1)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		db.Close()
@@ -72,6 +79,21 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 		db.Close()
 		return nil, fmt.Errorf("commit schema: %w", err)
 	}
+	return db, nil
+}
+
+func openSQLite(path string, query url.Values) (*sql.DB, error) {
+	dsn := url.URL{Scheme: "file", Path: path}
+	query.Set("_pragma", "busy_timeout(5000)")
+	// Fixed-width UTC timestamps keep lexical ordering precise to the nanosecond.
+	query.Set("_timefmt", "2006-01-02T15:04:05.000000000Z07:00")
+	dsn.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
+	// SQLite needs FTS5 to drop events_fts from existing databases.
+	db, err := driver.Open(dsn.String(), fts5.Register)
+	if err != nil {
+		return nil, fmt.Errorf("open SQLite: %w", err)
+	}
+	db.SetMaxOpenConns(1)
 	return db, nil
 }
 
