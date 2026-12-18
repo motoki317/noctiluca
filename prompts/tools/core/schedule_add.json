@@ -1,5 +1,5 @@
 {
-  "description": "Add or update a cron task. Use five cron fields and an IANA timezone.",
+  "description": "Run a task on a schedule. Add or update the scheduled task by name with five cron fields and an IANA timezone.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

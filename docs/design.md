@@ -14,13 +14,12 @@ Strong models such as Claude Opus 5.5 can now decide from their owner's instruct
 
 noctiluca sends every conversation, scheduled task, and background result to [one session](overview.md) so the agent knows what it has received and posted. A waiting turn blocks every conversation.
 
-The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work. The session itself works on about as many tasks as short-term memory holds, and its subagents and background commands carry the rest. noctiluca gives only this intent and leaves how to delegate to the model.
+The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work.
+
+To continue the same work across a restart, rest or compaction, noctiluca keeps open tasks in SQLite. Each task links to the conversation that holds the details. A task stays on the list even while the agent waits for someone else. [Reminders](overview.md#compaction) bring the list back into context.
 
 ## Memory: remember little, find it when needed
 
 Facts kept in [memory](memory.md) can confuse later runs, so the agent remembers little and organizes what it keeps with pointers. It actively uses external stores, such as pull requests, tickets, and shared docs, each for its own role, and remembers where to look first.
 
-Memory has two parts:
-
-- `core.md` is long-term memory: general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role.
-- `short-term.md` is short-term memory: only the tasks whose next step is the agent's now, with only the concrete details they need. The agent makes every other task safe to forget: the task's source says what remains and who acts next, and a notification, a `watch`, or a `wake_at` brings it back when the agent must act. A person holds about four things in mind at once ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)), and a model follows instructions less reliably as they grow in number ([IFScale](https://arxiv.org/abs/2507.11538)). So the agent keeps about four. When more pile up, it finishes tasks or moves their details to the external stores first.
+`core.md` holds general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role.

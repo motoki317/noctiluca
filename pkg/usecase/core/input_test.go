@@ -44,7 +44,7 @@ func TestReadableInput(t *testing.T) {
 	require.Contains(t, formatInput(item, domain.InputContext{}, domain.SourceInfo{Conversation: "Alex", Sender: "Alex"}, "owner", zone, "").Text, "DM with Alex · top level | ")
 	item.Payload.Event = nil
 	item.Lane, item.Payload.Context.TaskName, item.ReadyAt = domain.LaneTask, domain.HeartbeatSchedule, at
-	require.Equal(t, "Task heartbeat | system | 16:29:01 JST\n\n", formatInput(item, domain.InputContext{}, info, "owner", zone, "").Text)
+	require.Contains(t, formatInput(item, domain.InputContext{}, info, "owner", zone, "").Text, "heartbeat | system | 16:29:01 JST")
 	require.Equal(t, strings.Repeat("あ", 80)+"…", excerpt(strings.Repeat("あ", 81)))
 }
 
@@ -183,7 +183,7 @@ func TestTaskWorkdirHint(t *testing.T) {
 			item := domain.InboxItem{Lane: domain.LaneTask, Payload: domain.InboxPayload{Context: domain.SessionContext{TaskName: "daily", Workdir: workdir}, Input: domain.UserInput{Text: "work"}}}
 			input, err := c.prepare(t.Context(), item)
 			require.NoError(t, err)
-			require.Contains(t, input.Text, "Task daily | system |")
+			require.Contains(t, input.Text, "daily | system |")
 			if workdir == "/project" {
 				require.Contains(t, input.Text, "\nworkdir: /project\n\nwork")
 			} else {

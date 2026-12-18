@@ -1,10 +1,10 @@
 # Rest
 
-Take a deep upkeep pass over your open tasks and memory, covering this whole session rather than only what you noticed. First, read core.md and any rest steps it links to. Next, move each task in short-term.md forward and clean up after any tasks that ended.
+Take a deep upkeep pass over your open tasks and memory, covering this whole session rather than only what you noticed. First, read core.md and any rest steps it links to. Next, advance each task in the list below where you can and clean up after any tasks that ended.
 
 ## In depth
 
-Bring the facts from this session, core.md, and the memory pages that you review in line with the memory notes: move, forget, or fold them, and shorten each item over the word caps and each file over 8 KB.
+Keep only what later sessions need. Review the facts from this session, core.md and the memory pages you read. Move, forget or fold facts as needed, and shorten each item over the word caps and each file over 8 KB.
 Turn the teachings and corrections from this session that are not yet principles into principles.
 Ask the owner before you merge a page that someone else maintains, delete steps that the owner added, or move or delete a file that something outside memory opens by path.
 
