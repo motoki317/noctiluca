@@ -1,5 +1,5 @@
 {
-  "description": "Download an attachment to a new local file using its file_ref.",
+  "description": "Download an attachment by its file_ref to a new local file.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

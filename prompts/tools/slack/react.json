@@ -1,5 +1,5 @@
 {
-  "description": "Add an emoji reaction, or set remove to delete your own. While you have any reaction on a channel's top-level message, its thread replies reach you, as they do after you post in the thread.",
+  "description": "Add an emoji reaction to a message, or set remove to delete your own reaction. While your reaction stays on a top-level channel message, replies in its thread reach you. They also reach you after you post in the thread.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

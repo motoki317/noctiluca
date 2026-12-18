@@ -1,5 +1,5 @@
 {
-  "description": "Recover open work between reminders. Read every task with its id and text in id order.",
+  "description": "List every open task with its id and text. Use it when the latest task reminder is not in your context.",
   "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {

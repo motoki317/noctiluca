@@ -1,5 +1,5 @@
 {
-  "description": "Send text or a local file at path, with text as its caption. With thread, post in that thread or start one from the message with that ID. Only user mentions notify.",
+  "description": "Send text, or a local file at path with text as its caption. With thread, post in that thread, or start a thread from the message with that ID. Only user mentions notify people.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

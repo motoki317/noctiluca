@@ -1,5 +1,5 @@
 {
-  "description": "Keep work resumable across restart, rest and compaction. Add a task or supply its id to replace its text. Use about 100 characters: a short title, one link to the conversation and the next step. Keep details at the link. Returns the id.",
+  "description": "Add an open task to the task list, or replace the text of a task by its id. Write about 100 characters: a short title, one link to the conversation, and the next step. Keep the details at the link. Returns the id.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {

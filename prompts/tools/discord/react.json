@@ -1,5 +1,5 @@
 {
-  "description": "Add a Unicode emoji or a custom emoji in name:id form.",
+  "description": "Add a reaction to a message: a Unicode emoji, or a custom emoji as name:id.",
   "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
