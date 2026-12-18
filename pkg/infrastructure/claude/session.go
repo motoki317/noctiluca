@@ -55,12 +55,12 @@ type session struct {
 	pending      map[string]int64
 	parser       parser
 
-	compactWake          chan struct{}
-	compactDone          chan struct{}
-	onCompactionDone     func()
-	compactRequested     bool
-	compactFailureLogged bool
-	contextTokens        int
+	compactWake      chan struct{}
+	compactDone      chan struct{}
+	onCompactionDone func(bool)
+	compactRequested bool
+	compactFailed    bool
+	contextTokens    int
 
 	closeErr error
 	initErr  *initializationExit
@@ -209,13 +209,15 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 		}
 		s.mu.Lock()
 		s.recordContextTokens(f)
-		if s.parser.compacting && f.Type == "system" {
+		automatic := false
+		if f.Type == "system" && f.ParentToolUseID == "" {
 			if f.Subtype == "compact_boundary" {
+				automatic = !s.parser.compacting
 				s.contextTokens = f.CompactMetadata.PostTokens
 				slog.InfoContext(s.ctx, "Claude compaction completed", "session", s.token,
 					"pre_tokens", f.CompactMetadata.PreTokens, "post_tokens", f.CompactMetadata.PostTokens)
 			}
-			if f.Subtype == "status" && f.CompactResult == "failed" {
+			if s.parser.compacting && f.Subtype == "status" && f.CompactResult == "failed" {
 				s.warnCompactionFailure()
 			}
 		}
@@ -230,10 +232,10 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 			events = append(events, idleTransitionEvent())
 		}
 		s.wakeRequestedCompaction()
-		s.mu.Unlock()
-		if compactionFinished && s.onCompactionDone != nil {
-			s.onCompactionDone()
+		if (automatic || compactionFinished) && s.onCompactionDone != nil {
+			s.onCompactionDone(automatic || !s.compactFailed)
 		}
+		s.mu.Unlock()
 		for _, event := range events {
 			s.emit(event)
 		}
@@ -258,9 +260,9 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 }
 
 func (s *session) warnCompactionFailure() {
-	if !s.compactFailureLogged {
+	if !s.compactFailed {
 		slog.WarnContext(s.ctx, "Claude compaction failed", "session", s.token)
-		s.compactFailureLogged = true
+		s.compactFailed = true
 	}
 }
 
@@ -316,7 +318,7 @@ func (s *session) compactIfReady() {
 		return
 	}
 	s.compactRequested = false
-	s.compactFailureLogged = false
+	s.compactFailed = false
 	id := uuid.NewString()
 	s.parser.compactUUID = id
 	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": prompts.Render("compact", nil)}, "parent_tool_use_id": nil, "uuid": id, "session_id": s.token}
@@ -403,6 +405,12 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 
 func (s *session) Events() <-chan domain.ModelEvent { return s.events }
 func (s *session) ResumeToken() string              { s.mu.RLock(); defer s.mu.RUnlock(); return s.token }
+func (s *session) Compacting() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.compactionInFlight()
+}
+
 func (s *session) ContextTokens() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
