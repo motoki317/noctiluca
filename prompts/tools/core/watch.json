@@ -1,15 +1,18 @@
 {
-  "description": "Wait for a shell command without holding the turn open. End the turn immediately. To ensure every watch ends, set timeout to the longest useful wait (Go duration from 1s to 168h, e.g. 30m). The command, exit code or timeout, and output tail return as a new input. Include the purpose and reply destination in the command for a fresh session.",
+  "description": "To wait without holding the turn open, noctiluca starts a shell command in the background. End your turn immediately. To ensure every watch ends, noctiluca kills the command and its process group at the timeout. Set timeout to the longest useful wait. To keep the wait alive across restarts, noctiluca runs the command again without session tool access until the original deadline. Use a command safe to repeat. The command, exit code or timeout, and output tail return as a new input. Include the purpose and reply destination in the command for a fresh session.",
   "mainSessionOnly": true,
   "readOnly": false,
   "inputSchema": {
+    "description": "To bound the wait, set timeout to a Go duration from 1s to 168h, such as 30m.",
     "type": "object",
     "properties": {
       "command": {
         "type": "string",
         "minLength": 1
       },
-      "timeout": {"type": "string"},
+      "timeout": {
+        "type": "string"
+      },
       "cwd": {
         "type": "string",
         "minLength": 1

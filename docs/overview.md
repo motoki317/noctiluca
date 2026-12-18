@@ -70,7 +70,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 | [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `rest` to close the session once idle. The next input starts fresh. |
 | [Cron](schedules.md#cron) | The task's prompt at the scheduled time. |
 | [Webhook](events.md) | The event name, time and request body. |
-| [`watch`](reference/tools.md#core-watch) | The command, exit code and output tail when it finishes. |
+| [`watch`](reference/tools.md#core-watch) | The command, exit code or timeout, and output tail. Every watch has a timeout (1s to 168h). |
 | [`wake_at`](reference/tools.md#core-wake-at) | The note at the requested time, even across a restart. |
 | [Background subagent](reference/prompts.md#subagents) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
 
@@ -80,6 +80,6 @@ When Claude Code or agy reports at least 200,000 context tokens, noctiluca adds 
 
 ## Shutdown and restart
 
-On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. After a restart, it reports interrupted watches without an exit code.
+On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. To keep a restart from dropping a watch, noctiluca runs each unfinished command again in its original directory without session tool access. Commands must be safe to repeat. The original deadline still applies. If it passed while noctiluca was down, noctiluca reports a timeout without running the command.
 
 Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.
