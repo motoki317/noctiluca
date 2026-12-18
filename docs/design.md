@@ -20,6 +20,8 @@ To continue the same work across a restart, rest or compaction, noctiluca keeps 
 
 ## Memory: remember little, find it when needed
 
-Facts kept in [memory](memory.md) can confuse later runs, so the agent remembers little and organizes what it keeps with pointers. It actively uses external stores, such as pull requests, tickets, and shared docs, each for its own role, and remembers where to look first.
+The agent keeps each fact once, in the store where its readers look, such as a pull request, a ticket, or a shared doc. Its own [memory](memory.md) holds only what fits no other store, because nobody else reads it and facts kept there can confuse later runs.
 
-`core.md` holds general principles and ways of working the agent has learned, plus a few pointers to which external store to check first and each platform's role.
+The task and the reply come first. As part of a task, the agent moves, merges, or deletes any misplaced, duplicated, or unneeded fact it touches, between memory and a store or between stores. It asks you before changing a page someone else maintains. The [heartbeat and the nightly rest](schedules.md) tidy facts the same way.
+
+`core.md` holds the principles and ways of working the agent has learned, pointers to which store to check first, and each store's role, unless [you set the roles in `owner/`](memory.md#tell-the-agent-who-it-is-and-who-you-are).

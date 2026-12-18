@@ -13,6 +13,8 @@ git add owner && git commit -m 'Add owner files'
 
 Use `owner/soul.md` for who the agent is and `owner/user.md` for who you are. noctiluca loads every file in `owner/` when it [opens or resumes a session](overview.md#from-a-message-to-a-reply), so the agent sees your edits after the next restart or [nightly rest](schedules.md#rest). Edit and commit `owner/` in the memory directory itself, not in another clone or a web editor, because the agent can overwrite the remote.
 
+Also tell the agent what each of your external stores is for, such as which knowledge base your team shares, in `owner/` or in chat. The agent puts each fact in the store that fits its role, and infers any role you leave out from how the store is used.
+
 ## Back up to a Git remote
 
 Use a private repository:

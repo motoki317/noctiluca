@@ -4,13 +4,13 @@ Each schedule sends the agent an input at set times, like a chat message: the [h
 
 ## Add your own steps
 
-Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in its [memory](memory.md) and links them from `core.md`, where the heartbeat, the rest, and each cron task find them on their next run. The agent fits each step into the shipped [heartbeat procedure](reference/prompts.md#heartbeat) or [rest procedure](reference/prompts.md#rest), and replaces one of their sentences only when you ask.
+Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent keeps the steps in the store that fits their role, often its [memory](memory.md), and links them from `core.md`. It fits each step into the shipped [heartbeat procedure](reference/prompts.md#heartbeat) or [rest procedure](reference/prompts.md#rest), and replaces one of their sentences only when you ask.
 
 You can also edit `core.md` yourself. Commit the change in the memory directory. The heartbeat and the rest read it on their next run, and other turns after the next rest or restart.
 
 ## heartbeat
 
-At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks forward, cleans up finished work, and fixes one thing in memory.
+At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks forward, cleans up finished work, and tidies any misplaced, duplicated, or unneeded facts it noticed.
 
 | Key | Description |
 |---|---|
