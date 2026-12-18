@@ -120,7 +120,37 @@ func newRootCommand() *cobra.Command {
 			return errors.New("MCP server is not configured")
 		},
 	})
-	root.AddCommand(newToolCommand())
+	task := &cobra.Command{
+		Use: "task", Short: "Inspect the agent's open tasks", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	task.AddCommand(&cobra.Command{
+		Use:   "list",
+		Short: "List open tasks in ID order",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			config, err := loadConfig(configPath)
+			if err != nil {
+				return err
+			}
+			db, err := repository.OpenReadOnly(config.Database)
+			if err != nil {
+				return err
+			}
+			defer db.Close()
+			tasks, err := repository.NewTaskRepository(db).List(cmd.Context())
+			if err != nil {
+				return fmt.Errorf("list tasks in %s: %w", config.Database.Path, err)
+			}
+			for _, task := range tasks {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n", task.ID, task.Text); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	})
+	root.AddCommand(task, newToolCommand())
 	return root
 }
 
