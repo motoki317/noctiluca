@@ -39,7 +39,7 @@ func TestFreehandRunHelper(t *testing.T) {
 	listed, err := exec.CommandContext(ctx, binary, "tool", "list").Output()
 	require.NoError(t, err)
 	require.Regexp(t, `(?m)^slack: .*\bsend\b`, string(listed))
-	require.NotContains(t, strings.Fields(string(listed)), "session_compact")
+	require.NotRegexp(t, `(?m)^session: .*\bcompact\b`, string(listed))
 	callCLI(t, ctx, tool, arguments)
 	cancel()
 
