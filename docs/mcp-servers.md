@@ -33,13 +33,13 @@ If the browser does not open automatically, open the URL that `mcp-login` prints
 
 If the agent started the login, send the failed redirect URL back to the agent in a private chat. With PKCE (S256), the code is useless without the verifier held by that `mcp-login` process.
 
-`watch` has no interactive stdin and returns output only when the command exits. In Docker, the agent can create a private directory with `mktemp -d` and run this command with `watch` in that directory, setting `timeout` to allow time for your reply (for example, `30m`):
+`watch_create` has no interactive stdin and returns output only when the command exits. In Docker, the agent can create a private directory with `mktemp -d` and run this command with `watch_create` in that directory, setting `timeout` to allow time for your reply (for example, `30m`):
 
 ```sh
 ([ -p redirect ] || mkfifo redirect) && noctiluca --config "$HOME/config.yaml" mcp-login tracker 0<>redirect >login-url
 ```
 
-Opening the FIFO for reading and writing (`0<>`) lets the command start before the agent has a URL to write. Before starting `watch`, the agent can schedule a one-time alarm with `alarm_create` to read `login-url` and send you the login link. If noctiluca restarts, the new login process needs a new authorization code. Ask the agent for the new link. When you reply, the agent writes the full URL to `redirect` as one line and removes the directory after login.
+Opening the FIFO for reading and writing (`0<>`) lets the command start before the agent has a URL to write. Before starting `watch_create`, the agent can schedule a one-time alarm with `alarm_create` to read `login-url` and send you the login link. A restart stops the login watch. Ask the agent to start login again and send a new link. When you reply, the agent writes the full URL to `redirect` as one line and removes the directory after login.
 
 ## Keys
 

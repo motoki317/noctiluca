@@ -1,0 +1,9 @@
+{
+  "description": "List your running watches with their deadlines.",
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

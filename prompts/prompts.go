@@ -72,7 +72,8 @@ type Click struct{ User, Choice, Message string }
 type Watch struct {
 	Command, Error, Output, TimedOut string
 	Code                             int
-	Interrupted, Rerun               bool
+	ID                               int64
+	Interrupted                      bool
 }
 
 type Form struct{ Name, RetryKey, Challenge string }

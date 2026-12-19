@@ -22,12 +22,13 @@ type watcher struct {
 	notify   func()
 	mu       sync.Mutex
 	ctx      context.Context
+	stop     map[int64]func()
 	wg       sync.WaitGroup
 	failures chan error
 }
 
 func New(repo domain.WatchRepository, notify func()) domain.Background {
-	return &watcher{repo: repo, notify: notify, failures: make(chan error, 1)}
+	return &watcher{stop: make(map[int64]func()), repo: repo, notify: notify, failures: make(chan error, 1)}
 }
 
 func (w *watcher) Start(ctx context.Context) error {
@@ -49,13 +50,10 @@ func (w *watcher) Start(ctx context.Context) error {
 		return err
 	}
 	for _, pending := range unfinished {
-		if pending.Deadline.IsZero() {
-			if err := w.complete(ctx, pending.ID, prompts.Render("watch", prompts.Watch{Command: pending.Command, Interrupted: true})); err != nil {
-				return err
-			}
-			continue
+		result := prompts.Watch{ID: pending.ID, Command: pending.Command, Interrupted: true}
+		if err := w.complete(ctx, pending.ID, prompts.Render("watch", result)); err != nil {
+			return err
 		}
-		_, _ = w.run(ctx, pending, domain.MCPEndpoint{}, true)
 	}
 	w.mu.Lock()
 	w.ctx = ctx
@@ -83,11 +81,13 @@ func (w *watcher) complete(ctx context.Context, id int64, outcome string) error 
 
 func (w *watcher) Tools() []domain.Tool {
 	return []domain.Tool{
-		domain.Builtin("core", "watch", w.watch),
+		domain.Builtin("core", "watch_create", w.create),
+		domain.Builtin("core", "watch_list", w.list),
+		domain.Builtin("core", "watch_delete", w.remove),
 	}
 }
 
-func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+func (w *watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	session, ok := domain.ToolSessionFromContext(ctx)
 	if !ok {
 		return nil, errors.New("tool session is required")
@@ -122,12 +122,12 @@ func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	return w.run(w.ctx, pending, session.Hub, false)
+	return w.run(w.ctx, pending, session.Hub)
 }
 
-func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant domain.MCPEndpoint, rerun bool) (json.RawMessage, error) {
+func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant domain.MCPEndpoint) (json.RawMessage, error) {
 	ctx, cancel := context.WithDeadline(lifetime, pending.Deadline)
-	result := prompts.Watch{Command: pending.Command, Rerun: rerun}
+	result := prompts.Watch{Command: pending.Command, ID: pending.ID}
 	cmd := exec.CommandContext(ctx, "sh", "-c", pending.Command)
 	cmd.Dir = pending.CWD
 	cmd.Env = grant.AppendEnv(cmd.Environ())
@@ -151,16 +151,18 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant doma
 			return nil, lifetime.Err()
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
-			result.Rerun = false
 			result.TimedOut = pending.Deadline.Local().Format(prompts.ClockLayout)
 		} else {
 			result.Error = err.Error()
 		}
 		return nil, errors.Join(err, w.complete(lifetime, pending.ID, prompts.Render("watch", result)))
 	}
+	done := make(chan struct{})
+	w.stop[pending.ID] = func() { cancel(); <-done }
 	w.wg.Add(1)
 	go func() {
 		defer w.wg.Done()
+		defer func() { w.mu.Lock(); delete(w.stop, pending.ID); w.mu.Unlock(); close(done) }()
 		defer cancel()
 		err := cmd.Wait()
 		_ = kill()
@@ -178,7 +180,7 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant doma
 		}
 		_ = w.complete(lifetime, pending.ID, prompts.Render("watch", result))
 	}()
-	return json.Marshal(map[string]int{"pid": cmd.Process.Pid})
+	return json.Marshal(map[string]int64{"id": pending.ID})
 }
 
 func watchOutput(t *output.Tail) string {
@@ -189,3 +191,29 @@ func watchOutput(t *output.Tail) string {
 }
 
 func (w *watcher) Shutdown(ctx context.Context) error { return w.life.Shutdown(ctx) }
+
+func (w *watcher) list(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
+	running, err := w.repo.Unfinished(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(running)
+}
+
+func (w *watcher) remove(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+	var in struct{ ID int64 }
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	w.mu.Lock()
+	entry, err := w.repo.Delete(ctx, in.ID)
+	stop := w.stop[in.ID]
+	w.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	if stop != nil {
+		stop()
+	}
+	return json.Marshal(entry)
+}

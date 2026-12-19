@@ -47,7 +47,7 @@ Each input starts with any applicable prefixes in this order: [FreeHand mid-turn
 | Heartbeat or rest | [Schedule header](#schedule), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups and memory inventory](#inventory). |
 | Alarm | [Schedule header](#schedule) with the alarm ID, then the prompt. |
 | Webhook | [Event header](#event), then the request body. |
-| `watch` | [Result](#watch) with a [cut notice](#watch-cut) before the output if needed. |
+| `watch_create` | [Result](#watch) with a [cut notice](#watch-cut) before the output if needed. |
 | Interrupted turn | [Reason](#interrupted), then [continuation instructions](#continuation). |
 
 FreeHand separates inputs in a batch with `---`. The mid-turn notice applies to chat messages sent during the previous turn unless the header already places the message before a later reply.

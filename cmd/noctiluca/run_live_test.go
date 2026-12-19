@@ -162,7 +162,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 		started := time.Now()
 		var before int
 		require.NoError(t, app.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key='main' AND kind='turn_finished'").Scan(&before))
-		id := send(t, "C_ROOM", "300.000001", "<@U_BOT> Run exactly sleep 20; echo BGDONE using Bash with run_in_background=true. End your turn immediately after launching, without a chat acknowledgement, waiting, polling, or using watch. When the native completion notification arrives, report the output here.")
+		id := send(t, "C_ROOM", "300.000001", "<@U_BOT> Run exactly sleep 20; echo BGDONE using Bash with run_in_background=true. End your turn immediately after launching, without a chat acknowledgement, waiting, polling, or using watch_create. When the native completion notification arrives, report the output here.")
 		var launched time.Time
 		require.Eventually(t, func() bool {
 			return app.db.QueryRowContext(t.Context(), `SELECT recorded_at FROM model_events
@@ -191,7 +191,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	})
 	run("4_watch_completion", func(t *testing.T) {
 		// Name D_WATCH because the Slack notes identify D_OWNER as the owner DM.
-		id := send(t, "D_WATCH", "", fmt.Sprintf("Call the watch tool exactly once with command `sleep 5; echo DONE`, timeout `1m` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
+		id := send(t, "D_WATCH", "", fmt.Sprintf("Call watch_create exactly once with command `sleep 5; echo DONE`, timeout `1m` and cwd %q. Then end this turn immediately without replying or waiting. When the exit notification arrives, use slack_send to report its output in this DM, channel D_WATCH.", config.Model.Workdir))
 		reply(t, "D_WATCH", "", "DONE")
 		idle(t)
 		var finishedBeforeExit, finished int

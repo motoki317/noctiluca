@@ -3,6 +3,7 @@ package watch
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -202,7 +203,7 @@ func TestWatchTimeoutKillsGroupAndReports(t *testing.T) {
 	require.NoError(t, take(t, done))
 }
 
-func TestWatchRerunsAfterRestart(t *testing.T) {
+func TestWatchInterruptedAfterRestart(t *testing.T) {
 	watches, inbox, factory := setup(t)
 	w := factory()
 	cancel, done := start(t, w)
@@ -222,11 +223,11 @@ func TestWatchRerunsAfterRestart(t *testing.T) {
 	cancel, done = start(t, factory())
 	defer cancel()
 	note := nextNote(t, inbox, 1)
-	require.Contains(t, note, "again")
-	require.Contains(t, note, "timed out at "+pending[0].Deadline.Local().Format("15:04:05 MST"))
+	require.Contains(t, note, "watch 1:")
+	require.Contains(t, note, "restart")
 	data, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Equal(t, "run\nrun\n", string(data))
+	require.Equal(t, "run\n", string(data))
 	items, err := inbox.Active(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, "watch:"+strconv.FormatInt(pending[0].ID, 10), items[0].SourceKey)
@@ -238,7 +239,7 @@ func TestWatchRerunsAfterRestart(t *testing.T) {
 	require.Empty(t, pending)
 }
 
-func TestWatchRestartWithoutTimeLeft(t *testing.T) {
+func TestWatchRestartIgnoresDeadline(t *testing.T) {
 	watches, inbox, factory := setup(t)
 	dir := t.TempDir()
 	expired := time.Date(2000, 1, 1, 16, 8, 9, 164318767, time.Local)
@@ -252,10 +253,93 @@ func TestWatchRestartWithoutTimeLeft(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 2)
 	outcomes := items[0].Payload.Input.Text + items[1].Payload.Input.Text
-	require.Contains(t, outcomes, "interrupted")
-	require.Contains(t, outcomes, "timed out at 16:08:09 ")
-	require.NotContains(t, outcomes, "again")
+	require.Equal(t, 2, strings.Count(outcomes, "restart"))
+	require.Contains(t, outcomes, "watch 1:")
+	require.Contains(t, outcomes, "watch 2:")
 	require.NoFileExists(t, filepath.Join(dir, "started"))
 	cancel()
 	require.NoError(t, take(t, done))
+}
+
+func TestWatchDeleteStopsGroup(t *testing.T) {
+	_, inbox, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	ctx := toolContext(t)
+	tools := w.Tools()
+	dir := t.TempDir()
+	command := "sleep 600 & echo $! > child; wait"
+	raw, err := json.Marshal(map[string]string{"command": command, "cwd": dir, "timeout": "1m"})
+	require.NoError(t, err)
+	before := time.Now()
+	id, err := tools[0].Handler(ctx, raw)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":1}`, string(id))
+	list, err := tools[1].Handler(ctx, nil)
+	require.NoError(t, err)
+	var entries []domain.Watch
+	require.NoError(t, json.Unmarshal(list, &entries))
+	require.Len(t, entries, 1)
+	entry := entries[0]
+	require.Equal(t, int64(1), entry.ID)
+	require.Equal(t, command, entry.Command)
+	require.Equal(t, dir, entry.CWD)
+	require.WithinRange(t, entry.Deadline, before.Add(time.Minute), time.Now().Add(time.Minute))
+	var pid string
+	require.Eventually(t, func() bool {
+		b, _ := os.ReadFile(filepath.Join(dir, "child"))
+		pid = strings.TrimSpace(string(b))
+		return pid != ""
+	}, time.Second, time.Millisecond)
+	deleted, err := tools[2].Handler(ctx, id)
+	require.NoError(t, err)
+	require.JSONEq(t, string(list), "["+string(deleted)+"]")
+	require.Eventually(t, func() bool {
+		stat, err := os.ReadFile("/proc/" + pid + "/stat")
+		return os.IsNotExist(err) || strings.Contains(string(stat), ") Z ")
+	}, time.Second, time.Millisecond)
+	_, err = tools[2].Handler(ctx, id)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	list, err = tools[1].Handler(ctx, nil)
+	require.NoError(t, err)
+	require.JSONEq(t, `[]`, string(list))
+	cancel()
+	require.NoError(t, take(t, done))
+	items, err := inbox.Active(ctx)
+	require.NoError(t, err)
+	require.Empty(t, items)
+}
+
+func TestWatchDeleteRacesExit(t *testing.T) {
+	_, inbox, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	ctx := toolContext(t)
+	tools := w.Tools()
+	expected := []string{}
+	for i := 1; i <= 12; i++ {
+		id, err := tools[0].Handler(ctx, []byte(`{"command":"true","cwd":"/","timeout":"1m"}`))
+		require.NoError(t, err)
+		if i == 1 {
+			require.Contains(t, nextNote(t, inbox, 1), "watch 1:")
+		}
+		_, err = tools[2].Handler(ctx, id)
+		if err != nil {
+			require.ErrorIs(t, err, domain.ErrNotFound)
+			expected = append(expected, fmt.Sprintf("watch:%d", i))
+		} else {
+			require.NotEqual(t, 1, i)
+		}
+	}
+	cancel()
+	require.NoError(t, take(t, done))
+	items, err := inbox.Active(ctx)
+	require.NoError(t, err)
+	var keys []string
+	for _, item := range items {
+		keys = append(keys, item.SourceKey)
+	}
+	require.ElementsMatch(t, expected, keys)
 }

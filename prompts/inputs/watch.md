@@ -1,2 +1,2 @@
-Resume the work waiting on this watch: {{if .Rerun}}to resume the wait after a restart, noctiluca {{if .Error}}tried to run{{else}}ran{{end}} the command again. {{end}}{{printf "%q" .Command}} {{if .Interrupted}}was interrupted by a restart, so its exit code is unknown{{else if .Error}}failed to start: {{.Error}}{{else}}{{if .TimedOut}}timed out at {{.TimedOut}}{{else}}exited with code {{.Code}}{{end}}
+Resume the work waiting on watch {{.ID}}: {{printf "%q" .Command}} {{if .Interrupted}}was stopped by a restart, so its exit code is unknown{{else if .Error}}failed to start: {{.Error}}{{else}}{{if .TimedOut}}timed out at {{.TimedOut}}{{else}}exited with code {{.Code}}{{end}}
 {{.Output}}{{end}}
