@@ -1,6 +1,5 @@
 {
   "description": "Search Slack messages.",
-  "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,

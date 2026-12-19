@@ -1,6 +1,5 @@
 {
   "description": "Replace the text of a message that you posted. Write the new text as if you posted it first. To also show your thread reply in the channel, set broadcast instead of text.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,

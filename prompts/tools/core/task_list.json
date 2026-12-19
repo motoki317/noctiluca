@@ -1,6 +1,5 @@
 {
   "description": "List every open task with its id and text. Use it when the latest task reminder is not in your context.",
-  "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {
     "type": "object",

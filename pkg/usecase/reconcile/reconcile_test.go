@@ -311,20 +311,6 @@ func TestNoticeRetrySurvivesRestart(t *testing.T) {
 	cancel()
 	require.NoError(t, take(t, done))
 }
-func TestMainSessionOnlyTools(t *testing.T) {
-	r := &Reconciler{model: &modelFake{}}
-	mainSessionOnly := map[string]bool{}
-	for _, tool := range r.Tools() {
-		mainSessionOnly[tool.Name] = tool.MainSessionOnly
-	}
-	require.Equal(t, map[string]bool{
-		"schedule_add":    false,
-		"schedule_remove": false,
-		"rest":            true,
-		"compact":         true,
-	}, mainSessionOnly)
-}
-
 func TestToolScheduleUsesDefaultWorkdir(t *testing.T) {
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "db")})
 	require.NoError(t, err)
@@ -448,7 +434,7 @@ func TestModelWithoutCompaction(t *testing.T) {
 	for _, tool := range f.runner.Tools() {
 		names = append(names, tool.Name)
 	}
-	require.ElementsMatch(t, []string{"schedule_add", "schedule_remove", "rest"}, names)
+	require.ElementsMatch(t, []string{"schedule_add", "schedule_remove", "session_rest"}, names)
 
 	id := f.enqueue(t, "room", "first")
 	s := take(t, f.model.opened)
@@ -469,7 +455,7 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 	take(t, s.inputs)
 	f.status(t, id, domain.InboxDone)
 	tool := f.runner.Tools()[3]
-	require.Equal(t, "compact", tool.Name)
+	require.Equal(t, "session_compact", tool.Name)
 	require.JSONEq(t, `{"type":"object","properties":{},"additionalProperties":false}`, string(tool.InputSchema))
 	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
 	out, err := tool.Handler(ctx, json.RawMessage(`{}`))

@@ -1,6 +1,5 @@
 {
   "description": "Replace the context of the main session with a summary after this turn. Call it at a break, after an input shows a Context line.",
-  "mainSessionOnly": true,
   "readOnly": false,
   "inputSchema": {
     "type": "object",

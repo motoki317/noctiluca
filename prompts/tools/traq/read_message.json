@@ -1,6 +1,5 @@
 {
   "description": "Read one message by ID.",
-  "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,

@@ -8,9 +8,6 @@ import (
 
 type Tool struct {
 	ReadOnly bool
-	// MainSessionOnly marks a tool that reports to the main session later, or compacts or closes it.
-	// Subagents and watch commands share their session's hub grant, so such a call from them still acts on the main session.
-	MainSessionOnly bool
 	// OnDemand keeps external tools out of the system prompt's tool list. The model finds them with `tool list`.
 	OnDemand    bool
 	Name        string

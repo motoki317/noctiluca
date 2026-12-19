@@ -1,6 +1,5 @@
 {
   "description": "Get a note back as a new input at an RFC3339 time, to continue work later. End the turn after you call it. A new session can receive the note, so write in it where to post the result.",
-  "mainSessionOnly": true,
   "readOnly": false,
   "inputSchema": {
     "type": "object",

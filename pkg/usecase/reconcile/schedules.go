@@ -112,10 +112,10 @@ func (r *Reconciler) Tools() []domain.Tool {
 			r.Notify()
 			return json.Marshal(map[string]string{"name": in.Name})
 		}),
-		domain.Builtin("core", "rest", r.rest),
+		domain.Builtin("core", "session_rest", r.rest),
 	}
 	if r.model.CanCompact() {
-		tools = append(tools, domain.Builtin("core", "compact", r.compact))
+		tools = append(tools, domain.Builtin("core", "session_compact", r.compact))
 	}
 	return tools
 }

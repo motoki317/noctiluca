@@ -1,6 +1,5 @@
 {
   "description": "Add a stamp to a message, by stamp name.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,

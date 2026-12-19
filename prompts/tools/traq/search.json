@@ -1,6 +1,5 @@
 {
   "description": "Search traQ messages by words, in all channels or in one channel.",
-  "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,
