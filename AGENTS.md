@@ -1,15 +1,15 @@
 # Rules for working on noctiluca
 
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
-- Run one agent per instance. Agents in separate instances talk on chat.
-- Keep platform names out of the core and model interface. Keep model and provider names out of the core and messaging interface. Keep each platform in its own adapter. Similar thread structures mean different things on different platforms.
+- Do not add support for running several agents in one instance to the core. Agents in separate instances talk on chat.
+- Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter. If two adapters share a shape, it is a coincidence: platforms use threads differently.
 - Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch_create`, `alarm_create`) and ends its turn.
 
 ## Model instructions
 
 - Keep text that instructs the model, input templates, and built-in tool definitions in `prompts/` for both the executable and the reference. Keep plain error values in Go.
-- State the owner's intents and only the mechanism facts the model cannot infer. Write for the strongest current model. Prescribe how to act only when that model fails without guidance. Remove that guidance when models outgrow it. Use no emphasis.
+- In model-facing text (system prompt, built-in procedures, input headers, tool descriptions), state the owner's intents and only the mechanism facts the model cannot infer: where memory lives, how inputs arrive, and required paths, formats, and tool contracts. Write for the strongest current model. Prescribe methods only when it fails without them. Remove them when models outgrow them. State what to do without emphasis.
 - Name built-in tools `namespace_verb[_object]`. Use `create`, `list`, `update`, and `delete` consistently. State the purpose and tool facts in the tool description. Put field facts on each property. Reserve the input schema description for a validation hint.
 - Organize prose in prompts and docs as a pyramid. Each file, and the set of files, starts from its one core idea. Each group under it opens with a one-line parent, and every child line explains or implements that parent. State each parent as an intent or a principle rather than a list of cases. Fewer rules are easier for people and the model to read and follow.
 - Write text that the model reads in plain English, close to ASD-STE100: short sentences, one instruction per sentence, active voice, no idioms, and one word for each concept. Say who does what and when.
