@@ -1,6 +1,5 @@
 {
   "description": "Read the messages of a channel, newest first. To read more, call again with next_offset.",
-  "mainSessionOnly": false,
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,

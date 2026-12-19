@@ -218,7 +218,7 @@ heartbeat: {enabled: false}
 				require.NoError(t, err)
 			}
 		}
-		compactID := send(t, "Call the noctiluca compact tool now, end this turn immediately, and do not post an acknowledgement.")
+		compactID := send(t, "Call the noctiluca session_compact tool now, end this turn immediately, and do not post an acknowledgement.")
 		require.Eventually(t, func() bool {
 			data, err := os.ReadFile(filepath.Join(dir, "compact.outcome"))
 			return err == nil && len(data) > 0

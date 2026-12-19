@@ -196,7 +196,7 @@ func checkRecallTools(calls []domain.ToolCall, compact bool) error {
 		switch {
 		case runsCLI(call, "call slack_send"):
 			sent = true
-		case compact && runsCLI(call, "call compact"):
+		case compact && runsCLI(call, "call session_compact"):
 			compacted = true
 		default:
 			return fmt.Errorf("unexpected main-session tool: %s", call.Name)
@@ -227,7 +227,7 @@ func checkWorkerTools(calls []domain.ToolCall, url string) error {
 
 func TestAgyLiveToolEvidence(t *testing.T) {
 	send := domain.ToolCall{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call slack_send -"}`)}
-	compact := domain.ToolCall{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call compact -"}`)}
+	compact := domain.ToolCall{Name: "run_command", Input: json.RawMessage(`{"command":"noctiluca tool call session_compact -"}`)}
 	require.NoError(t, checkRecallTools([]domain.ToolCall{send}, false))
 	require.NoError(t, checkRecallTools([]domain.ToolCall{compact, send}, true))
 	require.Error(t, checkRecallTools([]domain.ToolCall{send, {Name: "run_command"}}, false))

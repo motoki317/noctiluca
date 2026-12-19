@@ -31,14 +31,14 @@ func TestPromptWithoutCompaction(t *testing.T) {
 	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{
 		"test:room": {Users: []string{"owner"}},
 	}}}, fixtureOptions{noCompaction: true})
-	require.NotContains(t, f.hub.tools, "compact")
+	require.NotContains(t, f.hub.tools, "session_compact")
 	f.messaging.in <- message("test:room", "owner", "hello")
 	prompt := take(t, f.model.opened).config.SystemPrompt
 	binary, err := os.Executable()
 	require.NoError(t, err)
 	require.Contains(t, prompt, binary+" tool list")
 	require.Contains(t, prompt, "wake_at, watch")
-	require.NotRegexp(t, `\bcompact\b`, prompt)
+	require.NotRegexp(t, `\bsession_compact\b`, prompt)
 }
 
 func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
@@ -71,7 +71,7 @@ func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
 		} else {
 			require.Contains(t, model.config.SystemPrompt, "channel=D_OWNER")
 		}
-		_, err := f.hub.tools["rest"].Handler(domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey}), nil)
+		_, err := f.hub.tools["session_rest"].Handler(domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey}), nil)
 		require.NoError(t, err)
 		model.idle.Store(true)
 		model.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
@@ -81,10 +81,11 @@ func TestOwnerDMFailureDoesNotBlockPrompt(t *testing.T) {
 }
 
 func TestToolGuide(t *testing.T) {
-	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read_message", Description: "Read a message"}, {Name: "send", Description: "Post a message"}, {Name: "external_tool", Description: "untrusted", OnDemand: true}, {Name: "watch", MainSessionOnly: true}})
-	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "read_message, send", "watch"} {
+	note := toolGuide("/my dir/noc", []domain.Tool{{Name: "read_message", Description: "Read a message"}, {Name: "send", Description: "Post a message"}, {Name: "external_tool", Description: "untrusted", OnDemand: true}}, []domain.Tool{{Name: "session_rest"}})
+	for _, text := range []string{"'/my dir/noc' tool list", "'/my dir/noc' tool call NAME -", "read_message, send", "session_rest"} {
 		require.Contains(t, note, text)
 	}
+	require.NotContains(t, note, "send, session_rest")
 	require.NotContains(t, note, "external_tool")
 	require.NotContains(t, note, "untrusted")
 }
@@ -95,14 +96,14 @@ func TestToolGuidePath(t *testing.T) {
 	binary := filepath.Join(dir, "running")
 	path := filepath.Join(dir, "noctiluca")
 	require.NoError(t, os.WriteFile(binary, nil, 0700))
-	require.Contains(t, toolGuide(binary, nil), "`"+binary+" tool list`")
+	require.Contains(t, toolGuide(binary, nil, nil), "`"+binary+" tool list`")
 	require.NoError(t, os.WriteFile(path, nil, 0700))
-	require.Contains(t, toolGuide(binary, nil), "`"+binary+" tool list`")
+	require.Contains(t, toolGuide(binary, nil, nil), "`"+binary+" tool list`")
 	require.NoError(t, os.Remove(path))
 	alias := filepath.Join(dir, "alias")
 	require.NoError(t, os.Symlink(binary, alias))
 	require.NoError(t, os.Symlink(binary, path))
-	guide := toolGuide(alias, nil)
+	guide := toolGuide(alias, nil, nil)
 	require.Contains(t, guide, "`noctiluca tool list`")
 	require.Contains(t, guide, "`noctiluca tool call NAME -`")
 }

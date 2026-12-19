@@ -93,7 +93,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	if err := hub.AddSource("core", tools); err != nil {
 		return nil, err
 	}
-	c.toolGuide = toolGuide(binary, append(builtins, tools...))
+	c.toolGuide = toolGuide(binary, builtins, tools)
 	if config.EventsListen != "" {
 		c.webhook, err = webhook.New(config.EventsListen, config.EventsToken, inbox, c.reconciler.Notify)
 		if err != nil {

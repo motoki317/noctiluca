@@ -1,6 +1,5 @@
 {
   "description": "Add a scheduled task that sends its prompt as a new input at set times. To update a task, use the same name. Give five cron fields and an IANA time zone.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "type": "object",

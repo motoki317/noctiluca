@@ -38,16 +38,15 @@ func toolBinary(binary string) string {
 	return binary
 }
 
-func toolGuide(binary string, tools []domain.Tool) string {
-	var shared, mainOnly []string
-	for _, tool := range tools {
-		switch {
-		case tool.OnDemand:
-		case tool.MainSessionOnly:
-			mainOnly = append(mainOnly, tool.Name)
-		default:
-			shared = append(shared, tool.Name)
+func toolGuide(binary string, shared, main []domain.Tool) string {
+	names := func(tools []domain.Tool) string {
+		var list []string
+		for _, tool := range tools {
+			if !tool.OnDemand {
+				list = append(list, tool.Name)
+			}
 		}
+		return strings.Join(list, ", ")
 	}
-	return prompts.Render("session", prompts.Command{Binary: shellquote.Command([]string{toolBinary(binary)}), Shared: strings.Join(shared, ", "), MainOnly: strings.Join(mainOnly, ", ")})
+	return prompts.Render("session", prompts.Command{Binary: shellquote.Command([]string{toolBinary(binary)}), Shared: names(shared), MainOnly: names(main)})
 }

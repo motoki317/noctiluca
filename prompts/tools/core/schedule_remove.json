@@ -1,6 +1,5 @@
 {
   "description": "Remove a scheduled task by name, so that it does not run again. A task that the config defines comes back after a restart.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "type": "object",

@@ -1,6 +1,5 @@
 {
   "description": "Post Markdown in a channel. With path, upload the local file and add its URL to the post.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,

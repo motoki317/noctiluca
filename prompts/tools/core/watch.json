@@ -1,6 +1,5 @@
 {
   "description": "Run a shell command in the background and get its result as a new input. End your turn right after you call it, instead of waiting in the turn.\nThe input shows the command, its exit code or timeout, and the end of its output. A new session can receive the input, so put the purpose and where to reply in the command.\nAt the timeout, noctiluca stops the command and its process group. Set timeout to the longest wait that is useful.\nAfter a restart, noctiluca runs the command again until the original deadline, without access to session tools. Use a command that is safe to run again.",
-  "mainSessionOnly": true,
   "readOnly": false,
   "inputSchema": {
     "description": "timeout is a Go duration from 1s to 168h, such as 30m.",

@@ -30,7 +30,7 @@ function tools() {
       const name = basename(file, '.json')
       const tool = JSON.parse(read(path))
       const flags = [source(path)]
-      if (tool.mainSessionOnly) flags.push('Main session')
+      if (provider === "core") flags.push('Main session')
       if (tool.readOnly) flags.push('Read-only')
       return [
         `### ${name} {#${provider}-${name.replaceAll('_', '-')}}`,

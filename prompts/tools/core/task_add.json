@@ -1,6 +1,5 @@
 {
   "description": "Add an open task to the task list, or replace the text of a task by its id. Write about 100 characters: a short title, one link to the conversation, and the next step. Keep the details at the link. Returns the id.",
-  "mainSessionOnly": false,
   "readOnly": false,
   "inputSchema": {
     "type": "object",
