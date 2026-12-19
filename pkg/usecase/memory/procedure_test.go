@@ -6,29 +6,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
 	memoryusecase "github.com/motoki317/noctiluca/pkg/usecase/memory"
-	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
-
-func TestProcedureFrames(t *testing.T) {
-	procedure := memoryusecase.Procedure(newStore(t), nil)
-	for _, schedule := range []string{domain.RestSchedule, domain.HeartbeatSchedule} {
-		frame, err := prompts.Files.ReadFile("procedures/" + schedule + ".md")
-		require.NoError(t, err)
-		require.NotEmpty(t, frame)
-		input, err := procedure(t.Context(), schedule, "")
-		require.NoError(t, err)
-		require.True(t, strings.HasPrefix(input, string(frame)), schedule)
-		require.NotContains(t, input, "<!--")
-	}
-}
 
 func TestProcedureUnknown(t *testing.T) {
 	text, err := memoryusecase.Procedure(nil, nil)(t.Context(), "unknown", "")
@@ -76,11 +61,11 @@ func TestProcedureMemoryFiles(t *testing.T) {
 - private/a.md — bytes: 7, read 2026-12-01
 `
 	for _, schedule := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		input, err := procedure(t.Context(), schedule, "1: first task\n2: second task")
+		input, err := procedure(t.Context(), schedule, "1: first task\n  next: check")
 		require.NoError(t, err)
 		require.Contains(t, input, block)
 		require.NotContains(t, input, "owner/soul.md")
-		require.Contains(t, input, "1: first task\n2: second task")
+		require.Contains(t, input, "1: first task\n  next: check")
 	}
 }
 

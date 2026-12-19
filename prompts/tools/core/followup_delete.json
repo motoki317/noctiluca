@@ -1,5 +1,5 @@
 {
-  "description": "Delete a task by its id when the task ends. A task that waits for a person has not ended.",
+  "description": "Delete a followup.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",

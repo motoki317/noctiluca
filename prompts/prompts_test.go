@@ -51,7 +51,7 @@ func TestRegisteredToolsMatchFiles(t *testing.T) {
 	}
 	_, err = core.New(core.Config{}, entries, claude.New(nil, ""), hub, events,
 		repository.NewSessionRepository(nil), nil, repository.NewScheduleRepository(nil),
-		nil, repository.NewTaskRepository(nil), nil, nil, repository.NewInboxRepository(nil))
+		nil, repository.NewFollowupRepository(nil), nil, nil, repository.NewInboxRepository(nil))
 	require.NoError(t, err)
 	files, err := fs.Glob(prompts.Files, "tools/*/*.json")
 	require.NoError(t, err)
@@ -64,6 +64,8 @@ func TestTemplateFields(t *testing.T) {
 		"messaging":        {prompts.File{}},
 		"freehand":         {prompts.Command{}},
 		"memory":           {prompts.Memory{}, prompts.Memory{Remote: true, Files: []prompts.File{{}}}},
+		"heartbeat":        {prompts.Inventory{}},
+		"rest":             {prompts.Inventory{}},
 		"inventory":        {prompts.Inventory{Files: []prompts.Entry{{}, {Read: "today"}}}},
 		"slack":            {prompts.SlackNotes{OwnerDM: "dm"}},
 		"discord":          {prompts.DiscordNotes{OwnerDM: "dm"}},
