@@ -37,7 +37,7 @@ One agent handles every conversation, procedure, alarm and background result in 
     <text x="75" y="28">Chat</text>
     <text x="75" y="72">Procedures</text>
     <text x="75" y="116">Webhook</text>
-    <text x="75" y="160" font-family="var(--vp-font-family-mono)">watch</text>
+    <text x="75" y="160">Watches</text>
     <text x="75" y="204">Alarms</text>
     <text x="75" y="248">Continuation</text>
     <text x="338" y="28" font-weight="600">One inbox</text>
@@ -70,7 +70,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 | [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `session_rest` to close the session once idle. The next input starts fresh. |
 | [Alarm](schedules.md#alarms) | The prompt at the requested time, once or on a repeating schedule. |
 | [Webhook](events.md) | The event name, time and request body. |
-| [`watch`](reference/tools.md#core-watch) | The command, exit code or timeout, and output tail. Every watch has a timeout (1s to 168h). |
+| [`watch_create`](reference/tools.md#core-watch-create) | The watch ID, command, exit code or timeout, and output tail. If a restart stops the command, the result says so. Every watch has a timeout (1s to 168h). |
 | [Background subagent](reference/prompts.md#model-adapters) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
 
 ## Compaction
@@ -81,6 +81,6 @@ To restore context, noctiluca includes every followup on the first input of a ne
 
 ## Shutdown and restart
 
-On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. To keep a restart from dropping a watch, noctiluca runs each unfinished command again in its original directory without session tool access. Commands must be safe to repeat. The original deadline still applies. If it passed while noctiluca was down, noctiluca reports a timeout without running the command.
+On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. After a restart, noctiluca reports each unfinished watch as stopped. It does not run the command again.
 
 Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.

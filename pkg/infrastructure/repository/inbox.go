@@ -175,12 +175,12 @@ func (r *watchRepository) Add(ctx context.Context, w domain.Watch) (int64, error
 	return id, tx.Commit()
 }
 func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var watches []domain.Watch
+	watches := []domain.Watch{}
 	for rows.Next() {
 		var w domain.Watch
 		var deadline sql.NullTime
@@ -241,4 +241,13 @@ func (r *inboxRepository) Delivered(ctx context.Context, id int64, session domai
 func (r *inboxRepository) Reject(ctx context.Context, id int64, reason string) error {
 	_, err := r.db.ExecContext(ctx, `UPDATE inbox SET status='dead',last_error=? WHERE id=? AND status IN ('pending','dispatched')`, reason, id)
 	return err
+}
+
+func (r *watchRepository) Delete(ctx context.Context, id int64) (domain.Watch, error) {
+	var w domain.Watch
+	var deadline sql.NullTime
+	err := r.db.QueryRowContext(ctx, `UPDATE watches SET outcome='deleted' WHERE id=? AND outcome IS NULL
+ RETURNING id,command,cwd,(SELECT deadline FROM watch_deadlines WHERE watch_id=watches.id)`, id).Scan(&w.ID, &w.Command, &w.CWD, &deadline)
+	w.Deadline = deadline.Time
+	return w, mapNotFound(err)
 }

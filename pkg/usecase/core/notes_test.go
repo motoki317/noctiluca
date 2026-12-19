@@ -37,7 +37,7 @@ func TestPromptWithoutCompaction(t *testing.T) {
 	binary, err := os.Executable()
 	require.NoError(t, err)
 	require.Contains(t, prompt, binary+" tool list")
-	require.Contains(t, prompt, "session_rest, watch")
+	require.Contains(t, prompt, "session_rest, watch_create")
 	require.NotRegexp(t, `\bsession_compact\b`, prompt)
 }
 

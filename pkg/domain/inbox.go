@@ -87,15 +87,16 @@ type InboxRepository interface {
 }
 
 type Watch struct {
-	ID       int64
-	Command  string
-	CWD      string
-	Item     InboxItem
-	Deadline time.Time
+	ID       int64     `json:"id"`
+	Command  string    `json:"command"`
+	CWD      string    `json:"cwd"`
+	Item     InboxItem `json:"-"`
+	Deadline time.Time `json:"deadline"`
 }
 
 type WatchRepository interface {
 	Add(context.Context, Watch) (int64, error)
+	Delete(context.Context, int64) (Watch, error)
 	Unfinished(context.Context) ([]Watch, error)
 	Complete(context.Context, int64, string, time.Time) error
 }

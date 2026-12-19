@@ -1,0 +1,12 @@
+{
+  "description": "Stop a running watch and its process group. No result input follows.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "integer", "minimum": 1}
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  }
+}
