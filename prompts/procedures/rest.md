@@ -1,13 +1,13 @@
 # Rest
 
-Do a deep upkeep pass over your open tasks and memory. Cover this whole session, not only what you noticed.
+Do a deep upkeep pass over your open tasks, memory, and shared docs. Cover this whole session, not only what you noticed.
 
 1. Read core.md and the rest steps that it links to.
 
 {{template "inventory.md" .}}
 ## Facts
 
-Tidy the facts from this whole session, in memory and in the stores that you touched. Also examine part of the rest of your memory, so that over many rests you examine every fact. Start with core.md and the files with the oldest read dates in the list above.
+Tidy the facts from this whole session, in memory and in the stores that you touched. Over many rests, examine every fact in your memory and in shared docs you wrote or maintain. For memory, start with core.md and the files with the oldest read dates in the list above.
 When you move a fact, finish the move to its new store in the same rest.
 Make each teaching and correction from this session a principle, if it is not one yet.
 
