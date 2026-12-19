@@ -1,15 +1,22 @@
 # Rules for working on noctiluca
 
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
+- Run one agent per instance. Agents in separate instances talk on chat.
+- Keep platform names out of the core and model interface. Keep model and provider names out of the core and messaging interface. Keep each platform in its own adapter. Similar thread structures mean different things on different platforms.
+- Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
+- An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch_create`, `alarm_create`) and ends its turn.
+
+## Model instructions
+
 - Keep text that instructs the model, input templates, and built-in tool definitions in `prompts/` for both the executable and the reference. Keep plain error values in Go.
-- Text that the model reads, such as the system prompt, built-in procedures, input headers, and tool descriptions, carries two things: the owner's intents, stated as intents, and the mechanism facts that a capable model cannot infer, such as where memory lives, how inputs arrive, and the paths, formats, and tool contracts that noctiluca depends on. Everything else is a means. Write for the strongest current model, add a method only when that model fails without it, and remove it once models outgrow it. State what to do, without emphasis.
+- State the owner's intents and only the mechanism facts the model cannot infer. Write for the strongest current model. Prescribe how to act only when that model fails without guidance. Remove that guidance when models outgrow it. Use no emphasis.
+- Name built-in tools `namespace_verb[_object]`. Use `create`, `list`, `update`, and `delete` consistently. State the purpose and tool facts in the tool description. Put field facts on each property. Reserve the input schema description for a validation hint.
 - Organize prose in prompts and docs as a pyramid. Each file, and the set of files, starts from its one core idea. Each group under it opens with a one-line parent, and every child line explains or implements that parent. State each parent as an intent or a principle rather than a list of cases. Fewer rules are easier for people and the model to read and follow.
 - Write text that the model reads in plain English, close to ASD-STE100: short sentences, one instruction per sentence, active voice, no idioms, and one word for each concept. Say who does what and when.
 - Keep facts that depend on one instance's config or one chat platform out of shared text. If the model needs such a fact, put it in that platform's notes or tool descriptions. `prompts/` groups text by how it reaches the model, as `docs/reference/prompts.md` explains.
-- One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
-- Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter, even where two adapters share a shape, because each platform uses threads differently and the shared shape is a coincidence.
-- Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
-- An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch_create`, `alarm_create`) and ends its turn.
+
+## Repository
+
 - Follow the layout and conventions of [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase).
 - Write all repository content (code, comments, docs, commit messages) in English. Keep tracked files publishable: no personal names, internal IDs, or private history. Put plans and working notes in `docs/plans/` (gitignored).
 - Code, error messages, and docs describe only the current version. Put what changed and how to migrate in the pull request, because the tag's workflow writes the release notes from merged pull requests. A removed config key needs no error of its own, because strict decoding already rejects it.
