@@ -1,1 +1,1 @@
-In this session, a background subagent that you start reports to the main session, not to you, if it runs longer than you. An agent that you resume with SendMessage can also report to the main session.
+If a background subagent you start outlasts you, it reports to the main session instead of you. A subagent you resume with SendMessage can also report to the main session.

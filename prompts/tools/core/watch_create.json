@@ -1,15 +1,16 @@
 {
-  "description": "Run a shell command outside your turn and get its result as a new input, so that a wait can outlive the turn. It works where the model CLI's own background task would stop or would keep the session from resting. The input shows the command, its exit code or timeout, and the end of its output. A new session can receive it, so put the purpose and where to post in the command. A restart stops the command, and the input says so.",
+  "description": "Run a shell command outside the turn and receive its result as a new input.\nUse a watch when a CLI background task would stop early or delay rest. The input shows the command, exit code or timeout, and the end of the output. A restart stops the command and triggers an interruption notice.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
     "properties": {
       "command": {
+        "description": "Include the purpose and where to post. A new session can receive the result.",
         "type": "string",
         "minLength": 1
       },
       "timeout": {
-        "description": "Go duration from 1s to 168h, such as 30m. At the timeout, noctiluca stops the command and its process group.",
+        "description": "Go duration from 1s to 168h, such as 30m. At timeout, noctiluca stops the command and its process group.",
         "type": "string"
       },
       "cwd": {

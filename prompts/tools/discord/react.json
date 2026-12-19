@@ -1,5 +1,5 @@
 {
-  "description": "Add a reaction to a message: a Unicode emoji, or a custom emoji as name:id.",
+  "description": "Add an emoji reaction to a message.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
@@ -9,6 +9,7 @@
         "type": "string"
       },
       "emoji": {
+        "description": "Unicode emoji or custom emoji as name:id.",
         "minLength": 1,
         "type": "string"
       },

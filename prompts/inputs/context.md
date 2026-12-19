@@ -1,1 +1,1 @@
-Context: {{.Tokens}}k tokens, over the {{.Threshold}}k compact threshold.
+Context: {{.Tokens}}k tokens (compact threshold: {{.Threshold}}k).

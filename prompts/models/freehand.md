@@ -1,6 +1,5 @@
-FreeHand harness notes:
-- Use bash for the noctiluca CLI.
-- Use watch_create for each command that can continue after the turn. Only watch_create reports back when a command ends.
-- To delegate, run `{{.Binary}} -p -`. It starts a headless FreeHand run that reads its prompt from stdin and prints its final answer.
-- A message that arrives while you work reaches you in your next turn.
-- You manage your own context in transcript.json. To shrink your context, remove or shorten entries there. Keep these instructions in the transcript.
+In FreeHand, use bash for the noctiluca CLI.
+- Messages sent during your turn arrive in the next turn.
+- Delegate with `{{.Binary}} -p -`. It runs FreeHand headless, reads the prompt from stdin and prints the final answer.
+- Use watch_create for commands that can outlast the turn. Only watch_create reports their completion.
+- Manage your context in transcript.json. Shorten or remove entries to reduce context. Keep these instructions.

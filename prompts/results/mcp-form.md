@@ -1,5 +1,11 @@
-{{.Name}} did not run. Its MCP server asks the owner, not you, to decide first. The earlier request of the owner came before this question, so it does not answer the question.
-Ask the owner in chat, and do not wait for the answer. For each input request below, show its message, the title of each property in its requestedSchema, and the names of the choices (enumNames or oneOf titles). Do not show the requestState. If the reply fits more than one choice, ask again.
-If the owner picks a choice that allows the call, call {{.Name}} again with the same arguments plus "{{.RetryKey}}": {"requestState": <requestState below>, "inputResponses": {<key under inputRequests>: {"action": "accept", "content": {<property in requestedSchema>: <value of the chosen choice, from enum or const>}}}}.
-If the owner picks a choice that denies the call, or drops the request, do not call {{.Name}} again. If the owner wants other arguments, or you no longer have the requestState, call {{.Name}} without "{{.RetryKey}}" to get a new request.
+{{.Name}} did not run. The MCP server needs the owner's decision, not yours. The owner's original request came before this question and does not answer it.
+
+Ask the owner in chat. Do not wait for a reply.
+- Show each input request's message, each requestedSchema property title and the choice names (enumNames or oneOf titles).
+- Do not show requestState. If the answer fits more than one choice, ask again.
+
+Act on the owner's decision.
+- If the owner denies the call, or drops the request, do not call {{.Name}} again.
+- If the owner wants different arguments or you lose requestState, call {{.Name}} without "{{.RetryKey}}" to get a new request.
+- If the owner approves, call {{.Name}} again with the same arguments plus "{{.RetryKey}}": {"requestState": <requestState below>, "inputResponses": {<key under inputRequests>: {"action": "accept", "content": {<property in requestedSchema>: <chosen enum or const value>}}}}.
 {{.Challenge}}

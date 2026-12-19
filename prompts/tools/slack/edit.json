@@ -1,5 +1,5 @@
 {
-  "description": "Replace the text of a message that you posted. Write the new text as if you posted it first. To also show your thread reply in the channel, set broadcast instead of text.",
+  "description": "Replace the text of your own post. Write it as an original post. To show a thread reply in the channel, set broadcast instead of text.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,

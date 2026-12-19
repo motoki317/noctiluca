@@ -18,6 +18,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 	"github.com/motoki317/noctiluca/pkg/usecase/followups"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -389,8 +390,8 @@ func TestMainContextNudge(t *testing.T) {
 		want   string
 	}{
 		{199999, "below", "below"},
-		{200000, "threshold", "Context: 200k tokens, over the 200k compact threshold.\n\nthreshold"},
-		{201999, "above", "Context: 201k tokens, over the 200k compact threshold.\n\nabove"},
+		{200000, "threshold", prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200}) + "\n\nthreshold"},
+		{201999, "above", prompts.Render("context", prompts.Context{Tokens: 201, Threshold: 200}) + "\n\nabove"},
 		{100000, "compacted", "compacted"},
 	} {
 		s.tokens.Store(tc.tokens)
@@ -409,7 +410,7 @@ func TestMainContextNudge(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, dead)
 	f.runner.Notify()
-	require.Equal(t, "Context: 200k tokens, over the 200k compact threshold.\n\n"+
+	require.Equal(t, prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200})+"\n\n"+
 		"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
 		"task on retry", take(t, s.inputs).Text)
 	f.status(t, id, domain.InboxDone)
