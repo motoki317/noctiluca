@@ -1,5 +1,5 @@
 {
-  "description": "Read the messages of a channel, newest first. To read more, call again with next_offset.",
+  "description": "Read channel messages, newest first.",
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,
@@ -14,6 +14,7 @@
         "type": "integer"
       },
       "offset": {
+        "description": "Use next_offset to read more.",
         "maximum": 2147483547,
         "minimum": 0,
         "type": "integer"

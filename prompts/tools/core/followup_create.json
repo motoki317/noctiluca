@@ -1,10 +1,10 @@
 {
-  "description": "Record a task that you are working on, so that you can continue it after a restart, the nightly rest, or compaction. A task that an alarm or a watch will bring back needs no followup.",
+  "description": "Keep a task across restarts, nightly rest and compaction when no alarm or watch will bring it back.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
     "properties": {
-      "request": {"type": "string", "description": "Who is owed what, with a link to the request. It cannot change later."},
+      "request": {"type": "string", "description": "Who needs what, with a link to the request. You cannot change this later."},
       "next": {"type": "string", "description": "Your next step."}
     },
     "required": ["request", "next"],

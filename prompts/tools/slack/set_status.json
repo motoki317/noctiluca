@@ -1,5 +1,5 @@
 {
-  "description": "Show people in a thread whether you are working on their request. Set processing when you start. Keep processing while work continues, including after your turn ends while a subagent, watch, or background command runs. Set active when you only wait for someone else, or when the work is done. Posting does not change the status. Slack resets processing to active after one hour, so set it again if the work continues.",
+  "description": "Show work in progress in a thread. Posting does not change the status. Slack resets processing to active after one hour.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
@@ -9,6 +9,7 @@
         "type": "string"
       },
       "status": {
+        "description": "Set processing when you start. Keep it while work continues, even across turns during subagent work, watches or background commands. Renew it after an hour if work continues. Set active when done or only waiting for someone else.",
         "enum": [
           "processing",
           "active"
@@ -20,7 +21,7 @@
         "type": "string"
       },
       "title": {
-        "description": "Short summary shown as the thread's title. Slack rejects a title that contains #.",
+        "description": "Short thread title. Slack rejects #.",
         "maxLength": 200,
         "minLength": 1,
         "type": "string"

@@ -1,13 +1,13 @@
 {
-  "description": "Get your prompt back as a new input at a set time, so that you act when you must. A new session can receive it, so write in the prompt what to do and where to post.",
+  "description": "Schedule a prompt as a new input, once or repeatedly.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
     "description": "Give at, or cron and tz.",
     "properties": {
-      "prompt": {"type": "string"},
-      "at": {"type": "string", "description": "One time, RFC3339 with an offset. The alarm deletes itself after it fires."},
-      "cron": {"type": "string", "description": "Five cron fields, to repeat."},
+      "prompt": {"type": "string", "description": "Include what to do and where to post. A new session can receive this prompt."},
+      "at": {"type": "string", "description": "One run at an RFC3339 time with offset. The alarm then deletes itself."},
+      "cron": {"type": "string", "description": "Five cron fields for repeated runs."},
       "tz": {"type": "string", "description": "IANA time zone for cron."}
     },
     "required": ["prompt"],

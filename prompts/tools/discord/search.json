@@ -1,5 +1,5 @@
 {
-  "description": "Search the messages in the server that contains channel. You cannot search DM channels.",
+  "description": "Search messages in the channel's server. DMs are not searchable.",
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,

@@ -1,10 +1,11 @@
 {
-  "description": "Download a traQ file by its file ID to a new local path, as raw bytes. The file ID is the UUID in a /files/<id> URL in message text.",
+  "description": "Download a traQ file as raw bytes to a new local path.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
       "file_id": {
+        "description": "UUID from a /files/<id> URL in message text.",
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
       },

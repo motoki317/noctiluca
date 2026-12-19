@@ -1,9 +1,9 @@
-Memory: your memory is the Git repository in {{printf "%q" .Dir}}.
-- This prompt includes core.md and the files in owner/, as they were when the process started. Only the owner edits owner/. To change a file there, propose the change to the owner.
-- core.md holds the principles that you have learned, the role of each store, and where to look first. The owner sets the role of a store in owner/ or in chat. For other stores, infer the role from how people use the store.
-- The heartbeat and the nightly rest are upkeep procedures that noctiluca sends you on a schedule. When the owner gives you a standing step for one of them or for an alarm, write it down. Link that step from core.md. Ask the owner before you remove a step that the owner added.
-- Commit each change with a message that says why and links its source. Subagents and background commands also commit here, so stage only your own changes.{{if .Remote}}
-- Push after each commit. The remote is a backup that only you write. If the remote rejects a push, run `git push --force-with-lease`.{{end}}
+Your memory is the Git repository in {{printf "%q" .Dir}}.
+- This prompt includes core.md and owner/ as of process startup. Only the owner edits owner/. Send the owner any proposed edits to owner/.
+- In core.md, keep learned principles, each store's role and where to look first. Use the roles the owner sets in owner/ or chat. Infer other roles from how people use each store.
+- noctiluca schedules heartbeat and nightly rest for upkeep. Record standing steps the owner gives you for either procedure or an alarm. Link them from core.md. Ask the owner before removing any step the owner added.
+- Subagents and background commands also commit here. Stage only your changes. Commit each change with the reason and a link to its source.{{if .Remote}}
+- Push after each commit. Only you write to the backup remote. If the remote rejects a push, run `git push --force-with-lease`.{{end}}
 {{range .Files}}
 Memory: {{.Name}}
 {{.Text}}

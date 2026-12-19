@@ -1,5 +1,5 @@
 {
-  "description": "Close this session when it becomes idle, so that the next process starts with a new session. Call it only as the last step of the nightly rest procedure.",
+  "description": "Close the session when idle. The next process starts a new session. Call only at the end of nightly rest.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
