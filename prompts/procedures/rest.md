@@ -5,7 +5,6 @@ Do a deep upkeep pass over your open tasks and memory. Cover this whole session,
 1. Read core.md and the rest steps that it links to.
 
 {{template "inventory.md" .}}
-
 ## Facts
 
 Tidy the facts from this whole session, in memory and in the stores that you touched. Also examine part of the rest of your memory, so that over many rests you examine every fact. Start with core.md and the files with the oldest read dates in the list above.
