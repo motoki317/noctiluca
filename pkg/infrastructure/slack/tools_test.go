@@ -444,14 +444,14 @@ func TestSendUploadAndHistory(t *testing.T) {
 				return
 			}
 			if r.Form.Get("file") == "F2" {
-				_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"F2","permalink":"https://example.test/2"}}`))
+				_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"F2","permalink":"https://example.test/2","shares":{"public":{"CTEST":[{"ts":"123.000002","thread_ts":"123.000001"}]}}}}`))
 				return
 			}
 			if missingInfo || (botReadScope && r.Form.Get("token") != "xoxb-test") {
 				_, _ = w.Write([]byte(`{"ok":false,"error":"file_not_found"}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file"}}`))
+			_, _ = w.Write([]byte(`{"ok":true,"file":{"id":"FTEST","permalink":"https://example.test/file","shares":{"public":{"CTEST":[{"ts":"123.000002","thread_ts":"123.000001"}]}}}}`))
 		case "/chat.postMessage":
 			require.Equal(t, url.Values{
 				"token":           {"xoxb-test"},
@@ -476,6 +476,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
+	require.Equal(t, "123.000002", sends[1].ID)
 	require.Equal(t, domain.OutboundMessage{Text: "**photo**", Attachments: []domain.Attachment{{Ref: "FTEST", Name: "image.png"}, {Ref: "F2", Name: "report.txt"}}}, sends[1].Message)
 	botReadScope = false
 	result = invoke(t, a, name+"_send", args)

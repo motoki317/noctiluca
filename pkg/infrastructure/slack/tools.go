@@ -379,36 +379,77 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	if len(result.Files) != len(uploads) {
 		return nil, fmt.Errorf("unexpected Slack upload count: got %d, want %d", len(result.Files), len(uploads))
 	}
-	id := complete.Files[0].ID
+	var id string
 	if in.Broadcast {
 		id, err = a.broadcastImages(ctx, in, message.Attachments)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if err := a.record(ctx, id, Conversation(a.name, in.Channel, in.Thread), message); err != nil {
-		return nil, err
-	}
 	var files []map[string]string
+	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	for _, file := range complete.Files {
-		files = append(files, a.uploadResult(ctx, file.ID))
+		info, infoErr := a.uploadInfo(wait, file.ID)
+		if infoErr != nil {
+			files = append(files, map[string]string{"id": file.ID, "warning": prompts.Render("slack-upload", nil)})
+			if id == "" {
+				err = slackError("read Slack file failed", infoErr)
+			}
+			continue
+		}
+		files = append(files, map[string]string{"id": file.ID, "permalink": info.Permalink})
+		if id == "" {
+			id, err = a.waitForShare(wait, in, info)
+		}
+	}
+	if id == "" {
+		if wait.Err() != nil {
+			err = wait.Err()
+		}
+		id = complete.Files[0].ID
+	}
+	if recordErr := a.record(ctx, id, Conversation(a.name, in.Channel, in.Thread), message); recordErr != nil {
+		return nil, recordErr
+	}
+	if err != nil {
+		return nil, fmt.Errorf("upload accepted by Slack but post unconfirmed: %w", err)
 	}
 	response := a.resultContext(ctx, in, nil)
 	response["files"] = files
 	return response, nil
 }
 
-func (a *adapter) uploadResult(ctx context.Context, fileID string) map[string]string {
+func (a *adapter) waitForShare(ctx context.Context, in toolInput, file *sdk.File) (string, error) {
+	for {
+		for _, shares := range [][]sdk.ShareFileInfo{file.Shares.Public[in.Channel], file.Shares.Private[in.Channel]} {
+			for _, share := range shares {
+				if share.Ts != "" && (share.ThreadTs == in.Thread || in.Thread == "" && share.ThreadTs == share.Ts) {
+					return share.Ts, nil
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(time.Second):
+		}
+		var err error
+		file, err = a.uploadInfo(ctx, file.ID)
+		if err != nil {
+			return "", slackError("read Slack file failed", err)
+		}
+	}
+}
+
+func (a *adapter) uploadInfo(ctx context.Context, fileID string) (*sdk.File, error) {
 	// The user token may lack access to files the bot uploads.
 	info, _, _, err := a.bot.GetFileInfoContext(ctx, fileID, 0, 0)
 	var sdkErr sdk.SlackErrorResponse
 	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
 		info, _, _, err = a.reader.GetFileInfoContext(ctx, fileID, 0, 0)
 	}
-	if err != nil {
-		return map[string]string{"id": fileID, "warning": prompts.Render("slack-upload", nil)}
-	}
-	return map[string]string{"id": fileID, "permalink": info.Permalink}
+	return info, err
 }
 
 func (a *adapter) broadcastImages(ctx context.Context, in toolInput, files []domain.Attachment) (string, error) {
