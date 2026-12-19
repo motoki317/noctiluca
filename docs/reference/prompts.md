@@ -44,16 +44,15 @@ Each input starts with any applicable prefixes in this order: [FreeHand mid-turn
 |---|---|
 | Owner DM or channel post | [Chat header](#chat) with the [Slack](#slack-location), [Discord](#discord-location) or [traQ](#traq-location) location, then message text and any [attachment references](#attachments). |
 | Reaction or Slack button click | Same header, then the reaction on [Slack](#slack-reaction), [Discord](#discord-reaction) or [traQ](#traq-reaction), or a [Slack click](#slack-click). |
-| Heartbeat or rest | [Scheduled task header](#task), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups and memory inventory](#inventory). |
-| Cron | [Scheduled task header](#task), then the configured prompt. If it differs from `model.workdir`, the task's working directory appears as a hint. |
+| Heartbeat or rest | [Schedule header](#schedule), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups and memory inventory](#inventory). |
+| Alarm | [Schedule header](#schedule) with the alarm ID, then the prompt. |
 | Webhook | [Event header](#event), then the request body. |
 | `watch` | [Result](#watch) with a [cut notice](#watch-cut) before the output if needed. |
-| `wake_at` | The caller's note as written, without a task header. |
 | Interrupted turn | [Reason](#interrupted), then [continuation instructions](#continuation). |
 
 FreeHand separates inputs in a batch with `---`. The mid-turn notice applies to chat messages sent during the previous turn unless the header already places the message before a later reply.
 
-<!-- prompts: inputs/freehand-queued inputs/followup-reminder inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/task inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
+<!-- prompts: inputs/freehand-queued inputs/followup-reminder inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/schedule inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
 
 ## Procedures
 

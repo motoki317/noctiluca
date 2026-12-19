@@ -50,8 +50,8 @@ func TestLegacyActorsRemainReadable(t *testing.T) {
 	schedules := repository.NewScheduleRepository(db)
 	jobs, err := schedules.List(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, []domain.Schedule{{Name: "daily", Cron: "0 9 * * *", TZ: "UTC", Prompt: "check", Workdir: "/work", NextRun: at}}, jobs)
-	jobs[0].Prompt = "updated"
+	require.Equal(t, []domain.Schedule{{Name: "daily", Cron: "0 9 * * *", TZ: "UTC", NextRun: at}}, jobs)
+	jobs[0].Cron = "0 10 * * *"
 	require.NoError(t, schedules.Save(t.Context(), jobs[0]))
 	jobs[0].Name = "new"
 	require.NoError(t, schedules.Save(t.Context(), jobs[0]))

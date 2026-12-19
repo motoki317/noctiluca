@@ -161,10 +161,10 @@ func TestTaskProcedureReplacesInput(t *testing.T) {
 	require.Zero(t, attempts)
 }
 
-func TestScheduleToolRequiresFiveFields(t *testing.T) {
+func TestAlarmRequiresFiveFields(t *testing.T) {
 	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
 	for _, expression := range []string{"CRON_TZ=UTC 0 4 * * *", "TZ=UTC\t*\t*\t*\t*"} {
-		raw, err := json.Marshal(map[string]string{"name": "test", "cron": expression, "tz": "UTC", "prompt": "work"})
+		raw, err := json.Marshal(map[string]string{"cron": expression, "tz": "UTC", "prompt": "work"})
 		require.NoError(t, err)
 		_, err = r.Tools()[0].Handler(t.Context(), raw)
 		require.ErrorContains(t, err, "five fields")

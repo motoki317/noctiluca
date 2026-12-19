@@ -11,7 +11,6 @@ noctiluca reads one YAML file. Every key is optional unless its page says **Requ
 | `memory.dir` | `memory` | [Memory](memory.md#memory-dir) |
 | `heartbeat` | on, every `1h` | [Schedules](schedules.md#heartbeat) |
 | `rest` | `0 4 * * *` UTC | [Schedules](schedules.md#rest) |
-| `cron` | none | [Schedules](schedules.md#cron) |
 | `mcp_servers` | none | [MCP servers](mcp-servers.md#keys) |
 | `events` | off | [Events](events.md#set-up) |
 | `database.path` | `noctiluca.db` | [Other keys](#database-path) |
@@ -50,7 +49,7 @@ noctiluca trims surrounding whitespace and stops at startup if the value is empt
 
 ### database.path
 
-The SQLite database that holds the inbox, followups, schedules, sessions, and MCP logins. Default `noctiluca.db`.
+The SQLite database that holds the inbox, followups, alarms, schedules, sessions, and MCP logins. Default `noctiluca.db`.
 
 To see followups from a terminal, run `noctiluca followup list` with the same config as `run`. It reads the database without changing it, even while the agent runs, and prints `<id>: <request>` followed by `  next: <next>` on the next line, in ID order.
 

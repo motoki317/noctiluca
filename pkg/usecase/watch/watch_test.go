@@ -34,7 +34,7 @@ func setup(t *testing.T) (domain.WatchRepository, domain.InboxRepository, func()
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	watches, inbox := repository.NewWatchRepository(db), repository.NewInboxRepository(db)
 	return watches, inbox, func() domain.Background {
-		return New(watches, inbox, func() {})
+		return New(watches, func() {})
 	}
 }
 func nextNote(t *testing.T, inbox domain.InboxRepository, count int) string {
@@ -60,25 +60,6 @@ func toolContext(t *testing.T) context.Context {
 	return domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
 }
 
-func TestWakeupPersistsWithoutDelivery(t *testing.T) {
-	_, inbox, factory := setup(t)
-	at := time.Now().Add(time.Hour).UTC()
-	payload, err := json.Marshal(map[string]any{"at": at, "note": "remember"})
-	require.NoError(t, err)
-	_, err = factory().Tools()[0].Handler(toolContext(t), payload)
-	require.NoError(t, err)
-	w := factory()
-	cancel, done := start(t, w)
-	require.Equal(t, "remember", nextNote(t, inbox, 1))
-	items, err := inbox.Active(t.Context())
-	require.NoError(t, err)
-	require.True(t, items[0].ReadyAt.Equal(at))
-	require.Equal(t, domain.InboxPending, items[0].Status)
-	require.Equal(t, domain.MainSessionKey, items[0].SessionKey)
-	cancel()
-	require.NoError(t, take(t, done))
-}
-
 const cutMarker = "(earlier output cut; last 4096 bytes follow)\n"
 
 func TestTailMarksOnlyDroppedBytes(t *testing.T) {
@@ -102,7 +83,7 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	call := func(command string) {
 		raw, err := json.Marshal(map[string]string{"timeout": "1m", "command": command, "cwd": dir})
 		require.NoError(t, err)
-		_, err = w.Tools()[1].Handler(toolContext(t), raw)
+		_, err = w.Tools()[0].Handler(toolContext(t), raw)
 		require.NoError(t, err)
 	}
 	call("printf '%05000d' 0; printf stderr >&2; exit 7")
@@ -141,7 +122,7 @@ func TestFailedSpawnIsDurable(t *testing.T) {
 	cancel, done := start(t, w)
 	raw, err := json.Marshal(map[string]string{"timeout": "1m", "command": "true", "cwd": filepath.Join(t.TempDir(), "missing")})
 	require.NoError(t, err)
-	_, err = w.Tools()[1].Handler(toolContext(t), raw)
+	_, err = w.Tools()[0].Handler(toolContext(t), raw)
 	require.Error(t, err)
 	require.Contains(t, nextNote(t, inbox, 1), "failed to start")
 	pending, err := watches.Unfinished(t.Context())
@@ -161,7 +142,7 @@ func TestWatchHubEnvironment(t *testing.T) {
 	run := func(command string) error {
 		raw, err := json.Marshal(map[string]string{"timeout": "1m", "cwd": t.TempDir(), "command": command})
 		require.NoError(t, err)
-		_, err = w.Tools()[1].Handler(ctx, raw)
+		_, err = w.Tools()[0].Handler(ctx, raw)
 		return err
 	}
 	require.ErrorContains(t, run("echo "+hub.BearerToken), "credentials")
@@ -187,7 +168,7 @@ func TestWatchRejectsBadTimeout(t *testing.T) {
 		}
 		raw, err := json.Marshal(in)
 		require.NoError(t, err)
-		_, err = w.Tools()[1].Handler(toolContext(t), raw)
+		_, err = w.Tools()[0].Handler(toolContext(t), raw)
 		require.ErrorContains(t, err, "1s to 168h")
 	}
 	cancel()
@@ -206,7 +187,7 @@ func TestWatchTimeoutKillsGroupAndReports(t *testing.T) {
 	dir := t.TempDir()
 	raw, err := json.Marshal(map[string]string{"command": "sleep 30 & echo $! > child.pid; echo ready; wait", "cwd": dir, "timeout": "1s"})
 	require.NoError(t, err)
-	_, err = w.Tools()[1].Handler(toolContext(t), raw)
+	_, err = w.Tools()[0].Handler(toolContext(t), raw)
 	require.NoError(t, err)
 	note := nextNote(t, inbox, 1)
 	require.Contains(t, note, "timed out at")
@@ -229,7 +210,7 @@ func TestWatchRerunsAfterRestart(t *testing.T) {
 	dir := t.TempDir()
 	raw, err := json.Marshal(map[string]string{"command": "echo run >> runs; sleep 30", "cwd": dir, "timeout": "1s"})
 	require.NoError(t, err)
-	_, err = w.Tools()[1].Handler(toolContext(t), raw)
+	_, err = w.Tools()[0].Handler(toolContext(t), raw)
 	require.NoError(t, err)
 	path := filepath.Join(dir, "runs")
 	require.Eventually(t, func() bool { _, err := os.Stat(path); return err == nil }, time.Second, time.Millisecond)

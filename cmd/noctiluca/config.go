@@ -126,14 +126,6 @@ type messagingTokens struct {
 	TraQAccessToken string
 }
 
-type cronConfig struct {
-	Name    string `mapstructure:"name"`
-	Cron    string `mapstructure:"cron"`
-	TZ      string `mapstructure:"tz"`
-	Prompt  string `mapstructure:"prompt"`
-	Workdir string `mapstructure:"workdir"`
-}
-
 type mcpServerConfig struct {
 	mcpclient.ServerConfig `mapstructure:",squash"`
 	ClientSecretRef        secretRef `mapstructure:"client_secret"`
@@ -164,7 +156,6 @@ type Config struct {
 		Interval time.Duration `mapstructure:"interval"`
 		Enabled  bool          `mapstructure:"enabled"`
 	} `mapstructure:"heartbeat"`
-	Cron       []cronConfig      `mapstructure:"cron"`
 	MCPServers []mcpServerConfig `mapstructure:"mcp_servers"`
 	Log        struct {
 		Level string `mapstructure:"level"`
@@ -301,9 +292,6 @@ func loadConfig(path string) (Config, error) {
 	if strings.ContainsRune(config.Model.Command[0], filepath.Separator) {
 		config.Model.Command[0] = absolute(config.Model.Command[0])
 	}
-	for i := range config.Cron {
-		config.Cron[i].Workdir = absolute(config.Cron[i].Workdir)
-	}
 	return config, mcpclient.Validate(config.mcpServerConfigs())
 }
 
@@ -383,9 +371,6 @@ func (c Config) prepareRun() (*runSettings, error) {
 		}
 	}
 	var jobs []domain.Schedule
-	for _, job := range c.Cron {
-		jobs = append(jobs, domain.Schedule{Name: job.Name, Cron: job.Cron, TZ: job.TZ, Prompt: job.Prompt, Workdir: job.Workdir})
-	}
 	if c.Heartbeat.Enabled {
 		jobs = append(jobs, domain.Schedule{Name: domain.HeartbeatSchedule, Cron: "@every " + c.Heartbeat.Interval.String(), TZ: "UTC"})
 	}
@@ -427,14 +412,6 @@ func (c Config) validateRun() ([]messagingTokens, error) {
 	}
 	if err := reconcile.ValidateCron(c.Rest.Cron); err != nil {
 		return nil, err
-	}
-	for _, job := range c.Cron {
-		if err := reconcile.ValidateCron(job.Cron); err != nil {
-			return nil, err
-		}
-		if reconcile.IsBuiltInProcedure(job.Name) {
-			return nil, fmt.Errorf("%s and %s are reserved cron names", domain.HeartbeatSchedule, domain.RestSchedule)
-		}
 	}
 	tokens := make([]messagingTokens, len(c.Messaging))
 	for i, instance := range c.Messaging {

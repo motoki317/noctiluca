@@ -9,7 +9,7 @@
 - One instance runs one agent (one soul). Owners run multiple agents as separate instances that talk on chat. Do not add support for running several agents in one instance to the core.
 - Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter, even where two adapters share a shape, because each platform uses threads differently and the shared shape is a coincidence.
 - Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
-- An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `wake_at`) and ends its turn.
+- An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch`, `alarm_create`) and ends its turn.
 - Follow the layout and conventions of [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase).
 - Write all repository content (code, comments, docs, commit messages) in English. Keep tracked files publishable: no personal names, internal IDs, or private history. Put plans and working notes in `docs/plans/` (gitignored).
 - Code, error messages, and docs describe only the current version. Put what changed and how to migrate in the pull request, because the tag's workflow writes the release notes from merged pull requests. A removed config key needs no error of its own, because strict decoding already rejects it.

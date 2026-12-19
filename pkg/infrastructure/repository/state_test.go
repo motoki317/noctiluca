@@ -29,9 +29,9 @@ func TestStatePersistence(t *testing.T) {
 	require.NoError(t, sessions.Save(t.Context(), savedSession))
 
 	schedules := repository.NewScheduleRepository(db)
-	schedule := domain.Schedule{Name: "daily", Cron: "0 9 * * *", TZ: "Asia/Tokyo", Prompt: "preview", Workdir: "/workspace"}
+	schedule := domain.Schedule{Name: "daily", Cron: "0 9 * * *", TZ: "Asia/Tokyo"}
 	require.NoError(t, schedules.Save(t.Context(), schedule))
-	schedule.Prompt = "post"
+	schedule.Cron = "0 10 * * *"
 	require.NoError(t, schedules.Save(t.Context(), schedule))
 
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -46,8 +46,8 @@ type Context struct{ Tokens, Threshold int }
 const ClockLayout = "15:04:05 MST"
 
 type Input struct {
-	Name, Time, Body, Workdir string
-	Truncated                 bool
+	Name, Time, Body string
+	Truncated        bool
 }
 
 type Chat struct {

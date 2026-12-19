@@ -14,7 +14,7 @@ import (
 func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserInput, error) {
 	event := item.Payload.Event
 	if event == nil {
-		return formatInput(item, domain.InputContext{}, domain.SourceInfo{}, "", time.Local, c.config.Workdir), nil
+		return formatInput(item, domain.InputContext{}, domain.SourceInfo{}, "", time.Local), nil
 	}
 	c.mu.Lock()
 	_, accepted := c.accepted(*event)
@@ -46,10 +46,10 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 		item.Payload.Event = &rendered
 		info.ThreadText = renderer.RenderText(ctx, info.ThreadText)
 	}
-	return formatInput(item, history, info, instance.config.Owner, time.Local, c.config.Workdir), nil
+	return formatInput(item, history, info, instance.config.Owner, time.Local), nil
 }
 
-func formatInput(item domain.InboxItem, history domain.InputContext, info domain.SourceInfo, owner string, location *time.Location, workdir string) domain.UserInput {
+func formatInput(item domain.InboxItem, history domain.InputContext, info domain.SourceInfo, owner string, location *time.Location) domain.UserInput {
 	input := item.Payload.Input
 	if external := item.Payload.External; external != nil {
 		input.Text = prompts.Render("event", prompts.Input{Name: external.Name, Time: item.ReadyAt.In(location).Format(prompts.ClockLayout), Truncated: external.Truncated, Body: input.Text})
@@ -57,15 +57,8 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 	}
 	event := item.Payload.Event
 	if event == nil {
-		if prefix, _, ok := strings.Cut(item.SourceKey, ":"); ok && (prefix == "watch" || prefix == "wake") {
-			return input
-		}
 		if item.Lane == domain.LaneTask {
-			hint := item.Payload.Context.Workdir
-			if hint == workdir {
-				hint = ""
-			}
-			input.Text = prompts.Render("task", prompts.Input{Name: item.Payload.Context.TaskName, Time: item.ReadyAt.In(location).Format(prompts.ClockLayout), Workdir: hint, Body: input.Text})
+			input.Text = prompts.Render("schedule", prompts.Input{Name: item.Payload.Context.TaskName, Time: item.ReadyAt.In(location).Format(prompts.ClockLayout), Body: input.Text})
 		}
 		return input
 	}

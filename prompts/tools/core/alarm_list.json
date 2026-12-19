@@ -1,0 +1,9 @@
+{
+  "description": "List your alarms with their next runs.",
+  "readOnly": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  }
+}

@@ -311,18 +311,6 @@ func TestNoticeRetrySurvivesRestart(t *testing.T) {
 	cancel()
 	require.NoError(t, take(t, done))
 }
-func TestToolScheduleUsesDefaultWorkdir(t *testing.T) {
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "db")})
-	require.NoError(t, err)
-	defer db.Close()
-	schedules := repository.NewScheduleRepository(db)
-	r := New(Config{Workdir: "/work"}, nil, schedules, nil, nil, &modelFake{}, nil)
-	_, err = r.Tools()[0].Handler(t.Context(), []byte(`{"name":"daily","cron":"0 4 * * *","tz":"UTC","prompt":"work"}`))
-	require.NoError(t, err)
-	jobs, err := schedules.List(t.Context())
-	require.NoError(t, err)
-	require.Equal(t, "/work", jobs[0].Workdir)
-}
 
 func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -335,7 +323,7 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 			{SourceKey: "first", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(-2 * time.Second)},
 			TaskItem("daily", "task", "/task"),
 			{SourceKey: "watch:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneTask, ReadyAt: at},
-			{SourceKey: "wake:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(time.Minute)},
+			{SourceKey: "alarm:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(time.Minute)},
 		}
 		items[2].ReadyAt = at.Add(-time.Second)
 		for i := range items {
@@ -434,7 +422,7 @@ func TestModelWithoutCompaction(t *testing.T) {
 	for _, tool := range f.runner.Tools() {
 		names = append(names, tool.Name)
 	}
-	require.ElementsMatch(t, []string{"schedule_add", "schedule_remove", "session_rest"}, names)
+	require.ElementsMatch(t, []string{"alarm_create", "alarm_list", "alarm_delete", "session_rest"}, names)
 
 	id := f.enqueue(t, "room", "first")
 	s := take(t, f.model.opened)
@@ -454,7 +442,7 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 	s := take(t, f.model.opened)
 	take(t, s.inputs)
 	f.status(t, id, domain.InboxDone)
-	tool := f.runner.Tools()[3]
+	tool := f.runner.Tools()[4]
 	require.Equal(t, "session_compact", tool.Name)
 	require.JSONEq(t, `{"type":"object","properties":{},"additionalProperties":false}`, string(tool.InputSchema))
 	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
@@ -473,7 +461,7 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 
 func TestCompactRequiresAnActiveSession(t *testing.T) {
 	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
-	tool := r.Tools()[3]
+	tool := r.Tools()[4]
 	_, err := tool.Handler(t.Context(), nil)
 	require.ErrorContains(t, err, "session context")
 	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
@@ -697,4 +685,47 @@ func TestReminderAcknowledgedAfterCompaction(t *testing.T) {
 			require.Equal(t, tc.want, take(t, s.inputs).Text)
 		})
 	}
+}
+
+func TestAlarmsWakeAndAdvance(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := t.Context()
+		f := newDeliveryRig(t, Config{})
+		repo := repository.NewScheduleRepository(f.db)
+		require.NoError(t, repo.Save(ctx, domain.Schedule{Name: "legacy", Cron: "* * * * *", TZ: "UTC", NextRun: time.Now()}))
+		for _, a := range []domain.Alarm{{Prompt: "later", NextRun: time.Now().Add(-time.Minute)}, {Prompt: "earlier", NextRun: time.Now().Add(-time.Hour)}} {
+			_, err := repo.CreateAlarm(ctx, a)
+			require.NoError(t, err)
+		}
+		f.start(t)
+		s := take(t, f.model.opened)
+		require.Equal(t, "earlier", take(t, s.inputs).Text)
+		require.Equal(t, "later", take(t, s.inputs).Text)
+		synctest.Wait()
+		require.Empty(t, s.inputs)
+		tools := f.runner.Tools()
+		at := time.Now().UTC().Add(30 * time.Second)
+		_, err := tools[0].Handler(ctx, []byte(`{"prompt":"once","at":"`+at.Format(time.RFC3339)+`"}`))
+		require.NoError(t, err)
+		time.Sleep(29 * time.Second)
+		require.Empty(t, s.inputs)
+		time.Sleep(time.Second)
+
+		require.Equal(t, "once", take(t, s.inputs).Text)
+		list, err := tools[1].Handler(ctx, nil)
+		require.NoError(t, err)
+		require.JSONEq(t, `[]`, string(list))
+		_, err = tools[2].Handler(ctx, []byte(`{"id":3}`))
+		require.ErrorIs(t, err, domain.ErrNotFound)
+		_, err = tools[0].Handler(ctx, []byte(`{"prompt":"repeat","cron":"* * * * *","tz":"UTC"}`))
+		require.NoError(t, err)
+		time.Sleep(30 * time.Second)
+		require.Equal(t, "repeat", take(t, s.inputs).Text)
+		alarms, err := repo.ListAlarms(ctx)
+		require.NoError(t, err)
+		require.Len(t, alarms, 1)
+		require.Equal(t, at.Add(90*time.Second), alarms[0].NextRun)
+		time.Sleep(time.Minute)
+		require.Equal(t, "repeat", take(t, s.inputs).Text)
+	})
 }

@@ -88,7 +88,7 @@ func TestTemplateFields(t *testing.T) {
 		},
 		"attachments":          {"[]"},
 		"event":                {prompts.Input{Truncated: true}},
-		"task":                 {prompts.Input{Workdir: "dir"}},
+		"schedule":             {prompts.Input{}},
 		"watch":                {prompts.Watch{}, prompts.Watch{Interrupted: true}, prompts.Watch{Error: "error"}},
 		"watch-cut":            {1},
 		"context":              {prompts.Context{}},
