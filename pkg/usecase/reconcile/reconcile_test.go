@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -705,17 +706,25 @@ func TestAlarmsWakeAndAdvance(t *testing.T) {
 		require.Empty(t, s.inputs)
 		tools := f.runner.Tools()
 		at := time.Now().UTC().Add(30 * time.Second)
-		_, err := tools[0].Handler(ctx, []byte(`{"prompt":"once","at":"`+at.Format(time.RFC3339)+`"}`))
+		created, err := tools[0].Handler(ctx, []byte(`{"prompt":"once","at":"`+at.Format(time.RFC3339)+`"}`))
 		require.NoError(t, err)
 		time.Sleep(29 * time.Second)
 		require.Empty(t, s.inputs)
 		time.Sleep(time.Second)
 
-		require.Equal(t, "once", take(t, s.inputs).Text)
+		input := take(t, s.inputs)
+		require.Equal(t, "once", input.Text)
+		var alarm domain.Alarm
+		require.NoError(t, json.Unmarshal(created, &alarm))
+		var lane domain.Lane
+		var name string
+		require.NoError(t, f.db.QueryRowContext(ctx, `SELECT lane,json_extract(payload,'$.Context.TaskName') FROM inbox WHERE id=?`, input.ID).Scan(&lane, &name))
+		require.Equal(t, domain.LaneTask, lane)
+		require.Equal(t, fmt.Sprintf("alarm %d", alarm.ID), name)
 		list, err := tools[1].Handler(ctx, nil)
 		require.NoError(t, err)
 		require.JSONEq(t, `[]`, string(list))
-		_, err = tools[2].Handler(ctx, []byte(`{"id":3}`))
+		_, err = tools[2].Handler(ctx, []byte(fmt.Sprintf(`{"id":%d}`, alarm.ID)))
 		require.ErrorIs(t, err, domain.ErrNotFound)
 		_, err = tools[0].Handler(ctx, []byte(`{"prompt":"repeat","cron":"* * * * *","tz":"UTC"}`))
 		require.NoError(t, err)
