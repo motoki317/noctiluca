@@ -12,7 +12,7 @@ Strong models such as Claude Opus 5.5 can now decide from their owner's instruct
 
 ## One agent, one session
 
-noctiluca sends every conversation, scheduled task, and background result to [one session](overview.md) so the agent knows what it has received and posted. A waiting turn blocks every conversation.
+noctiluca sends every conversation, schedule (heartbeat, rest, and alarms), and background result to [one session](overview.md) so the agent knows what it has received and posted. A waiting turn blocks every conversation.
 
 The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work.
 

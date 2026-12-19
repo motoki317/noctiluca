@@ -43,7 +43,7 @@ type Lane string
 
 const (
 	LaneConversation Lane = "conv"
-	// A task row gets a task header instead of a chat header. The lane does not order dispatch.
+	// A schedule row gets a schedule header instead of a chat header. The lane does not order dispatch.
 	LaneTask Lane = "task"
 )
 
@@ -82,6 +82,7 @@ type InboxRepository interface {
 	Active(ctx context.Context) ([]InboxItem, error)
 	Claim(ctx context.Context, id int64) (bool, error)
 	Fail(ctx context.Context, id int64, failure string, maxAttempts int, retryAt time.Time) (bool, error)
+	FireAlarm(context.Context, Alarm, time.Time, InboxItem) error
 	Fire(ctx context.Context, schedule Schedule, next time.Time, item *InboxItem) error
 }
 

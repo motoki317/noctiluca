@@ -166,29 +166,48 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 		return 0, err
 	}
 	for _, schedule := range schedules {
+		if schedule.Name != domain.HeartbeatSchedule && schedule.Name != domain.RestSchedule {
+			continue
+		}
 		if schedule.NextRun.After(now) {
 			due(schedule.NextRun)
 			continue
 		}
-		next, err := Next(schedule, now)
+		next, err := nextRun(schedule.Cron, schedule.TZ, now)
 		if err != nil {
 			return 0, err
 		}
-		var item *domain.InboxItem
-		runProcedure := r.config.Procedure != nil && IsBuiltInProcedure(schedule.Name)
-		if runProcedure || schedule.Prompt != "" {
-			value := TaskItem(schedule.Name, schedule.Prompt, schedule.Workdir)
-			if runProcedure {
-				value.Payload.Input.Text = prompts.Render("procedure", schedule.Name)
-				value.Payload.Procedure = schedule.Name
-			}
-			value.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
-			item = &value
-		}
-		if err := r.inbox.Fire(ctx, schedule, next, item); err != nil {
+		item := TaskItem(schedule.Name, prompts.Render("procedure", schedule.Name), r.config.Workdir)
+		item.Payload.Procedure = schedule.Name
+		item.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
+		if err := r.inbox.Fire(ctx, schedule, next, &item); err != nil {
 			return 0, err
 		}
 		due(next)
+	}
+	alarms, err := r.schedules.ListAlarms(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, a := range alarms {
+		if a.NextRun.After(now) {
+			due(a.NextRun)
+			continue
+		}
+		var next time.Time
+		if a.Cron != "" {
+			next, err = nextRun(a.Cron, a.TZ, now)
+			if err != nil {
+				return 0, err
+			}
+			due(next)
+		}
+		item := TaskItem(fmt.Sprintf("alarm %d", a.ID), a.Prompt, r.config.Workdir)
+		item.ReadyAt = a.NextRun
+		item.SourceKey = fmt.Sprintf("alarm:%d:%s", a.ID, a.NextRun.Format(time.RFC3339Nano))
+		if err := r.inbox.FireAlarm(ctx, a, next, item); err != nil {
+			return 0, err
+		}
 	}
 	items, err := r.inbox.Active(ctx)
 	if err != nil {

@@ -87,11 +87,20 @@ type Schedule struct {
 	Name    string
 	Cron    string
 	TZ      string
-	Prompt  string
-	Workdir string
+}
+
+type Alarm struct {
+	ID      int64     `json:"id"`
+	Prompt  string    `json:"prompt"`
+	Cron    string    `json:"cron,omitempty"`
+	TZ      string    `json:"tz,omitempty"`
+	NextRun time.Time `json:"next_run"`
 }
 
 type ScheduleRepository interface {
+	CreateAlarm(context.Context, Alarm) (int64, error)
+	ListAlarms(context.Context) ([]Alarm, error)
+	DeleteAlarm(context.Context, int64) (Alarm, error)
 	Save(ctx context.Context, schedule Schedule) error
 	List(ctx context.Context) ([]Schedule, error)
 	Delete(ctx context.Context, name string) error

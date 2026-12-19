@@ -39,7 +39,7 @@ If the agent started the login, send the failed redirect URL back to the agent i
 ([ -p redirect ] || mkfifo redirect) && noctiluca --config "$HOME/config.yaml" mcp-login tracker 0<>redirect >login-url
 ```
 
-Opening the FIFO for reading and writing (`0<>`) lets the command start before the agent has a URL to write. Before starting `watch`, the agent can schedule a turn with `wake_at` to read `login-url` and send you the login link. If noctiluca restarts, the new login process needs a new authorization code. Ask the agent for the new link. When you reply, the agent writes the full URL to `redirect` as one line and removes the directory after login.
+Opening the FIFO for reading and writing (`0<>`) lets the command start before the agent has a URL to write. Before starting `watch`, the agent can schedule a one-time alarm with `alarm_create` to read `login-url` and send you the login link. If noctiluca restarts, the new login process needs a new authorization code. Ask the agent for the new link. When you reply, the agent writes the full URL to `redirect` as one line and removes the directory after login.
 
 ## Keys
 

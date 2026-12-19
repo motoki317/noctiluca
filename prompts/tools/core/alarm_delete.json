@@ -1,0 +1,12 @@
+{
+  "description": "Delete an alarm.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "id": {"type": "integer", "minimum": 1}
+    },
+    "required": ["id"],
+    "additionalProperties": false
+  }
+}

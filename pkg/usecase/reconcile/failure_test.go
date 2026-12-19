@@ -14,7 +14,7 @@ import (
 )
 
 func TestFailedScheduleTurnNotifiesWithoutRetry(t *testing.T) {
-	for _, name := range []string{"daily", domain.HeartbeatSchedule, domain.RestSchedule} {
+	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				notes := make(chan string, 4)
@@ -23,7 +23,7 @@ func TestFailedScheduleTurnNotifiesWithoutRetry(t *testing.T) {
 				})
 				f.model.idle = true
 				require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{
-					Name: name, Cron: "0 0 * * *", TZ: "UTC", Prompt: "scheduled work", NextRun: time.Now(),
+					Name: name, Cron: "0 0 * * *", TZ: "UTC", NextRun: time.Now(),
 				}))
 				f.start(t)
 				s := take(t, f.model.opened)
@@ -51,7 +51,7 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		notes := make(chan string, 4)
 		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
-		for _, source := range []string{"chat:1", "schedule:daily:1", "watch:1", "wake:1"} {
+		for _, source := range []string{"chat:1", "schedule:daily:1", "watch:1", "alarm:1"} {
 			item := TaskItem("daily", source, "")
 			item.SourceKey = source
 			_, err := f.inbox.Enqueue(t.Context(), item)

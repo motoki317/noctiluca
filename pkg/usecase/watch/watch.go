@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
 	"github.com/motoki317/noctiluca/pkg/util/output"
@@ -20,7 +19,6 @@ import (
 type watcher struct {
 	life     lifecycle.Group
 	repo     domain.WatchRepository
-	inbox    domain.InboxRepository
 	notify   func()
 	mu       sync.Mutex
 	ctx      context.Context
@@ -28,8 +26,8 @@ type watcher struct {
 	failures chan error
 }
 
-func New(repo domain.WatchRepository, inbox domain.InboxRepository, notify func()) domain.Background {
-	return &watcher{repo: repo, inbox: inbox, notify: notify, failures: make(chan error, 1)}
+func New(repo domain.WatchRepository, notify func()) domain.Background {
+	return &watcher{repo: repo, notify: notify, failures: make(chan error, 1)}
 }
 
 func (w *watcher) Start(ctx context.Context) error {
@@ -85,36 +83,8 @@ func (w *watcher) complete(ctx context.Context, id int64, outcome string) error 
 
 func (w *watcher) Tools() []domain.Tool {
 	return []domain.Tool{
-		domain.Builtin("core", "wake_at", w.wake),
 		domain.Builtin("core", "watch", w.watch),
 	}
-}
-
-func (w *watcher) wake(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
-	_, ok := domain.ToolSessionFromContext(ctx)
-	if !ok {
-		return nil, errors.New("tool session is required")
-	}
-	var in struct {
-		At   time.Time `json:"at"`
-		Note string    `json:"note"`
-	}
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return nil, err
-	}
-	if in.At.IsZero() || in.Note == "" {
-		return nil, errors.New("at and note are required")
-	}
-	item := domain.InboxItem{SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation}
-	item.SourceKey = "wake:" + uuid.NewString()
-	item.ReadyAt = in.At
-	item.Payload.Input.Text = in.Note
-	id, err := w.inbox.Enqueue(ctx, item)
-	if err != nil {
-		return nil, err
-	}
-	w.notify()
-	return json.Marshal(map[string]int64{"id": id})
 }
 
 func (w *watcher) watch(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {

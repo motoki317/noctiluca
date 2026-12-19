@@ -116,12 +116,23 @@ func insertOwnerNotice(ctx context.Context, db executor, source, text string) er
 	return err
 }
 func (r *inboxRepository) Fire(ctx context.Context, schedule domain.Schedule, next time.Time, item *domain.InboxItem) error {
+	return r.fire(ctx, item, `UPDATE schedules SET next_run=? WHERE name=? AND next_run=?`, next.UTC(), schedule.Name, schedule.NextRun.UTC())
+}
+
+func (r *inboxRepository) FireAlarm(ctx context.Context, a domain.Alarm, next time.Time, item domain.InboxItem) error {
+	if next.IsZero() {
+		return r.fire(ctx, &item, `DELETE FROM alarms WHERE id=? AND next_run=?`, a.ID, a.NextRun.UTC())
+	}
+	return r.fire(ctx, &item, `UPDATE alarms SET next_run=? WHERE id=? AND next_run=?`, next.UTC(), a.ID, a.NextRun.UTC())
+}
+
+func (r *inboxRepository) fire(ctx context.Context, item *domain.InboxItem, query string, args ...any) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(ctx, `UPDATE schedules SET next_run=? WHERE name=? AND next_run=?`, next.UTC(), schedule.Name, schedule.NextRun.UTC())
+	result, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}

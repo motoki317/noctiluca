@@ -185,7 +185,7 @@ func TestRestScheduleIsAnOrdinaryProcedureInput(t *testing.T) {
 
 func TestRestRequiresAnActiveSession(t *testing.T) {
 	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
-	tool := r.Tools()[2]
+	tool := r.Tools()[3]
 	require.Equal(t, "session_rest", tool.Name)
 	_, err := tool.Handler(context.Background(), nil)
 	require.ErrorContains(t, err, "session context")

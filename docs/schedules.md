@@ -1,6 +1,6 @@
 # Schedules
 
-Each schedule sends the agent an input at set times, like a chat message: the [heartbeat](#heartbeat) for light upkeep, the nightly [rest](#rest) for a deeper review, and your own [cron](#cron) tasks.
+Each schedule sends the agent an input at set times, like a chat message: the [heartbeat](#heartbeat) for light upkeep, the nightly [rest](#rest) for a deeper review, and your own [alarms](#alarms).
 
 ## Add your own steps
 
@@ -26,24 +26,8 @@ At the time set by `cron` and `tz`, the agent [reviews the day’s work](referen
 | `cron` | When to rest, as five cron fields. Default `0 4 * * *`. |
 | `tz` | IANA time zone for `cron`. Default `UTC`. |
 
-## cron
+## Alarms
 
-Scheduled tasks. Each sends its prompt to the agent on schedule.
+Ask the agent to set an alarm for a specific time or a repeating schedule. Tell it what to do and where to post. For example, “Every day at 09:00 in Tokyo, post the morning summary in our team channel.”
 
-```yaml
-cron:
-  - name: morning
-    cron: '0 9 * * *'
-    tz: Asia/Tokyo
-    prompt: Post the morning summary.
-```
-
-| Key | Description |
-|---|---|
-| `name` | **Required.** Task name. `heartbeat` and `rest` are reserved. |
-| `cron` | **Required.** Five cron fields. |
-| `tz` | **Required.** IANA time zone. |
-| `prompt` | The text that the agent receives. |
-| `workdir` | A path shown to the agent in the task input as a hint. The model still runs in `model.workdir`. |
-
-The agent can also add and remove tasks with its `schedule_add` and `schedule_remove` tools. A task from the config returns on restart even if the agent removed it.
+noctiluca stores alarms in the database, so they survive a restart. The agent can [list and delete alarms](reference/tools.md#core-alarm-list) without changing the heartbeat or rest. A one-time alarm disappears when noctiluca queues its prompt. A repeating alarm advances to its next run.

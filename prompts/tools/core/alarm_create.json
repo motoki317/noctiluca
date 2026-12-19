@@ -1,0 +1,20 @@
+{
+  "description": "Get your prompt back as a new input at a set time, so that you act when you must. A new session can receive it, so write in the prompt what to do and where to post.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "description": "Give at, or cron and tz.",
+    "properties": {
+      "prompt": {"type": "string"},
+      "at": {"type": "string", "description": "One time, RFC3339 with an offset. The alarm deletes itself after it fires."},
+      "cron": {"type": "string", "description": "Five cron fields, to repeat."},
+      "tz": {"type": "string", "description": "IANA time zone for cron."}
+    },
+    "required": ["prompt"],
+    "oneOf": [
+      {"required": ["at"], "properties": {"cron": false, "tz": false}},
+      {"required": ["cron", "tz"], "properties": {"at": false}}
+    ],
+    "additionalProperties": false
+  }
+}

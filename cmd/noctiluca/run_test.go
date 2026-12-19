@@ -122,8 +122,6 @@ func TestRunAssemblyReplyAndShutdown(t *testing.T) {
       bot_token: {env: TEST_BOT_TOKEN}
 model: {command: [./claude]}
 heartbeat: {enabled: true}
-cron:
-  - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks}
 `+fmt.Sprintf("events: {listen: %q, token: {file: events-token}}\n", eventsAddr)), 0600))
 	c := loadRunTestConfig(t, path)
 	var logs bytes.Buffer
@@ -238,9 +236,8 @@ cron:
 	var names []string
 	for _, schedule := range schedules {
 		names = append(names, schedule.Name)
-		require.Equal(t, c.Model.Workdir, schedule.Workdir)
 	}
-	require.ElementsMatch(t, []string{domain.HeartbeatSchedule, "daily", domain.RestSchedule}, names)
+	require.ElementsMatch(t, []string{domain.HeartbeatSchedule, domain.RestSchedule}, names)
 }
 
 type blockingStartupTransport struct{ entered chan struct{} }

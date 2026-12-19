@@ -33,8 +33,6 @@ model: {command: [./claude, --config, ./settings]}
 memory: {dir: memories}
 database: {path: history.db}
 rest: {cron: '30 4 * * *', tz: Europe/London}
-cron:
-  - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: Check tasks, workdir: work}
 `)
 	t.Setenv("TEST_APP_TOKEN", "app-secret")
 	require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), "bot-token"), []byte("bot-secret\n"), 0600))
@@ -49,7 +47,6 @@ cron:
 	require.Equal(t, filepath.Join(filepath.Dir(path), "history.db"), c.Database.Path)
 	require.Equal(t, filepath.Join(filepath.Dir(path), "memories"), c.Memory.Dir)
 	require.Equal(t, []string{filepath.Join(filepath.Dir(path), "claude"), "--config", "./settings"}, c.Model.Command)
-	require.Equal(t, filepath.Join(filepath.Dir(path), "work"), c.Cron[0].Workdir)
 }
 
 func TestSecretReferencesDoNotExposeValues(t *testing.T) {
@@ -215,10 +212,11 @@ func TestMalformedEventsTokenDoesNotExposeValues(t *testing.T) {
 	}
 }
 
-func TestRemovedTimeoutConfig(t *testing.T) {
+func TestRemovedConfig(t *testing.T) {
 	_, err := loadConfig(writeConfig(t, slackEntry))
 	require.NoError(t, err)
 	for fields, want := range map[string]string{
+		"cron: []\n":                  "'' has invalid keys: cron",
 		"tasks: {timeout: 30m}\n":     "'' has invalid keys: tasks",
 		"model: {turn_timeout: 2h}\n": "'model' has invalid keys: turn_timeout",
 		"model: {idle_timeout: 1h}\n": "'model' has invalid keys: idle_timeout",
@@ -302,15 +300,6 @@ func TestDisabledHeartbeatIsRemoved(t *testing.T) {
 	require.Empty(t, jobs)
 }
 
-func TestReservedCronNames(t *testing.T) {
-	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		c, err := loadConfig(writeConfig(t, slackEntry+"cron:\n  - {name: "+name+", cron: '0 4 * * *', tz: UTC, prompt: run}\n"))
-		require.NoError(t, err)
-		_, err = c.validateRun()
-		require.ErrorContains(t, err, "reserved cron names")
-	}
-}
-
 func TestModelWorkdirDefault(t *testing.T) {
 	t.Setenv("TEST_APP_TOKEN", "xapp-fake")
 	t.Setenv("TEST_BOT_TOKEN", "xoxb-fake")
@@ -327,17 +316,9 @@ func TestModelWorkdirDefault(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, files)
 }
-func TestCronConfigRequiresFiveFields(t *testing.T) {
-	c, err := loadConfig(writeConfig(t, slackEntry+"cron: [{name: test, cron: '@daily', tz: UTC, prompt: run}]\n"))
+func TestRestRequiresFiveFields(t *testing.T) {
+	c, err := loadConfig(writeConfig(t, slackEntry+"rest: {cron: '@daily'}\n"))
 	require.NoError(t, err)
 	_, err = c.validateRun()
 	require.ErrorContains(t, err, "five fields")
-}
-
-func TestCronConfigRejectsUnknownKey(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, slackEntry+`cron:
-  - {name: daily, cron: '0 9 * * *', tz: UTC, prompt: run, nextrun: 2026-01-01T00:00:00Z}
-`))
-	require.ErrorContains(t, err, "invalid config")
-	require.ErrorContains(t, err, "invalid keys: nextrun")
 }

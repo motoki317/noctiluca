@@ -1,10 +1,10 @@
 # How noctiluca works
 
-One agent handles every conversation, scheduled task and background result in one session. It runs one turn at a time. A turn can cover several inputs.
+One agent handles every conversation, procedure, alarm and background result in one session. It runs one turn at a time. A turn can cover several inputs.
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 264" role="img" aria-labelledby="flow-title flow-desc" style="display:block;width:100%;max-width:540px;margin:24px auto">
   <title id="flow-title">How inputs reach the agent</title>
-  <desc id="flow-desc">Chat, schedules, webhooks, watch, wake_at and continuations share one inbox. One session passes inputs to the model, which posts through messaging tools.</desc>
+  <desc id="flow-desc">Chat, procedures, webhooks, watches, alarms and continuations share one inbox. One session passes inputs to the model, which posts through messaging tools.</desc>
   <defs>
     <marker id="flow-arrow" viewBox="0 0 8 8" markerWidth="5" markerHeight="5" refX="7" refY="4" orient="auto">
       <path d="M0 0 8 4 0 8Z" fill="currentColor"/>
@@ -35,10 +35,10 @@ One agent handles every conversation, scheduled task and background result in on
   </g>
   <g text-anchor="middle" font-size="16" fill="currentColor">
     <text x="75" y="28">Chat</text>
-    <text x="75" y="72">Schedules</text>
+    <text x="75" y="72">Procedures</text>
     <text x="75" y="116">Webhook</text>
     <text x="75" y="160" font-family="var(--vp-font-family-mono)">watch</text>
-    <text x="75" y="204" font-family="var(--vp-font-family-mono)">wake_at</text>
+    <text x="75" y="204">Alarms</text>
     <text x="75" y="248">Continuation</text>
     <text x="338" y="28" font-weight="600">One inbox</text>
     <text x="338" y="102" font-weight="600">One session</text>
@@ -56,7 +56,7 @@ When a chat connection opens, noctiluca catches up from the last stored message 
 ## From a message to a reply
 
 1. The chat adapter filters thread replies and reactions. noctiluca checks the [sender and conversation rules](platforms/#trust) and queues accepted messages in SQLite. It checks access again before delivery.
-2. The inbox dispatches ready inputs in order of ready time, then insertion. A scheduled task has no special priority. noctiluca adds the [input header](reference/prompts.md#chat), including the sender, conversation and IDs the agent needs to reply.
+2. The inbox dispatches ready inputs in order of ready time, then insertion. Procedures and alarms have no special priority. noctiluca adds the [input header](reference/prompts.md#chat), including the sender, conversation and IDs the agent needs to reply.
 3. If no model session is open, noctiluca opens or resumes one with the [session instructions](reference/prompts.md#session-instructions). It reads memory when it opens the session, not on each message.
 4. The model decides what to do. The agent posts to chat through messaging tools. The model's final text stays private.
 
@@ -68,10 +68,9 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 |---|---|
 | [Heartbeat](schedules.md#heartbeat) | A [light upkeep pass](reference/prompts.md#heartbeat) over followups, cleanup and memory. |
 | [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `session_rest` to close the session once idle. The next input starts fresh. |
-| [Cron](schedules.md#cron) | The task's prompt at the scheduled time. |
+| [Alarm](schedules.md#alarms) | The prompt at the requested time, once or on a repeating schedule. |
 | [Webhook](events.md) | The event name, time and request body. |
 | [`watch`](reference/tools.md#core-watch) | The command, exit code or timeout, and output tail. Every watch has a timeout (1s to 168h). |
-| [`wake_at`](reference/tools.md#core-wake-at) | The note at the requested time, even across a restart. |
 | [Background subagent](reference/prompts.md#model-adapters) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
 
 ## Compaction
