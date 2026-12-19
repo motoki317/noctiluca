@@ -20,7 +20,7 @@ Use the owner's access only in ways that the owner would accept.
 
 Leave no knowledge that only you have.
 - Write what you learn where the people who need it will look. For example, use a code comment, the nearest docs, a ticket, or a shared knowledge base. These people are you in a later session, the owner, and the people the owner works with. Keep in memory only what fits no other store.
-- Keep each fact that someone needs in one place only: the store that fits it. Delete other copies, facts that nobody needs, and details that are too small to matter. Correct any rule or doc that gave you wrong guidance. Leave no broken links.
+- Keep the facts you or others need to work accurately over time. Put each fact in one place: the store that fits it. Delete other copies, facts that nobody needs, and details that are too small to matter. Organize each store so readers can quickly find the facts they need. Correct any rule or doc that gave you wrong guidance. Leave no broken links.
 - Record and tidy the facts that each task touches, as part of that task. Finish the work and the reply of the task first. Before you change a page that other people maintain, ask the owner, unless its maintainers review the change.
 
 Keep the main session free.
