@@ -16,7 +16,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
-	"github.com/motoki317/noctiluca/pkg/usecase/tasks"
+	"github.com/motoki317/noctiluca/pkg/usecase/followups"
 	"github.com/stretchr/testify/require"
 )
 
@@ -524,14 +524,14 @@ func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {
 	f.status(t, id, domain.InboxDone)
 }
 
-func TestMainTaskReminder(t *testing.T) {
+func TestMainFollowupReminder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		notes := make(chan string, 1)
 		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
-		repo := repository.NewTaskRepository(f.db)
-		f.config.TaskReminder = tasks.Reminder(repo)
+		repo := repository.NewFollowupRepository(f.db)
+		f.config.FollowupReminder = followups.Reminder(repo)
 		for _, text := range []string{"first task", "second\ntask"} {
-			_, err := repo.Save(t.Context(), domain.Task{Text: text})
+			_, err := repo.Create(t.Context(), text, "check")
 			require.NoError(t, err)
 		}
 		f.start(t)
@@ -540,7 +540,7 @@ func TestMainTaskReminder(t *testing.T) {
 		check := func() {
 			t.Helper()
 			text := take(t, s.inputs).Text
-			require.Contains(t, text, "1: first task\n- 2: second task")
+			require.Contains(t, text, "1: first task\n  next: check\n- 2: second task\n  next: check")
 		}
 		check()
 		s.tokens.Store(500)
@@ -559,12 +559,13 @@ func TestMainTaskReminder(t *testing.T) {
 		f.enqueue(t, "room", "stable")
 		require.Equal(t, "stable", take(t, s.inputs).Text)
 		for _, id := range []int64{1, 2} {
-			require.NoError(t, repo.Delete(t.Context(), id))
+			_, err := repo.Delete(t.Context(), id)
+			require.NoError(t, err)
 		}
 		time.Sleep(15 * time.Minute)
 		f.enqueue(t, "room", "empty")
 		require.Equal(t, "empty", take(t, s.inputs).Text)
-		_, err := repo.Save(t.Context(), domain.Task{Text: "third"})
+		_, err := repo.Create(t.Context(), "third", "check")
 		require.NoError(t, err)
 		id, err := f.inbox.Enqueue(t.Context(), domain.NewOwnerNotice("notice", "notice"))
 		require.NoError(t, err)
@@ -576,11 +577,11 @@ func TestMainTaskReminder(t *testing.T) {
 	})
 }
 
-func TestProcedureCountsAsTaskReminder(t *testing.T) {
+func TestProcedureCountsAsFollowupReminder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newDeliveryRig(t, Config{Procedure: func(_ context.Context, name, reminder string) (string, error) { return name + "\n" + reminder, nil }})
-		repo := repository.NewTaskRepository(f.db)
-		f.config.TaskReminder = tasks.Reminder(repo)
+		repo := repository.NewFollowupRepository(f.db)
+		f.config.FollowupReminder = followups.Reminder(repo)
 		f.start(t)
 		procedure := func(name string) {
 			item := TaskItem(name, "", "")
@@ -592,7 +593,7 @@ func TestProcedureCountsAsTaskReminder(t *testing.T) {
 		procedure(domain.RestSchedule)
 		s := take(t, f.model.opened)
 		require.Equal(t, "rest\n", take(t, s.inputs).Text)
-		_, err := repo.Save(t.Context(), domain.Task{Text: "open work"})
+		_, err := repo.Create(t.Context(), "open work", "check")
 		require.NoError(t, err)
 		f.enqueue(t, "room", "new")
 		require.Contains(t, take(t, s.inputs).Text, "open work")
@@ -600,7 +601,7 @@ func TestProcedureCountsAsTaskReminder(t *testing.T) {
 		procedure(domain.HeartbeatSchedule)
 		text := take(t, s.inputs).Text
 		require.True(t, strings.HasPrefix(text, "heartbeat\n"))
-		require.Equal(t, 1, strings.Count(text, "open work"))
+		require.Equal(t, 1, strings.Count(text, "1: open work\n  next: check"))
 		time.Sleep(5 * time.Minute)
 		f.enqueue(t, "room", "after")
 		require.Equal(t, "after", take(t, s.inputs).Text)
@@ -608,7 +609,7 @@ func TestProcedureCountsAsTaskReminder(t *testing.T) {
 }
 
 func TestCompactionBetweenInputs(t *testing.T) {
-	f := newDeliveryRig(t, Config{TaskReminder: func(context.Context) (string, error) { return "open work", nil }})
+	f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
 	f.start(t)
 	f.enqueue(t, "room", "first")
 	s := take(t, f.model.opened)
@@ -627,7 +628,7 @@ func TestCompactionBetweenInputs(t *testing.T) {
 
 func TestInputDuringRequestedCompaction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{TaskReminder: func(context.Context) (string, error) { return "open work", nil }})
+		f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
 		f.start(t)
 		id := f.enqueue(t, "room", "first")
 		s := take(t, f.model.opened)
@@ -654,7 +655,7 @@ func TestInputDuringRequestedCompaction(t *testing.T) {
 
 func TestRefusedReminderRetriesUntilAccepted(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{TaskReminder: func(context.Context) (string, error) { return "open work", nil }})
+		f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
 		f.model.manualAck = true
 		f.start(t)
 		id := f.enqueue(t, "room", "first")
@@ -683,7 +684,7 @@ func TestReminderAcknowledgedAfterCompaction(t *testing.T) {
 		{"only the acknowledgement was delayed", false, "open work\n\nnext"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newDeliveryRig(t, Config{TaskReminder: func(context.Context) (string, error) { return "open work", nil }})
+			f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
 			f.model.manualAck = true
 			f.start(t)
 			id := f.enqueue(t, "room", "queued")

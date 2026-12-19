@@ -16,27 +16,27 @@ import (
 )
 
 const (
-	operationTimeout       = 30 * time.Minute
-	defaultRetryDelay      = time.Second
-	defaultMaxAttempts     = 3
-	compactNudgeTokens     = 200000
-	taskReminderInterval   = 15 * time.Minute
-	modelProcessExited     = "model process exited"
-	ownerNoticeSent        = "owner notice sent"
-	restCompletedAtIdle    = "rest"
-	reconcilerShuttingDown = "shutdown"
+	operationTimeout         = 30 * time.Minute
+	defaultRetryDelay        = time.Second
+	defaultMaxAttempts       = 3
+	compactNudgeTokens       = 200000
+	followupReminderInterval = 15 * time.Minute
+	modelProcessExited       = "model process exited"
+	ownerNoticeSent          = "owner notice sent"
+	restCompletedAtIdle      = "rest"
+	reconcilerShuttingDown   = "shutdown"
 )
 
 type Config struct {
-	Workdir      string
-	Accept       func(domain.SessionContext) bool
-	RetryDelay   time.Duration
-	MaxAttempts  int
-	Prompt       domain.PromptAssembler
-	Prepare      func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	Procedure    func(context.Context, string, string) (string, error)
-	TaskReminder func(context.Context) (string, error)
-	NotifyOwner  func(context.Context, string) error
+	Workdir          string
+	Accept           func(domain.SessionContext) bool
+	RetryDelay       time.Duration
+	MaxAttempts      int
+	Prompt           domain.PromptAssembler
+	Prepare          func(context.Context, domain.InboxItem) (domain.UserInput, error)
+	Procedure        func(context.Context, string, string) (string, error)
+	FollowupReminder func(context.Context) (string, error)
+	NotifyOwner      func(context.Context, string) error
 }
 
 type Reconciler struct {
@@ -334,8 +334,8 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			procedure := r.config.Procedure != nil && item.Payload.Procedure != ""
 			var reminder string
 			if procedure {
-				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
-					reminder, err = r.config.TaskReminder(prepareCtx)
+				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
+					reminder, err = r.config.FollowupReminder(prepareCtx)
 				}
 				if err == nil {
 					input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure, reminder)
@@ -382,7 +382,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
-				if p.key == domain.MainSessionKey && r.config.TaskReminder != nil {
+				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
 					if compacted.Swap(false) || (tokens > 0 && tokens < lastTokens) {
 						clear(pendingReminders)
 						lastReminder = time.Time{}
@@ -391,8 +391,8 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					if tokens > 0 {
 						lastTokens = tokens
 					}
-					if !procedure && len(pendingReminders) == 0 && time.Since(lastReminder) >= taskReminderInterval {
-						reminder, err = r.config.TaskReminder(ctx)
+					if !procedure && len(pendingReminders) == 0 && time.Since(lastReminder) >= followupReminderInterval {
+						reminder, err = r.config.FollowupReminder(ctx)
 						if reminder != "" {
 							input.Text = reminder + "\n\n" + input.Text
 						}

@@ -66,7 +66,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 
 | Trigger | What the agent receives |
 |---|---|
-| [Heartbeat](schedules.md#heartbeat) | A [light upkeep pass](reference/prompts.md#heartbeat) over open tasks, cleanup and memory. |
+| [Heartbeat](schedules.md#heartbeat) | A [light upkeep pass](reference/prompts.md#heartbeat) over followups, cleanup and memory. |
 | [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `session_rest` to close the session once idle. The next input starts fresh. |
 | [Cron](schedules.md#cron) | The task's prompt at the scheduled time. |
 | [Webhook](events.md) | The event name, time and request body. |
@@ -78,7 +78,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 
 When Claude Code or agy reports at least 200,000 context tokens, noctiluca adds a [context notice](reference/prompts.md#context) to the next input. The model chooses a break to call `session_compact`. The CLI summarizes the session between turns. FreeHand manages its own transcript.
 
-To restore context, noctiluca includes every open task on the first input of a new or resumed session, after a successful compaction and whenever the reported context shrinks. It ignores zero readings because they can mean the size is unknown. Otherwise, it includes the list on the next input after 15 minutes. Heartbeat and rest always include the list and reset the interval when it is nonempty.
+To restore context, noctiluca includes every followup on the first input of a new or resumed session, after a successful compaction and whenever the reported context shrinks. It ignores zero readings because they can mean the size is unknown. Otherwise, it includes the list on the next input after 15 minutes. Heartbeat and rest always include the list and reset the interval when it is nonempty.
 
 ## Shutdown and restart
 

@@ -32,8 +32,8 @@ type Memory struct {
 type File struct{ Name, Text string }
 
 type Inventory struct {
-	Files []Entry
-	Tasks string
+	Files     []Entry
+	Followups string
 }
 
 type Entry struct {

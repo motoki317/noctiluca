@@ -3,11 +3,12 @@
 Do a deep upkeep pass over your open tasks and memory. Cover this whole session, not only what you noticed.
 
 1. Read core.md and the rest steps that it links to.
-2. For each task in the list below, do its next step if nothing blocks it. Delete each task whose work is done, and clean up what you started for it.
+
+{{template "inventory.md" .}}
 
 ## Facts
 
-Tidy the facts from this whole session, in memory and in the stores that you touched. Also examine part of the rest of your memory, so that over many rests you examine every fact. Start with core.md and the files with the oldest read dates in the list below.
+Tidy the facts from this whole session, in memory and in the stores that you touched. Also examine part of the rest of your memory, so that over many rests you examine every fact. Start with core.md and the files with the oldest read dates in the list above.
 When you move a fact, finish the move to its new store in the same rest.
 Make each teaching and correction from this session a principle, if it is not one yet.
 

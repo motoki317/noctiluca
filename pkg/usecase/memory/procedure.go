@@ -47,6 +47,6 @@ func Procedure(store domain.MemoryStore, events domain.EventRepository) func(con
 			}
 			files = append(files, file)
 		}
-		return prompts.Render(name, nil) + "\n\n" + prompts.Render("inventory", prompts.Inventory{Files: files, Tasks: reminder}) + "\n", nil
+		return prompts.Render(name, prompts.Inventory{Files: files, Followups: reminder}) + "\n", nil
 	}
 }

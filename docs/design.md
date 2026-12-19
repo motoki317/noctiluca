@@ -16,7 +16,7 @@ noctiluca sends every conversation, scheduled task, and background result to [on
 
 The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work.
 
-To continue the same work across a restart, rest or compaction, noctiluca keeps open tasks in SQLite. Each task links to the conversation that holds the details. A task stays on the list even while the agent waits for someone else. [Reminders](overview.md#compaction) bring the list back into context.
+To continue the same work across a restart, rest or compaction, noctiluca keeps followups in SQLite. Each followup records who is owed what and links to the request. The request cannot change after creation, and the agent updates only the next step. [Reminders](overview.md#compaction) bring the list back into context.
 
 ## Memory: leave no knowledge that only the agent has {#memory}
 

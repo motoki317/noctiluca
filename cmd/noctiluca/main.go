@@ -120,13 +120,13 @@ func newRootCommand() *cobra.Command {
 			return errors.New("MCP server is not configured")
 		},
 	})
-	task := &cobra.Command{
-		Use: "task", Short: "Inspect the agent's open tasks", Args: cobra.NoArgs,
+	followup := &cobra.Command{
+		Use: "followup", Short: "Inspect the agent's open followups", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	task.AddCommand(&cobra.Command{
+	followup.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "List open tasks in ID order",
+		Short: "List open followups in ID order",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			config, err := loadConfig(configPath)
@@ -138,19 +138,19 @@ func newRootCommand() *cobra.Command {
 				return err
 			}
 			defer db.Close()
-			tasks, err := repository.NewTaskRepository(db).List(cmd.Context())
+			followups, err := repository.NewFollowupRepository(db).List(cmd.Context())
 			if err != nil {
-				return fmt.Errorf("list tasks in %s: %w", config.Database.Path, err)
+				return fmt.Errorf("list followups in %s: %w", config.Database.Path, err)
 			}
-			for _, task := range tasks {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n", task.ID, task.Text); err != nil {
+			for _, followup := range followups {
+				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n  next: %s\n", followup.ID, followup.Request, followup.Next); err != nil {
 					return err
 				}
 			}
 			return nil
 		},
 	})
-	root.AddCommand(task, newToolCommand())
+	root.AddCommand(followup, newToolCommand())
 	return root
 }
 

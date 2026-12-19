@@ -1,5 +1,5 @@
 {
-  "description": "List every open task with its id and text. Use it when the latest task reminder is not in your context.",
+  "description": "List your followups.",
   "readOnly": true,
   "inputSchema": {
     "type": "object",

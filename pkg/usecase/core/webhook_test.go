@@ -65,7 +65,7 @@ func TestCoreShutdownBeforeStart(t *testing.T) {
 	c, err := New(Config{EventsListen: addr, EventsToken: "test-event-token"},
 		[]Messaging{{Name: "test", Owner: "owner", Adapter: &fakeMessaging{}}},
 		&fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{},
-		nil, &unusedSchedules{}, &unusedWatches{}, repository.NewTaskRepository(nil), shutdownErrorExternal{err: externalErr}, nil, &unusedInbox{})
+		nil, &unusedSchedules{}, &unusedWatches{}, repository.NewFollowupRepository(nil), shutdownErrorExternal{err: externalErr}, nil, &unusedInbox{})
 	require.NoError(t, err)
 	require.ErrorIs(t, c.Shutdown(t.Context()), externalErr)
 	require.ErrorContains(t, c.Start(t.Context()), "core is stopped")

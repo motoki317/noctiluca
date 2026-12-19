@@ -1,0 +1,13 @@
+{
+  "description": "Record a task so that you can continue it after a restart, the nightly rest, or compaction.",
+  "readOnly": false,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "request": {"type": "string", "description": "Who is owed what, with a link to the request. It cannot change later."},
+      "next": {"type": "string", "description": "Your next step."}
+    },
+    "required": ["request", "next"],
+    "additionalProperties": false
+  }
+}

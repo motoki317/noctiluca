@@ -38,13 +38,13 @@ Claude Code appends `claude.md` to the subagent's system prompt. In `claude -p`,
 
 ## Inputs
 
-Each input starts with any applicable prefixes in this order: [FreeHand mid-turn notice](#freehand-queued), [task reminder](#task-reminder), [context notice](#context), then [previous delivery error](#retry). noctiluca then appends the parts for the input type:
+Each input starts with any applicable prefixes in this order: [FreeHand mid-turn notice](#freehand-queued), [followup reminder](#followup-reminder), [context notice](#context), then [previous delivery error](#retry). noctiluca then appends the parts for the input type:
 
 | Input | Parts in reading order |
 |---|---|
 | Owner DM or channel post | [Chat header](#chat) with the [Slack](#slack-location), [Discord](#discord-location) or [traQ](#traq-location) location, then message text and any [attachment references](#attachments). |
 | Reaction or Slack button click | Same header, then the reaction on [Slack](#slack-reaction), [Discord](#discord-reaction) or [traQ](#traq-reaction), or a [Slack click](#slack-click). |
-| Heartbeat or rest | [Scheduled task header](#task), [heartbeat](#heartbeat) or [rest](#rest) procedure, then [memory inventory](#inventory) and open tasks. |
+| Heartbeat or rest | [Scheduled task header](#task), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups and memory inventory](#inventory). |
 | Cron | [Scheduled task header](#task), then the configured prompt. If it differs from `model.workdir`, the task's working directory appears as a hint. |
 | Webhook | [Event header](#event), then the request body. |
 | `watch` | [Result](#watch) with a [cut notice](#watch-cut) before the output if needed. |
@@ -53,11 +53,11 @@ Each input starts with any applicable prefixes in this order: [FreeHand mid-turn
 
 FreeHand separates inputs in a batch with `---`. The mid-turn notice applies to chat messages sent during the previous turn unless the header already places the message before a later reply.
 
-<!-- prompts: inputs/freehand-queued inputs/task-reminder inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/task inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
+<!-- prompts: inputs/freehand-queued inputs/followup-reminder inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/task inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
 
 ## Procedures
 
-The scheduler stores the text of `procedure.md` in the queue. At delivery, noctiluca replaces it with the procedure, the sizes and last read dates of memory files outside `owner/`, and the [task list](../overview.md#compaction) instead of a separate reminder. The procedures ask the agent to read `core.md` again.
+The scheduler stores the text of `procedure.md` in the queue. At delivery, noctiluca replaces it with the procedure, the sizes and last read dates of memory files outside `owner/`, and the [followups](../overview.md#compaction) instead of a separate reminder. The procedures ask the agent to read `core.md` again.
 
 <!-- prompts: procedures/procedure procedures/heartbeat procedures/rest procedures/inventory -->
 

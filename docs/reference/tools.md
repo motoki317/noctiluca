@@ -10,6 +10,6 @@ The agent runs `noctiluca tool list NAME` to read a tool's description and input
 
 [External MCP servers](../mcp-servers.md) supply their own descriptions and schemas at runtime. Their tools appear in `noctiluca tool list` as `server_tool`, not in the session prompt. See [MCP form instructions](prompts.md#external-mcp-tools).
 
-To see open tasks outside a session, use [`noctiluca task list`](../configuration.md#database-path).
+To see followups outside a session, use [`noctiluca followup list`](../configuration.md#database-path).
 
 <!-- tools -->

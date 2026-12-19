@@ -50,9 +50,9 @@ noctiluca trims surrounding whitespace and stops at startup if the value is empt
 
 ### database.path
 
-The SQLite database that holds the inbox, open tasks, schedules, sessions, and MCP logins. Default `noctiluca.db`.
+The SQLite database that holds the inbox, followups, schedules, sessions, and MCP logins. Default `noctiluca.db`.
 
-To see open tasks from a terminal, run `noctiluca task list` with the same config as `run`. It reads the database without changing it, even while the agent runs, and prints `<id>: <text>` in ID order.
+To see followups from a terminal, run `noctiluca followup list` with the same config as `run`. It reads the database without changing it, even while the agent runs, and prints `<id>: <request>` followed by `  next: <next>` on the next line, in ID order.
 
 ### log.level
 
