@@ -2,7 +2,6 @@
   "description": "Run a shell command outside your turn and get its result as a new input, so that a wait can outlive the turn. It works where the model CLI's own background task would stop or would keep the session from resting. The input shows the command, its exit code or timeout, and the end of its output. A new session can receive it, so put the purpose and where to post in the command. A restart stops the command, and the input says so.",
   "readOnly": false,
   "inputSchema": {
-    "description": "timeout is a Go duration from 1s to 168h, such as 30m.",
     "type": "object",
     "properties": {
       "command": {
