@@ -223,3 +223,51 @@ func TestUploadRejectsInvalidInput(t *testing.T) {
 		})
 	}
 }
+
+func TestUploadWaitsForShare(t *testing.T) {
+	for _, name := range []string{"delayed", "timeout"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "report.txt")
+				require.NoError(t, os.WriteFile(path, []byte("report"), 0600))
+				var completed time.Time
+				visible := false
+				handler := uploadTransport(func(w http.ResponseWriter, r *http.Request) {
+					switch r.URL.Path {
+					case "/files.getUploadURLExternal":
+						_, _ = io.WriteString(w, `{"ok":true,"file_id":"F1","upload_url":"https://example.test/upload"}`)
+					case "/upload":
+						_, _ = io.WriteString(w, "ok")
+					case "/files.completeUploadExternal":
+						require.Zero(t, completed)
+						completed = time.Now()
+						_, _ = io.WriteString(w, `{"ok":true,"files":[{"id":"F1"}]}`)
+					case "/files.info":
+						visible = name == "delayed" && time.Since(completed) >= time.Second
+						if !visible {
+							_, _ = io.WriteString(w, `{"ok":true,"file":{"id":"F1","permalink":"https://example.test/file","shares":{"private":{"DOTHER":[{"ts":"1"}],"DTEST":[{"ts":"2","thread_ts":"1"}]}}}}`)
+							return
+						}
+						_, _ = io.WriteString(w, `{"ok":true,"file":{"shares":{"private":{"DTEST":[{"ts":"3","thread_ts":"3"}]}}}}`)
+					case "/conversations.info":
+						_, _ = io.WriteString(w, `{"ok":false,"error":"missing_scope"}`)
+					default:
+						t.Fatalf("unexpected API %s", r.URL.Path)
+					}
+				})
+				db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
+				require.NoError(t, err)
+				defer db.Close()
+				a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test"}, repository.NewEventRepository(db), sdk.OptionAPIURL("https://example.test/"), sdk.OptionHTTPClient(&http.Client{Transport: handler}))
+				require.NoError(t, err)
+				_, err = a.sendTool(t.Context(), toolInput{Channel: "DTEST", Paths: []string{path}})
+				if name == "timeout" {
+					require.ErrorContains(t, err, "deadline exceeded")
+					return
+				}
+				require.NoError(t, err)
+				require.True(t, visible)
+			})
+		})
+	}
+}

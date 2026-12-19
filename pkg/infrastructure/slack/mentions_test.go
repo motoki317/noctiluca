@@ -318,7 +318,9 @@ func TestMentionCaptions(t *testing.T) {
 					fmt.Fprint(w, membersJSON)
 				case "/conversations.replies":
 					fmt.Fprint(w, `{"ok":true,"messages":[]}`)
-				case "/conversations.info", "/files.info":
+				case "/files.info":
+					fmt.Fprint(w, `{"ok":true,"file":{"shares":{"public":{"C_TEST":[{"ts":"2","thread_ts":"1"}]}}}}`)
+				case "/conversations.info":
 					fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
 				default:
 					writes = append(writes, r.URL.Path)
