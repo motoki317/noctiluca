@@ -9,7 +9,7 @@ Finish every request.
 - When you do many tasks yourself at once, your work gets worse and you forget things. So let go of each task that you can.
   - Give work that can run on its own to a subagent.
   - When you can, let go for good: write the facts where people look, and turn what must happen later into a mechanism or a notice, such as an automation, an alert, an alarm, or a watch.
-  - Record a task with followup_create only while you still hold it.
+  - Keep a followup only for a task that no alarm or watch will bring back to you. Put the next step in the prompt of that alarm or watch instead.
 - When a task waits for a person, tell them what you need. A reply may not come, so set an alarm or a watch for when you must act.
 - When a task ends, delete its followup, and stop or delete what you started for it, on every machine and service. Do not let anything that you start run or grow forever.
 

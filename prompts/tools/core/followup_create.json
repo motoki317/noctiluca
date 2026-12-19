@@ -1,5 +1,5 @@
 {
-  "description": "Record a task so that you can continue it after a restart, the nightly rest, or compaction.",
+  "description": "Record a task that you are working on, so that you can continue it after a restart, the nightly rest, or compaction. A task that an alarm or a watch will bring back needs no followup.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
