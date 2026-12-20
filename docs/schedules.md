@@ -10,7 +10,7 @@ You can also edit `core.md` yourself. Commit the change in the memory directory.
 
 ## heartbeat
 
-At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks forward, cleans up finished work, and tidies any misplaced, duplicated, or unneeded facts it noticed.
+At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks forward and cleans up finished work. Then it continues organizing memory and the facts it wrote in other stores, from where the last heartbeat or rest left off.
 
 | Key | Description |
 |---|---|
@@ -19,7 +19,7 @@ At each [heartbeat](reference/prompts.md#heartbeat), the agent moves open tasks 
 
 ## rest
 
-At the time set by `cron` and `tz`, the agent [reviews the day’s work](reference/prompts.md#rest), updates memory, and closes the session so the next input starts fresh.
+At the time set by `cron` and `tz`, the agent [reviews the day’s work](reference/prompts.md#rest), reorganizes facts, and closes the session so the next input starts fresh.
 
 | Key | Description |
 |---|---|

@@ -31,15 +31,7 @@ type Memory struct {
 
 type File struct{ Name, Text string }
 
-type Inventory struct {
-	Files     []Entry
-	Followups string
-}
-
-type Entry struct {
-	Path, Read string
-	Bytes      int
-}
+type Inventory struct{ Followups string }
 
 type Context struct{ Tokens, Threshold int }
 

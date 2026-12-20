@@ -122,7 +122,7 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	}
 	agent, err := core.New(core.Config{
 		Workdir: config.Model.Workdir,
-		Jobs:    run.jobs, Procedure: memoryusecase.Procedure(store, events),
+		Jobs:    run.jobs, Procedure: memoryusecase.Procedure,
 		EventsListen: config.Events.Listen, EventsToken: run.eventsToken,
 	}, messaging, model, hub, events, repository.NewSessionRepository(db), nil,
 		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), repository.NewFollowupRepository(db), external, store, repository.NewInboxRepository(db))

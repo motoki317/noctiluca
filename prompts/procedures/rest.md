@@ -8,7 +8,7 @@ Read core.md and the rest steps it links to.
 
 Tidy this session's facts in memory and the stores you used.
 - Turn any remaining teachings and corrections into principles.
-- Over successive rests, review every fact in memory and shared docs you wrote or maintain. Start with core.md and the memory files with the oldest read dates.
+- Over successive rests, read all of memory and the facts you wrote or maintain in other stores, and reorganize them as "Keep useful facts where readers look" says.
 - When you move a fact, finish the move to its new store in this rest.
 
 Preserve details people still need.
