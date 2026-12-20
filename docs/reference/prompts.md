@@ -44,7 +44,7 @@ Each input starts with any applicable prefixes in this order: [FreeHand mid-turn
 |---|---|
 | Owner DM or channel post | [Chat header](#chat) with the [Slack](#slack-location), [Discord](#discord-location) or [traQ](#traq-location) location, then message text and any [attachment references](#attachments). |
 | Reaction or Slack button click | Same header, then the reaction on [Slack](#slack-reaction), [Discord](#discord-reaction) or [traQ](#traq-reaction), or a [Slack click](#slack-click). |
-| Heartbeat or rest | [Schedule header](#schedule), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups and memory inventory](#inventory). |
+| Heartbeat or rest | [Schedule header](#schedule), [heartbeat](#heartbeat) or [rest](#rest) procedure with [followups](#inventory). |
 | Alarm | [Schedule header](#schedule) with the alarm ID, then the prompt. |
 | Webhook | [Event header](#event), then the request body. |
 | `watch_create` | [Result](#watch) with a [cut notice](#watch-cut) before the output if needed. |
@@ -56,7 +56,7 @@ FreeHand separates inputs in a batch with `---`. The mid-turn notice applies to 
 
 ## Procedures
 
-The scheduler stores the text of `procedure.md` in the queue. At delivery, noctiluca replaces it with the procedure, the sizes and last read dates of memory files outside `owner/`, and the [followups](../overview.md#compaction) instead of a separate reminder. The procedures ask the agent to read `core.md` again.
+The scheduler stores the text of `procedure.md` in the queue. At delivery, noctiluca replaces it with the procedure and the [followups](../overview.md#compaction) instead of a separate reminder. The procedures ask the agent to read `core.md` again.
 
 <!-- prompts: procedures/procedure procedures/heartbeat procedures/rest procedures/inventory -->
 

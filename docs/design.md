@@ -22,6 +22,6 @@ To continue the same work across a restart, rest or compaction, noctiluca keeps 
 
 The agent writes what it learns where the people who need it will look. Examples are a code comment, the nearest docs, a ticket, or a shared knowledge base. These people are the agent in a later session, you, and the people you work with. Its own [memory](memory.md) holds only what fits no other store, because only the agent reads it.
 
-In each store, the agent keeps each fact that someone needs once, and deletes the rest. It tidies the facts that each task touches as part of that task, after the work and the reply. It asks you before it changes a page that someone else maintains. The [heartbeat and the nightly rest](schedules.md) tidy facts in the same way.
+In each store, the agent keeps each fact that someone needs once, and deletes the rest. It tidies the facts that each task touches as part of that task, after the work and the reply. It asks you before it changes a page that someone else maintains. The [heartbeat and the nightly rest](schedules.md) keep organizing all the facts it wrote. It judges each fact by reading it and by how real work used it, not by its age or size.
 
 `core.md` holds the principles the agent has learned and where to look first. It also holds each store's role, unless [you set the roles in `owner/`](memory.md#tell-the-agent-who-it-is-and-who-you-are).
