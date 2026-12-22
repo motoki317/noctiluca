@@ -43,6 +43,7 @@ func TestBroadcastUpload(t *testing.T) {
 		extension   string
 		text        string
 		filename    string
+		choices     bool
 		failures    []string
 		cancelAfter time.Duration
 		wantError   string
@@ -50,7 +51,7 @@ func TestBroadcastUpload(t *testing.T) {
 		wantWait    time.Duration
 	}{
 		{name: "png", extension: "png", text: "「**photo**」\n- A & B", wantPosts: 1},
-		{name: "jpg", extension: "jpg", text: "**photo**", wantPosts: 1},
+		{name: "jpg with choices", choices: true, extension: "jpg", text: "**photo**", wantPosts: 1},
 		{name: "gif without caption", extension: "gif", wantPosts: 1},
 		{name: "literal filename", extension: "png", filename: "<!channel>&.png", wantPosts: 1},
 		{name: "caption at limit", extension: "png", text: strings.Repeat("界&", 6000), wantPosts: 1},
@@ -121,12 +122,15 @@ func TestBroadcastUpload(t *testing.T) {
 						require.Equal(t, "false", r.PostForm.Get("unfurl_media"))
 						require.NotContains(t, r.Form, "text")
 						require.NotContains(t, r.Form, "markdown_text")
-						var blocks []map[string]any
+						var blocks []any
 						if tc.text != "" {
 							blocks = append(blocks, map[string]any{"type": "markdown", "text": tc.text})
 						}
 						blocks = append(blocks, map[string]any{"type": "image", "slack_file": map[string]string{"id": "FTEST"}, "alt_text": filename})
 						blocks = append(blocks, map[string]any{"type": "image", "slack_file": map[string]string{"id": "F2"}, "alt_text": filepath.Base(second)})
+						if tc.choices {
+							blocks = append(blocks, json.RawMessage(buttons))
+						}
 						want, err := json.Marshal(blocks)
 						require.NoError(t, err)
 						require.JSONEq(t, string(want), r.Form.Get("blocks"))
@@ -165,7 +169,11 @@ func TestBroadcastUpload(t *testing.T) {
 					defer cancel()
 				}
 				upload := namedTool(t, a, "slack_send")
-				args, err := json.Marshal(map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "paths": []string{path, second}, "text": tc.text, "broadcast": true})
+				input := map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "paths": []string{path, second}, "text": tc.text, "broadcast": true}
+				if tc.choices {
+					input["choices"] = []string{"Review", "Wait"}
+				}
+				args, err := json.Marshal(input)
 				require.NoError(t, err)
 				start := time.Now()
 				result, err := upload.Handler(ctx, args)

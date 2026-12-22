@@ -31,12 +31,14 @@ func TestChoiceLimits(t *testing.T) {
 		{`"choices":null`, "list of strings"}, {`"choices":[1]`, "list of strings"},
 		{`"choices":[]`, "1 to 5"}, {`"choices":["1","2","3","4","5","6"]`, "1 to 5"},
 		{`"choices":["  "]`, "nonblank"}, {`"choices":["` + label + `x"]`, "75 characters"},
-		{`"choices":["A"],"paths":["file"]`, "paths"},
+		{`"choices":[" "],"paths":["file"]`, "nonblank"},
 	} {
-		_, err := namedTool(t, a, "slack_send").Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose",`+tc.args+`}`))
+		_, err := namedTool(t, a, "slack_send").Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose @peer",`+tc.args+`}`))
 		require.ErrorContains(t, err, tc.want)
 	}
 }
+
+const buttons = `{"type":"actions","block_id":"noctiluca_choices","elements":[{"type":"button","action_id":"0","value":"Review","text":{"type":"plain_text","text":"Review","emoji":false}},{"type":"button","action_id":"1","value":"Wait","text":{"type":"plain_text","text":"Wait","emoji":false}}]}`
 
 func TestChoiceLifecycle(t *testing.T) {
 	for _, tc := range []struct{ channel, thread, wantThread string }{{"C1", "", "2.0"}, {"C1", "1.0", "1.0"}, {"D1", "", "2.0"}} {
@@ -86,11 +88,15 @@ func TestChoiceLifecycle(t *testing.T) {
 				args["thread_ts"] = tc.thread
 			}
 			invoke(t, a, "slack_send", args)
-			const buttons = `{"type":"actions","block_id":"noctiluca_choices","elements":[{"type":"button","action_id":"0","value":"Review","text":{"type":"plain_text","text":"Review","emoji":false}},{"type":"button","action_id":"1","value":"Wait","text":{"type":"plain_text","text":"Wait","emoji":false}}]}`
 			require.JSONEq(t, `[{"type":"markdown","text":"Next?"},`+buttons+`]`, blocks)
+			var images string
+			if tc.thread != "" {
+				images = `{"type":"image","slack_file":{"id":"F1","url":"https://example.test/1"},"alt_text":"one"},{"type":"image","slack_file":{"id":"F2"},"alt_text":"two"},`
+				blocks = `[` + images + buttons + `]`
+			}
 			edit := map[string]string{"channel": tc.channel, "timestamp": "2.0", "text": "**Next?**"}
 			invoke(t, a, "slack_edit", edit)
-			require.JSONEq(t, `[{"type":"markdown","text":"**Next?**"},`+buttons+`]`, blocks)
+			require.JSONEq(t, `[{"type":"markdown","text":"**Next?**"},`+images+buttons+`]`, blocks)
 			stream := make(chan socketmode.Event, 4)
 			a.socketEvents = stream
 			a.runSocket = func(ctx context.Context) error { <-ctx.Done(); return nil }
@@ -134,13 +140,13 @@ func TestChoiceLifecycle(t *testing.T) {
 			require.Equal(t, []string{"DENIED", "MEMBER"}, users)
 			require.Equal(t, 2, updates)
 			const chosen = `{"type":"context","block_id":"noctiluca_chosen","elements":[{"type":"mrkdwn","text":"<@MEMBER> chose","verbatim":true},{"type":"plain_text","text":"Wait","emoji":false}]}`
-			require.JSONEq(t, `[{"type":"markdown","text":"**Next?**"},`+chosen+`]`, blocks)
+			require.JSONEq(t, `[{"type":"markdown","text":"**Next?**"},`+images+chosen+`]`, blocks)
 			var resolved sdk.Blocks
 			require.NoError(t, json.Unmarshal([]byte(blocks), &resolved))
 			require.Contains(t, messageBodyText("", resolved), "**Next?**")
 			edit["text"] = "Done"
 			invoke(t, a, "slack_edit", edit)
-			require.JSONEq(t, `[{"type":"markdown","text":"Done"},`+chosen+`]`, blocks)
+			require.JSONEq(t, `[{"type":"markdown","text":"Done"},`+images+chosen+`]`, blocks)
 		})
 	}
 }

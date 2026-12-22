@@ -393,6 +393,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, body, 0o600))
 	second := filepath.Join(t.TempDir(), "report.txt")
 	require.NoError(t, os.WriteFile(second, []byte("note"), 0o600))
+	wantBlocks := `[{"type":"markdown","text":"**photo**"}]`
 	var completed int
 	missingInfo := false
 	botReadScope := true
@@ -433,9 +434,8 @@ func TestSendUploadAndHistory(t *testing.T) {
 		case "/files.completeUploadExternal":
 			completed++
 			want := url.Values{"token": {"xoxb-test"}, "channel_id": {"CTEST"}, "thread_ts": {"123.000001"}, "files": {`[{"id":"FTEST","title":""},{"id":"F2","title":""}]`}}
-			if !missingInfo {
-				want.Set("blocks", `[{"type":"markdown","text":"**photo**"}]`)
-			}
+			require.JSONEq(t, wantBlocks, r.PostForm.Get("blocks"))
+			r.PostForm.Del("blocks")
 			require.Equal(t, want, r.PostForm)
 			_, _ = w.Write([]byte(`{"ok":true,"files":[{"id":"F2"},{"id":"FTEST"}]}`))
 		case "/files.info":
@@ -479,9 +479,12 @@ func TestSendUploadAndHistory(t *testing.T) {
 	require.Equal(t, "123.000002", sends[1].ID)
 	require.Equal(t, domain.OutboundMessage{Text: "**photo**", Attachments: []domain.Attachment{{Ref: "FTEST", Name: "image.png"}, {Ref: "F2", Name: "report.txt"}}}, sends[1].Message)
 	botReadScope = false
+	args["choices"] = []string{"Review", "Wait"}
+	wantBlocks = `[{"type":"markdown","text":"**photo**"},` + buttons + `]`
 	result = invoke(t, a, name+"_send", args)
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	missingInfo = true
+	wantBlocks = `[` + buttons + `]`
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
