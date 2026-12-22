@@ -331,7 +331,7 @@ func validateUpload(file *os.File, broadcast bool) (sdk.GetUploadURLExternalPara
 	return sdk.GetUploadURLExternalParameters{FileName: stat.Name(), FileSize: int(stat.Size())}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, error) {
+func (a *adapter) upload(ctx context.Context, in toolInput, choices *sdk.ActionBlock) (map[string]any, error) {
 	if in.Broadcast && in.Thread == "" {
 		return nil, errors.New("broadcast requires thread_ts")
 	}
@@ -366,11 +366,21 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 		complete.Files = append(complete.Files, sdk.FileSummary{ID: ticket.FileID})
 		message.Attachments = append(message.Attachments, domain.Attachment{Ref: ticket.FileID, Name: u.params.FileName})
 	}
+	var blocks []sdk.Block
+	if in.Text != "" {
+		blocks = append(blocks, sdk.NewMarkdownBlock("", in.Text))
+	}
+	if in.Broadcast {
+		for _, file := range message.Attachments {
+			blocks = append(blocks, sdk.NewImageBlockSlackFile(&sdk.SlackFileObject{ID: file.Ref}, file.Name, "", nil))
+		}
+	}
+	if choices != nil {
+		blocks = append(blocks, choices)
+	}
 	if !in.Broadcast {
 		complete.Channel, complete.ThreadTimestamp = in.Channel, in.Thread
-		if in.Text != "" {
-			complete.Blocks.BlockSet = []sdk.Block{sdk.NewMarkdownBlock("", in.Text)}
-		}
+		complete.Blocks.BlockSet = blocks
 	}
 	result, err := a.bot.CompleteUploadExternalContext(ctx, complete)
 	if err != nil {
@@ -381,7 +391,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (map[string]any, err
 	}
 	var id string
 	if in.Broadcast {
-		id, err = a.broadcastImages(ctx, in, message.Attachments)
+		id, err = a.broadcastImages(ctx, in, blocks)
 		if err != nil {
 			return nil, err
 		}
@@ -452,14 +462,7 @@ func (a *adapter) uploadInfo(ctx context.Context, fileID string) (*sdk.File, err
 	return info, err
 }
 
-func (a *adapter) broadcastImages(ctx context.Context, in toolInput, files []domain.Attachment) (string, error) {
-	var blocks []sdk.Block
-	if in.Text != "" {
-		blocks = append(blocks, sdk.NewMarkdownBlock("", in.Text))
-	}
-	for _, file := range files {
-		blocks = append(blocks, sdk.NewImageBlockSlackFile(&sdk.SlackFileObject{ID: file.Ref}, file.Name, "", nil))
-	}
+func (a *adapter) broadcastImages(ctx context.Context, in toolInput, blocks []sdk.Block) (string, error) {
 	options := postOptions(in.Thread, true, sdk.MsgOptionBlocks(blocks...))
 	for attempt := 0; ; attempt++ {
 		_, timestamp, err := a.bot.PostMessageContext(ctx, in.Channel, options...)
@@ -520,8 +523,9 @@ func (a *adapter) resolveMarkdown(ctx context.Context, text string) (string, men
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	if len(in.Paths) > 0 && in.Choices != nil {
-		return nil, errors.New("choices cannot be used with paths")
+	choices, err := choiceBlock(in.Choices)
+	if err != nil {
+		return nil, err
 	}
 	if len(in.Paths) == 0 && in.Text == "" {
 		return nil, errors.New("send requires text or paths")
@@ -535,7 +539,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	if len(in.Paths) > 0 {
-		r, err := a.upload(ctx, in)
+		r, err := a.upload(ctx, in, choices)
 		if err != nil {
 			return nil, err
 		}
@@ -544,12 +548,8 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	ref := Conversation(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	content := sdk.MsgOptionMarkdownText(in.Text)
-	if in.Choices != nil {
-		block, err := choiceBlock(in.Choices)
-		if err != nil {
-			return nil, err
-		}
-		content = choiceContent(in.Text, block)
+	if choices != nil {
+		content = sdk.MsgOptionBlocks(sdk.NewMarkdownBlock("", in.Text), choices)
 	}
 	id, err := a.post(ctx, ref, content, in.Broadcast)
 	if err != nil {
@@ -581,11 +581,15 @@ func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		blocks := []sdk.Block{sdk.NewMarkdownBlock("", text)}
 		for _, b := range m.Blocks.BlockSet {
-			if b.ID() == choicesID || b.ID() == chosenID {
-				option = choiceContent(text, b)
-				break
+			image, ok := b.(*sdk.ImageBlock)
+			if ok && image.SlackFile != nil || b.ID() == choicesID || b.ID() == chosenID {
+				blocks = append(blocks, b)
 			}
+		}
+		if len(blocks) > 1 {
+			option = sdk.MsgOptionBlocks(blocks...)
 		}
 	}
 	if _, _, _, err := a.bot.UpdateMessageContext(ctx, in.Channel, in.Timestamp, option); err != nil {

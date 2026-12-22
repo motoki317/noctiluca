@@ -38,11 +38,10 @@ func (c *labels) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func choiceContent(text string, footer sdk.Block) sdk.MsgOption {
-	return sdk.MsgOptionBlocks(sdk.NewMarkdownBlock("", text), footer)
-}
-
 func choiceBlock(labels []string) (*sdk.ActionBlock, error) {
+	if labels == nil {
+		return nil, nil
+	}
 	if len(labels) == 0 || len(labels) > maxChoices {
 		return nil, fmt.Errorf("provide 1 to %d labels for choices", maxChoices)
 	}
