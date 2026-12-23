@@ -92,6 +92,7 @@ func (*fakeSession) Compacting() bool                   { return false }
 func (*fakeSession) ContextTokens() int                 { return 0 }
 func (*fakeSession) Compact()                           {}
 func (s *fakeSession) Idle() bool                       { return s.idle.Load() }
+func (*fakeSession) BackgroundRunning() bool            { return false }
 func (s *fakeSession) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
