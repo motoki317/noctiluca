@@ -49,7 +49,7 @@ exec "$NOCTILUCA_LIVE_CLAUDE" "$@"
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "memory", "owner"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "memory", "owner", "smoke.md"), []byte("This is a smoke test. Follow each user request literally. Post only through slack_send. Do not read files unless explicitly requested for the smoke test. Do not change files, use external services, or persist test words in memory.\n"), 0600))
 	path := filepath.Join(dir, "config.yaml")
-	require.NoError(t, os.WriteFile(path, []byte("messaging:\n  - name: slack\n    type: slack\n    owner: U_OWNER\n    slack:\n      app_token: {env: TEST_APP_TOKEN}\n      bot_token: {env: TEST_BOT_TOKEN}\nmodel: {command: [./claude, --strict-mcp-config], name: opus}\nheartbeat: {enabled: false}\n"), 0600))
+	require.NoError(t, os.WriteFile(path, []byte("messaging:\n  - name: slack\n    type: slack\n    owner: U_OWNER\n    slack:\n      app_token: {env: TEST_APP_TOKEN}\n      bot_token: {env: TEST_BOT_TOKEN}\nmodel: {command: [./claude, --strict-mcp-config, --model, opus]}\nheartbeat: {enabled: false}\n"), 0600))
 	config := loadRunTestConfig(t, path)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var enteredOnce, releaseOnce sync.Once

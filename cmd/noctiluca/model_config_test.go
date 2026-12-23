@@ -29,22 +29,14 @@ func TestModelConfigSelection(t *testing.T) {
 	require.ErrorContains(t, err, "model.type must be claude, freehand, or agy")
 }
 
-func TestFreehandReasoningEffort(t *testing.T) {
-	config, err := loadConfig(writeConfig(t, "model: {type: freehand, reasoning_effort: xhigh}"))
-	require.NoError(t, err)
-	require.Equal(t, "xhigh", config.Model.ReasoningEffort)
-}
-
-func TestOtherModelsRejectReasoningEffort(t *testing.T) {
-	for _, body := range []string{
-		"model: {reasoning_effort: low}",
-		"model: {type: agy, reasoning_effort: low}",
-		"model: {type: claude, reasoning_effort: null}",
-		"model: {type: claude, reasoning_effort: {}}",
-	} {
+func TestModelNameRequiresAgy(t *testing.T) {
+	for _, body := range []string{"model: {name: test-model}", "model: {type: freehand, name: test-model}"} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.reasoning_effort requires model.type freehand")
+		require.EqualError(t, err, "model.name requires model.type agy; for claude or freehand, add --model to model.command")
 	}
+	config, err := loadConfig(writeConfig(t, "model: {type: agy, name: test-model}"))
+	require.NoError(t, err)
+	require.Equal(t, "test-model", config.Model.Name)
 }
 
 func TestModelCommandShape(t *testing.T) {
