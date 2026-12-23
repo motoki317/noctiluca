@@ -11,7 +11,6 @@ func TestModelConfigSelection(t *testing.T) {
 		body, kind string
 		command    []string
 	}{
-		{body: "{}", kind: "claude", command: []string{"claude"}},
 		{body: "model: {type: claude}", kind: "claude", command: []string{"claude"}},
 		{body: "model: {type: freehand}", kind: "freehand", command: []string{"freehand"}},
 		{body: "model: {type: agy}", kind: "agy", command: []string{"agy", "acp"}},
@@ -25,12 +24,14 @@ func TestModelConfigSelection(t *testing.T) {
 			require.Equal(t, tc.command, config.Model.Command)
 		})
 	}
-	_, err := loadConfig(writeConfig(t, "model: {type: unknown}"))
-	require.ErrorContains(t, err, "model.type must be claude, freehand, or agy")
+	for _, body := range []string{"model: {}", "model: {command: [claude]}", "model: {type: unknown}"} {
+		_, err := loadConfig(writeConfig(t, body))
+		require.EqualError(t, err, "model.type must be claude, freehand, or agy")
+	}
 }
 
 func TestModelNameRequiresAgy(t *testing.T) {
-	for _, body := range []string{"model: {name: test-model}", "model: {type: freehand, name: test-model}"} {
+	for _, body := range []string{"model: {type: claude, name: test-model}", "model: {type: freehand, name: test-model}"} {
 		_, err := loadConfig(writeConfig(t, body))
 		require.EqualError(t, err, "model.name requires model.type agy; for claude or freehand, add --model to model.command")
 	}
@@ -42,10 +43,10 @@ func TestModelNameRequiresAgy(t *testing.T) {
 func TestModelCommandShape(t *testing.T) {
 	for _, value := range []string{"claude --x", "[]", `['', --x]`, "null", "{}"} {
 		t.Run(value, func(t *testing.T) {
-			_, err := loadConfig(writeConfig(t, "model: {command: "+value+"}"))
+			_, err := loadConfig(writeConfig(t, "model: {type: claude, command: "+value+"}"))
 			require.ErrorContains(t, err, "model.command must be a non-empty list of strings")
 		})
 	}
-	_, err := loadConfig(writeConfig(t, "model: {command: [claude, --max-turns, 10]}"))
+	_, err := loadConfig(writeConfig(t, "model: {type: claude, command: [claude, --max-turns, 10]}"))
 	require.EqualError(t, err, "model.command[2] must be a string; quote it")
 }

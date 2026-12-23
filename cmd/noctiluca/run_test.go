@@ -120,7 +120,7 @@ func TestRunAssemblyReplyAndShutdown(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, []byte(slackEntry+`    slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {env: TEST_BOT_TOKEN}
-model: {command: [./claude]}
+model: {type: claude, command: [./claude]}
 heartbeat: {enabled: true}
 `+fmt.Sprintf("events: {listen: %q, token: {file: events-token}}\n", eventsAddr)), 0600))
 	c := loadRunTestConfig(t, path)

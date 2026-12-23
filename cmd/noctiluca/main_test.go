@@ -19,16 +19,17 @@ func TestRunConfig(t *testing.T) {
 		wantLog  string
 		wantErr  string
 	}{
-		{name: "defaults", wantLog: "INFO"},
-		{name: "default file", file: "config.yaml", contents: "log:\n  level: WARN\n", wantLog: "WARN"},
-		{name: "explicit file", file: "custom.yaml", contents: "log:\n  level: ERROR\n", path: "custom.yaml", wantLog: "ERROR"},
+		{name: "missing default file", wantErr: "model.type must be claude, freehand, or agy"},
+		{name: "defaults", file: "config.yaml", contents: "model: {type: claude}\n", wantLog: "INFO"},
+		{name: "default file", file: "config.yaml", contents: "model: {type: claude}\nlog:\n  level: WARN\n", wantLog: "WARN"},
+		{name: "explicit file", file: "custom.yaml", contents: "model: {type: claude}\nlog:\n  level: ERROR\n", path: "custom.yaml", wantLog: "ERROR"},
 		{name: "missing explicit file", path: "missing.yaml", wantErr: "read config"},
 		{name: "invalid YAML", file: "config.yaml", contents: "log: [secret-value", wantErr: "invalid config"},
 		{name: "scalar YAML", file: "config.yaml", contents: "secret-value", wantErr: "invalid config"},
-		{name: "unknown field", file: "config.yaml", contents: "token: secret-value\n", wantErr: "invalid config"},
-		{name: "invalid field type", file: "config.yaml", contents: "log:\n  level: [secret-value]\n", wantErr: "invalid config"},
-		{name: "invalid field value", file: "config.yaml", contents: "heartbeat:\n  enabled: secret-value\n", wantErr: "invalid config"},
-		{name: "invalid level", file: "config.yaml", contents: "log:\n  level: secret-value\n", wantErr: "invalid log.level"},
+		{name: "unknown field", file: "config.yaml", contents: "model: {type: claude}\ntoken: secret-value\n", wantErr: "invalid config"},
+		{name: "invalid field type", file: "config.yaml", contents: "model: {type: claude}\nlog:\n  level: [secret-value]\n", wantErr: "invalid config"},
+		{name: "invalid field value", file: "config.yaml", contents: "model: {type: claude}\nheartbeat:\n  enabled: secret-value\n", wantErr: "invalid config"},
+		{name: "invalid level", file: "config.yaml", contents: "model: {type: claude}\nlog:\n  level: secret-value\n", wantErr: "invalid log.level"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Chdir(t.TempDir())
@@ -67,6 +68,7 @@ func TestCheckConfig(t *testing.T) {
 		{"valid", eventsMessaging, ""},
 		{"login secret not required", eventsMessaging + mcpEntry + preregisteredClient + "    client_secret: {file: missing}", ""},
 		{"invalid YAML", "log: [", "invalid config: expected a YAML mapping"},
+		{"missing model type", "model: {}", "model.type must be claude, freehand, or agy"},
 		{"missing messaging", "", "messaging requires at least one entry"},
 		{"missing events token", eventsMessaging + "events: {listen: '127.0.0.1:1234', token: {file: missing}}", "events.token: cannot read token file"},
 		{"invalid owner", "messaging: [{name: chat, type: discord, owner: abc, discord: {token: {env: TEST_EVENTS_APP_TOKEN}}}]", "messaging.chat: invalid Discord owner ID"},

@@ -4,9 +4,11 @@
 
 ```yaml
 model:
-  type: claude  # default. Or freehand, agy
+  type: claude  # or freehand, agy
 ```
 
 ## model.type
+
+**Required.** `claude`, `freehand`, or `agy`.
 
 When you change `model.type`, replace the other `model` keys too, because they apply only to one CLI. The agent normally starts a fresh session.

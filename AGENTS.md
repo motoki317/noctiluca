@@ -4,7 +4,7 @@
 - Write only what the message needs, as briefly as is clear. Show settings with a real config, code with code, and a flow with the type of diagram that fits it.
 - Minimalism comes first. Avoiding OpenClaw's unneeded features is why this project exists. Add a feature, option, or abstraction only when a workload below needs it.
 - Do not add support for running several agents in one instance to the core. Agents in separate instances talk on chat.
-- Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter. If two adapters share a shape, it is a coincidence: platforms use threads differently.
+- Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter. If two adapters share a shape, it is a coincidence: platforms use threads differently. noctiluca favors no platform or model CLI, so nothing chooses one by default.
 - Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch_create`, `alarm_create`) and ends its turn.
 
