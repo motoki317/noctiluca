@@ -7,21 +7,23 @@ One `messaging` entry connects one traQ bot and decides who can start turns with
 1. Create a bot in WebSocket mode, and subscribe it to these events:
 
    ```
-   MESSAGE_CREATED  MENTION_MESSAGE_CREATED  MESSAGE_UPDATED  MESSAGE_DELETED
-   DIRECT_MESSAGE_CREATED  DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
+   MESSAGE_CREATED  MENTION_MESSAGE_CREATED
+   MESSAGE_UPDATED  MESSAGE_DELETED
+   DIRECT_MESSAGE_CREATED
+   DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
    BOT_MESSAGE_STAMPS_UPDATED
    ```
 
-2. Save its access token next to the config file:
+2. Save its access token next to the config file. After the `cat` command, paste the token, then press Enter and Ctrl-D:
 
    ```sh
    cd ~/.config/noctiluca
-   (umask 077; read -rp 'Access token: ' t && echo "$t" > traq-bot-token)
+   (umask 077; cat > traq-bot-token)
    ```
 
 ## Config
 
-Only `name`, `type`, `owner`, `origin`, and `access_token` are required. Every ID must be a lowercase UUID.
+Only `name`, `type`, `owner`, `origin`, and `access_token` are required. For a bot that only you can use, set `trust: {}`. Every ID must be a lowercase UUID.
 
 ```yaml
 messaging:
@@ -31,13 +33,13 @@ messaging:
     traq:
       origin: https://q.example.com  # no path
       access_token:
-        file: traq-bot-token  # next to this config, or env: VARIABLE_NAME
-    trust:  # who can start turns besides you
+        file: traq-bot-token  # next to this config, or env: NAME
+    trust:  # who else can start turns. Without it, anyone can
       users:
         - aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
-      groups:
-        - bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb  # read again every hour
-    require_mention: true  # default false: every channel post can start a turn
+      groups:  # read again every hour
+        - bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
+    require_mention: true  # default false: no mention needed
     overrides:  # per channel or DM channel
       - id: cccccccc-cccc-4ccc-8ccc-cccccccccccc
         ignore: true  # ignores you too
@@ -47,7 +49,8 @@ messaging:
         require_mention: false
         trust:  # replaces the whole trust above
           bots:
-            - ffffffff-ffff-4fff-8fff-ffffffffffff  # alert bot's user UUID, not its bot ID
+            # alert bot's user UUID, not its bot ID
+            - ffffffff-ffff-4fff-8fff-ffffffffffff
 ```
 
 Use a bot token in only one entry of one running noctiluca. traQ sends each event to every connection of a token, so a second connection answers every message again.

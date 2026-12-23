@@ -1,65 +1,60 @@
 # Configuration
 
-noctiluca reads one YAML file. Every key is optional unless its page says **Required**, as for `messaging` and `model.type`.
-
-## Keys
+noctiluca reads one YAML file. Only `messaging` and `model.type` are required.
 
 | Key | Default | Page |
 |---|---|---|
-| `messaging` | none. **Required**, at least one entry | [Chat platforms](platforms/) |
-| `model` | none. **Required**, at least `model.type` | [Model CLIs](models/) |
+| `messaging` | none. **Required** | [Chat platforms](platforms/) |
+| `model` | none. **Required** | [Model CLIs](models/) |
 | `memory.dir` | `memory` | [Memory](memory.md#memory-dir) |
 | `heartbeat` | on, every `1h` | [Schedules](schedules.md#heartbeat) |
 | `rest` | `0 4 * * *` UTC | [Schedules](schedules.md#rest) |
-| `mcp_servers` | none | [MCP servers](mcp-servers.md#keys) |
-| `events` | off | [Events](events.md#set-up) |
-| `database.path` | `noctiluca.db` | [Other keys](#database-path) |
-| `log.level` | `INFO` | [Other keys](#log-level) |
+| `mcp_servers` | none | [MCP servers](mcp-servers.md), more tools for the agent |
+| `events` | off | [Events](events.md), sent by your programs |
+| `database.path` | `noctiluca.db` | [Database and log](#database-and-log) |
+| `log.level` | `INFO` | [Database and log](#database-and-log) |
 
-## Config file
+Relative paths resolve against the directory of the config file. Restart noctiluca after you change the config file.
 
-`noctiluca --config <path> run` reads the file at `<path>` (`-c` for short). Without `--config`, noctiluca reads `config.yaml` in the current directory if that file exists.
+## Check the config
 
-- Relative paths in the file resolve against the directory of the config file.
-- A duration, such as `heartbeat.interval`, is a number with a unit: `30m`, `1h`, `1h30m`.
-
-To check the file without starting noctiluca, run `check-config`. It also reads the tokens, but it creates no files and connects to nothing. It prints `Config OK` and exits with status 0, or prints the error and exits with status 1.
+`check-config` validates the config file and reads its tokens without starting noctiluca or making connections:
 
 ```sh
 noctiluca --config ~/.config/noctiluca/config.yaml check-config
 ```
 
+Without `--config`, every command reads `config.yaml` in the current directory. In Docker, `config.yaml` is in the current directory, so run `docker exec noctiluca noctiluca check-config`.
+
 ## Tokens
 
-Write each token or secret as one of these:
+You must give each token or secret as a file or an environment variable, not as the value itself. For example, for `events.token`:
 
 ```yaml
-token:
-  env: EVENTS_TOKEN   # read from environment variable EVENTS_TOKEN
+events:
+  token:
+    file: events-token  # or env: EVENTS_TOKEN
 ```
+
+## Database and log
+
+The following YAML shows the defaults:
 
 ```yaml
-token:
-  file: events-token  # read from this file
+database:
+  path: noctiluca.db  # SQLite: messages, alarms, sessions, MCP logins
+log:
+  level: INFO         # or DEBUG, WARN, ERROR. Written to stderr
 ```
 
-noctiluca trims surrounding whitespace and stops at startup if the value is empty or contains whitespace. Use either `env` or `file`, not both.
+## See the agent's open work {#open-work}
 
-## Other keys
+The following commands only read the database, so you can run them while the agent is running. Add the same `--config` option as `run`.
 
-### database.path
+```sh
+noctiluca alarm list     # alarms, soonest first
+noctiluca watch list     # running watches, soonest deadline first
+noctiluca alarm list 64  # the full prompt of alarm 64
+```
 
-The SQLite database that holds the inbox, alarms, watches, schedules, sessions, and MCP logins. Default `noctiluca.db`.
-
-To see the agent's open work from a terminal, run these commands with the same config as `run`. They open the database read-only, so you can run them while the agent runs.
-
-| Command | Lists |
-|---|---|
-| `noctiluca alarm list` | [Alarms](schedules.md#alarms), soonest first. `REPEATS` shows the cron fields of a repeating alarm. |
-| `noctiluca watch list` | Unfinished commands that the agent [watches](reference/tools.md#core-watch-create), soonest deadline first. |
-
-`alarm list` and `watch list` cut each prompt or command to 80 characters. To read one in full, add its ID, such as `noctiluca alarm list 64`. A repeating alarm shows its next run in its own time zone. All other times are local.
-
-### log.level
-
-`DEBUG`, `INFO`, `WARN`, or `ERROR`. Default `INFO`. noctiluca writes its log to stderr.
+An [alarm](schedules.md#alarms) is a prompt for a later time. A [watch](reference/tools.md#core-watch-create) is a command whose result the agent waits for.

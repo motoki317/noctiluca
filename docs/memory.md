@@ -1,19 +1,30 @@
 # Memory
 
-The agent keeps its memory as Markdown files in a Git repository, `memory/` next to the config by default. You write the files in `owner/`. The agent maintains every other file, and [Design](design.md#memory) explains how it organizes them. To give the agent standing steps, such as a check in each heartbeat, tell it instead ([Add your own steps](schedules.md#add-your-own-steps)).
+The agent keeps its memory as Markdown files in a Git repository. You write `owner/`, and the agent writes the rest:
+
+```text
+~/.config/noctiluca/memory/
+├── owner/      who the agent is and who you are
+├── core.md     principles it learned, and where to look first
+└── …           what fits no ticket, doc, or other store
+```
+
+[Design](design.md#memory) explains why the agent keeps little here.
 
 ## Tell the agent who it is and who you are
 
+After the first run, write any files you like in `owner/`:
+
 ```sh
 cd ~/.config/noctiluca/memory
-mkdir -p owner
-$EDITOR owner/soul.md owner/user.md
+$EDITOR owner/soul.md  # who the agent is
+$EDITOR owner/user.md  # who you are
 git add owner && git commit -m 'Add owner files'
 ```
 
-Use `owner/soul.md` for who the agent is and `owner/user.md` for who you are. noctiluca loads every file in `owner/` when it [opens or resumes a session](overview.md#from-a-message-to-a-reply), so the agent sees your edits after the next restart or [nightly rest](schedules.md#rest). Edit and commit `owner/` in the memory directory itself, not in another clone or a web editor, because the agent can overwrite the remote.
+In those files, also describe what each shared doc, wiki, or tracker is for so that the agent writes each fact in the right one.
 
-Also tell the agent what each of your external stores is for, such as which knowledge base your team shares, in `owner/` or in chat. The agent puts each fact in the store that fits its role, and infers any role you leave out from how the store is used.
+The agent reads these files after the next restart or [nightly rest](schedules.md#rest). Edit them only in `~/.config/noctiluca/memory`, not in another clone or a web editor, because the agent can overwrite the remote.
 
 ## Back up to a Git remote
 
@@ -25,21 +36,33 @@ git remote add origin <url>
 git push -u origin HEAD
 ```
 
-The agent pushes after each commit. When the remote rejects a push, the agent overwrites the remote with its local history (`git push --force-with-lease`), dropping commits pushed from elsewhere. noctiluca's Unix user must be able to push without a prompt, for example with an SSH key or a Git credential helper.
+The agent then pushes after each commit, so the user that runs noctiluca must be able to push without a prompt.
+
+::: warning
+Only one agent can use a remote. If the remote rejects a push, the agent overwrites it with `git push --force-with-lease`, and commits from elsewhere are lost.
+:::
 
 ## Move or copy memory
 
-Each instance overwrites the remote with its own history, and noctiluca creates a new repository in `memory.dir` only when the directory has no `.git`. To keep the agent's memory on a new machine:
+To move the agent to a new machine, stop the old instance. Then clone the memory before the first start on the new machine:
 
-1. Stop the old instance.
-2. On the new machine, clone the remote before the first start. If noctiluca already started there, stop it and move its new `memory/` aside first.
+```sh
+git clone <url> ~/.config/noctiluca/memory
+```
 
-   ```sh
-   git clone <url> ~/.config/noctiluca/memory
-   ```
+If noctiluca already started on the new machine, stop it and move its new `memory/` aside first.
 
-Before a second instance, such as a test instance, uses a copy of the memory directory, remove or change the copy's remote.
+If a second instance uses a copy, such as for a test, remove the copy's remote first:
+
+```sh
+git -C <copy> remote remove origin
+```
 
 ## memory.dir
 
-The memory directory. Default `memory`, next to the config file. noctiluca creates it as a Git repository on the first run.
+```yaml
+memory:
+  dir: memory  # default, next to the config file
+```
+
+noctiluca creates the repository if the directory has no `.git`.

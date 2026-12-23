@@ -1,27 +1,23 @@
 # Design
 
-Your coding agent, such as Claude Code, is already the harness. noctiluca adds only a lightweight self-learning memory and adapters to your chat tools, and the three principles below keep it that small.
+Your coding agent, such as Claude Code, is already the harness. noctiluca adds only what it lacks: a way to talk in your chat tools, and a small memory that learns. Three principles keep it that small.
 
 ## Trust the model {#trust}
 
-Strong models such as Claude Opus 5.5 can now decide from their owner's instructions whether to run an action. Building those judgments into the harness, as OpenClaw did, creates endless settings. noctiluca leaves judgment to the model, and adds few features of its own: only those that serve the design on this page.
+Strong models can decide from your instructions whether to run an action. Building those judgments into the harness creates endless settings, so noctiluca leaves them to the model.
 
-- noctiluca's built-in prompts state the intent behind each instruction, so that the model serves the goal and does not mistake a means for the end. Beyond that, they state only what the model cannot infer.
-- noctiluca has no approval prompts and does not isolate the model. Every turn can run shell commands that access noctiluca's config and tokens, so noctiluca restricts only who can start a turn with `trust` and `require_mention`, which your [platform's page](platforms/) explains.
-- noctiluca puts no wall between conversations. The model decides what to share: the built-in prompts tell it to share what it reads only with people allowed to see it, and to keep content from a DM or a private channel there.
+- **No approval prompts and no isolation.** Every turn can run shell commands and read noctiluca's config and tokens. noctiluca restricts only who can start a turn, configured with `trust` and `require_mention` on your [platform's page](platforms/).
+- **No wall between conversations.** The model decides what to share. The [built-in prompts](reference/prompts.md) tell it to share what it reads only with people allowed to see it, and to keep DM and private-channel content inside that conversation.
+- **Prompts state intents.** They explain why, and only what the model cannot infer, so that the model serves the goal and does not mistake a means for the end.
 
 ## One agent, one session
 
-noctiluca sends every conversation, schedule (heartbeat, rest, and alarms), and background result to [one session](overview.md) so the agent knows what it has received and posted. A waiting turn blocks every conversation.
+Every conversation, schedule, and background result goes to [one session](overview.md), so the agent knows what it has received and posted.
 
-The model delegates work to subagents and background commands as it sees fit, so that the session stays responsive and its context does not overflow. For example, it can hand off research that narrows down open-ended work.
-
-An [alarm or a watch](overview.md#what-brings-work-back) brings each open task back when the agent must act on it. The text of either links to the request and holds the state and the next step, so the work continues across a restart, rest or compaction. noctiluca sends no reminders before that, because the agent learns to ignore a list that repeats.
+One long turn would block every conversation, so the model delegates long work to subagents and background commands. For work that must continue later, it sets an [alarm or a watch](overview.md#what-brings-work-back) that holds the state and the next step. That work survives a restart, a rest, or a compaction. Until that alarm or watch fires, noctiluca does not repeat a list of open work, because an agent learns to ignore a list that repeats.
 
 ## Memory: leave no knowledge that only the agent has {#memory}
 
-The agent writes what it learns where the people who need it will look. Examples are a code comment, the nearest docs, a ticket, or a shared knowledge base. These people are the agent in a later session, you, and the people you work with. Its own [memory](memory.md) holds only what fits no other store, because only the agent reads it.
+The agent writes what it learns where the people who need it will look: a code comment, the nearest docs, a ticket, or a shared knowledge base. Its own [memory](memory.md) holds only what fits nowhere else, because only the agent reads it.
 
-In each store, the agent keeps each fact that someone needs once, and deletes the rest. It tidies the facts that each task touches as part of that task, after the work and the reply. It asks you before it changes a page that someone else maintains. The [heartbeat and the nightly rest](schedules.md) keep organizing all the facts it wrote. It judges each fact by reading it and by how real work used it, not by its age or size.
-
-`core.md` holds the principles the agent has learned and where to look first. It also holds each store's role, unless [you set the roles in `owner/`](memory.md#tell-the-agent-who-it-is-and-who-you-are).
+The agent keeps each fact once, in one place, and deletes what nobody needs. It tidies the facts that a task touches as part of that task, and the [heartbeat and the nightly rest](schedules.md) tidy the rest. It asks you before it changes a page that someone else maintains.

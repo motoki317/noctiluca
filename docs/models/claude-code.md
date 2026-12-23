@@ -7,8 +7,9 @@ model:
   type: claude
   command:  # default: claude, without flags
     - claude
-    - --strict-mcp-config  # keeps your own MCP servers and claude.ai connectors out
-    - --permission-mode  # plan, dontAsk, and auto block actions that the agent needs
+    - --strict-mcp-config  # without your MCP servers and connectors
+    # plan, dontAsk, and auto block actions that the agent needs
+    - --permission-mode
     - default
     - --model
     - opus
@@ -24,10 +25,14 @@ The agent shares the settings, rules, and skills in your `~/.claude`. For other 
 - noctiluca runs `command` without a shell, so `~` and `$HOME` do not expand, and appends these flags:
 
   ```sh
-  --print --input-format stream-json --output-format stream-json --verbose \
-    --include-partial-messages --replay-user-messages --permission-prompt-tool stdio \
-    --resume … --append-system-prompt-file … --append-subagent-system-prompt …
+  --print --verbose --resume … \
+    --input-format stream-json --output-format stream-json \
+    --include-partial-messages --replay-user-messages \
+    --permission-prompt-tool stdio \
+    --append-system-prompt-file … \
+    --append-subagent-system-prompt …
   ```
 
+- noctiluca approves every permission request from Claude Code.
 - noctiluca removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_BASE_URL` from the environment, so that turns use your subscription. For the same reason, do not add `--bare`, which skips the login.
 - noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.

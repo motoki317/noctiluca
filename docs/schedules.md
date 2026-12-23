@@ -1,33 +1,34 @@
 # Schedules
 
-Each schedule sends the agent an input at set times, like a chat message: the [heartbeat](#heartbeat) for light upkeep, the nightly [rest](#rest) for a deeper review, and your own [alarms](#alarms).
+The agent receives input at set times: the heartbeat for light upkeep, the nightly rest for a deeper review, and the alarms that you request. The following YAML shows the defaults:
 
-## Add your own steps
-
-Tell the agent the steps, for example in the owner DM: "In each heartbeat, also check the deploy queue." The agent writes the steps down, often in its [memory](memory.md), and links them from `core.md`. The [heartbeat procedure](reference/prompts.md#heartbeat) and the [rest procedure](reference/prompts.md#rest) read `core.md` and run the linked steps. The agent asks you before it removes a step that you added.
-
-You can also edit `core.md` yourself. Commit the change in the memory directory. The heartbeat and the rest read it on their next run, and other turns after the next rest or restart.
+```yaml
+heartbeat:
+  enabled: true
+  interval: 1h       # or 30m, 1h30m
+rest:
+  cron: "0 4 * * *"  # minute hour day month weekday
+  tz: UTC            # IANA time zone, such as Asia/Tokyo
+```
 
 ## heartbeat
 
-At each [heartbeat](reference/prompts.md#heartbeat), the agent runs the steps you added and reports anything that needs a person. Then it continues organizing memory and the facts it wrote in other stores, from where the last heartbeat or rest left off.
-
-| Key | Description |
-|---|---|
-| `enabled` | Whether the heartbeat runs. Default `true`. |
-| `interval` | Time between heartbeats. Default `1h`. |
+At each [heartbeat](reference/prompts.md#heartbeat), the agent runs the steps that you added, reports what needs a person, and tidies its memory.
 
 ## rest
 
-At the time set by `cron` and `tz`, the agent [reviews the day’s work](reference/prompts.md#rest), reorganizes facts, and closes the session so the next input starts fresh. It pauses running subagents and background commands within minutes, and sets alarms to resume that work in the new session. [Watches](reference/tools.md#core-watch-create) keep running.
+At each [rest](reference/prompts.md#rest), the agent learns from the day's corrections, reorganizes what it wrote, and closes the session so that the next input starts a fresh session. It pauses running subagents and background commands, and resumes them in the new session. Set `rest` to a time when nobody is waiting for the agent.
 
-| Key | Description |
-|---|---|
-| `cron` | When to rest, as five cron fields. Default `0 4 * * *`. |
-| `tz` | IANA time zone for `cron`. Default `UTC`. |
+## Add your own steps
+
+To add heartbeat or rest steps, tell the agent in chat. It writes them in its [memory](memory.md) and asks you before it removes a step:
+
+> In each heartbeat, also check the deploy queue.
 
 ## Alarms
 
-Ask the agent to set an alarm for a specific time or a repeating schedule. Tell it what to do and where to post. For example, “Every day at 09:00 in Tokyo, post the morning summary in our team channel.”
+To schedule a one-time or recurring alarm, tell the agent when, what, and where to post:
 
-noctiluca stores alarms in the database, so they survive a restart. The agent can [list and delete alarms](reference/tools.md#core-alarm-list) without changing the heartbeat or rest. A one-time alarm disappears when noctiluca queues its prompt. A repeating alarm advances to its next run. To see the alarms from a terminal, run [`noctiluca alarm list`](configuration.md#database-path).
+> Every day at 09:00 in Tokyo, post the morning summary in our team channel.
+
+Alarms survive a restart. To see them, ask the agent or run [`noctiluca alarm list`](configuration.md#open-work).

@@ -9,9 +9,9 @@ messaging:
         file: slack-app-token
       bot_token:
         file: slack-bot-token
-    trust: {}  # only the owner starts turns. Omitting trust lets anyone.
+    trust: {}  # only you start turns. Without trust, anyone can
 model:
   type: claude  # or freehand, agy
   command:
     - claude
-    - --strict-mcp-config  # share rules and skills, not MCP servers
+    - --strict-mcp-config  # without your own MCP servers

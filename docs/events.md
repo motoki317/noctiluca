@@ -1,85 +1,50 @@
 # Events
 
-A program can push an event to the agent with an HTTP POST. The request body reaches the agent as one input, like a chat message.
+A program can start a turn with an HTTP POST. The agent receives the request body as input, like a chat message.
 
 ## Set up
 
-Create the token that every sender presents, add `events` to the config, and restart noctiluca:
+1. Create the token that every sender presents:
 
-```sh
-(umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)
-```
+   ```sh
+   (umask 077; openssl rand -hex 32 > ~/.config/noctiluca/events-token)
+   ```
 
-```yaml
-events:
-  listen: 127.0.0.1:8790
-  token:
-    file: events-token
-```
+2. Add `events` to `config.yaml`:
 
-| Key | Description |
-|---|---|
-| `listen` | `host:port` (for example, `127.0.0.1:8790` or `[::1]:8790`), with a fixed port from 1 to 65535. Events are off unless `listen` is set. |
-| `token` | **Required** with `listen`. The [token](configuration.md#tokens) that every sender presents. |
+   ```yaml
+   events:
+     listen: 127.0.0.1:8790  # off unless set. Port 0 is not allowed
+     token:
+       file: events-token
+   ```
+
+3. Restart noctiluca.
+4. Tell the agent in chat what to do with each event, for example: "When a `build` event reports a failure, find the cause."
 
 ::: warning
-The bearer token is the only access check. HTTP sends the token and body in plain text. Anyone with the token can start a turn ([Trust](design.md#trust)).
-
-Bind only to the address your senders need. For a sender on the [Docker host](service/docker.md#publish-the-events-port), publish the port with `-p 127.0.0.1:8790:8790`. For senders in other pods, restrict access with a NetworkPolicy. If requests cross a network, put a TLS proxy in front of noctiluca.
+Anyone with the token can start a turn ([Trust](design.md#trust)), and HTTP sends the token in plain text. Set `listen` only to the address that your senders need. If requests cross a network, put a TLS proxy in front of noctiluca. For Docker, see [Publish the events port](service/docker.md#publish-the-events-port).
 :::
-
-Tell the agent how to handle each event name, as for a schedule ([Add your own steps](schedules.md#add-your-own-steps)).
 
 ## Send an event
 
 ```bash
 curl -fsS --data-binary 'nightly build failed' \
-  -H @<(printf 'Authorization: Bearer %s' "$(cat ~/.config/noctiluca/events-token)") \
+  -H @<(printf 'Authorization: Bearer %s' \
+    "$(cat ~/.config/noctiluca/events-token)") \
+  -H 'Idempotency-Key: build-1234' \
   http://127.0.0.1:8790/events/build
 ```
 
-The agent sees the [event header](reference/prompts.md#event) followed by `nightly build failed`.
+- `build` is the event name: lowercase letters, digits, and `_`, starting with a letter.
+- `-H @<(…)` keeps the token out of the process list, where other users could read it.
+- noctiluca permanently drops requests that repeat an `Idempotency-Key` for the same event name. Use an ID of the event itself, not a date. A sender that does not retry can omit this header.
+- The agent receives the first 16 KiB of the request body as unfiltered text. Text that strangers can write, such as an email subject, can steer the agent.
 
-noctiluca passes the body to the agent without filtering it. Text that strangers can write, such as an email subject, can steer the agent. The sender decides whether pushed content is safe for the agent.
+| Status | Meaning |
+|---|---|
+| `202` | Saved, or a repeated `Idempotency-Key` |
+| `400`, `401`, `404`, `405` | The request is wrong. Fix the sender |
+| Any other | Retry later. `408` means that the request took more than 3 seconds |
 
-[contrib/gmail-events](https://github.com/motoki317/noctiluca/tree/main/contrib/gmail-events) is a complete sender that posts new Gmail messages every minute.
-
-## Request rules
-
-```
-POST /events/<name>
-Authorization: Bearer <events.token>
-Idempotency-Key: <key>   (optional)
-
-<body>
-```
-
-### Event name
-
-`<name>` must start with a lowercase letter and contain only lowercase letters, digits, and `_`.
-
-### Authorization
-
-Pass the token without putting it on the command line, where other Unix users can read it in the process list. In bash, the `-H @<(…)` form above does this.
-
-### Body
-
-UTF-8 text or JSON. If a body is longer than 16 KiB, noctiluca keeps the first 16 KiB and tells the agent that it cut the body.
-
-### Timeout
-
-noctiluca must receive the full request within 3 seconds. Send a complete body, not a stream.
-
-### Idempotency-Key
-
-Senders that retry must send it. A repeated POST to the same event name with the same key saves nothing and still returns `202`. noctiluca keeps every key permanently, so use an identifier unique to one event, such as a message ID, not a date.
-
-### Status codes
-
-| Status | Meaning | Sender action |
-|---|---|---|
-| `202` | Saved | Continue |
-| `400` | Invalid name or malformed request | Fix the sender |
-| `401` | Missing or wrong token | Fix the sender |
-| `404`, `405` | Wrong path or method | Fix the sender |
-| Any other | Such as `408` (request timed out) | Retry later |
+For a complete sender that handles new Gmail messages, see [contrib/gmail-events](https://github.com/motoki317/noctiluca/tree/main/contrib/gmail-events).

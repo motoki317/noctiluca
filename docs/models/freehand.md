@@ -4,11 +4,12 @@ noctiluca runs `freehand -p` for each turn. You need [FreeHand](https://github.c
 
 ## Give the agent its own home
 
-FreeHand loads every MCP server in its home directory. A separate home keeps your own MCP servers out and shares only your rules and skills:
+FreeHand loads every MCP server in its home directory. A separate home keeps your own MCP servers out and shares only your rules and skills, if you have them:
 
 ```sh
 mkdir -p ~/.config/noctiluca/freehand
-ln -s ~/.freehand/AGENTS.md ~/.freehand/skills ~/.config/noctiluca/freehand/
+cd ~/.config/noctiluca/freehand
+ln -s ~/.freehand/AGENTS.md ~/.freehand/skills .
 FREEHAND_HOME=$HOME/.config/noctiluca/freehand freehand login
 ```
 
@@ -21,7 +22,8 @@ model:
   type: freehand
   command:  # default: freehand, without flags
     - env  # in Docker, start at freehand
-    - FREEHAND_HOME=/home/you/.config/noctiluca/freehand  # ~ and $HOME do not expand
+    # ~ and $HOME do not expand
+    - FREEHAND_HOME=/home/you/.config/noctiluca/freehand
     - freehand
     - --model
     - gpt-6.3-astra  # from `freehand models`

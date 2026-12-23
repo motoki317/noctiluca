@@ -1,6 +1,8 @@
 # Quickstart
 
-Run noctiluca as a Slack bot that drives Claude Code, with every other setting at its default. For another platform or CLI, follow this page with the setup and config from its page under [Chat platforms](platforms/) or [Model CLIs](models/). You need a Claude subscription and a Slack workspace where you can install an app. Pick **Binary** (needs Git) or **Docker** (needs Docker) in each step.
+This page sets up noctiluca as a Slack bot that drives Claude Code. For another [chat platform](platforms/) or [model CLI](models/), use the setup and config on that page.
+
+You must have a Claude subscription and a Slack workspace where you can install an app. In each step, choose **Binary** (requires Git and `~/.local/bin` on your `PATH`) or **Docker**.
 
 ## 1. Install noctiluca and Claude Code
 
@@ -8,8 +10,9 @@ Run noctiluca as a Slack bot that drives Claude Code, with every other setting a
 
 ```sh [Binary]
 mkdir -p ~/.local/bin ~/.config/noctiluca
-# Replace linux_amd64 with linux_arm64 or darwin_arm64 if needed.
-curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz | tar -xz -C ~/.local/bin noctiluca
+# Or linux_arm64, darwin_arm64
+curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
+  | tar -xz -C ~/.local/bin noctiluca
 
 # Skip these if you already use Claude Code 2.1.316 or newer.
 curl -fsSL https://claude.ai/install.sh | bash
@@ -18,42 +21,41 @@ claude auth login
 
 ```sh [Docker]
 mkdir -p ~/.config/noctiluca
-# If `id -u` is not 1000: sudo chown -R 1000:1000 ~/.config/noctiluca
-docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca \
-  bash -c 'curl -fsSL https://claude.ai/install.sh | bash && claude auth login'
+# If `id -u` is not 1000, run this, and use sudo for steps 2 and 3:
+# sudo chown -R 1000:1000 ~/.config/noctiluca
+docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca bash -c \
+  'curl -fsSL https://claude.ai/install.sh | bash && claude auth login'
 ```
 
 :::
 
-`claude auth login` prints a URL. Open it in a browser, and paste the code back if Claude Code asks for one. Both variants keep noctiluca's files in `~/.config/noctiluca`. The Docker container mounts that directory as its home, so Claude Code and its login stay there too.
+`claude auth login` prints a URL. Open it in a browser. If Claude Code asks for a code, paste it into the terminal.
 
 ::: details Build from source instead
 ```sh
-nix build                                   # Linux only. Writes ./result/bin/noctiluca
-go build -o bin/noctiluca ./cmd/noctiluca   # Go 1.26.10 or newer
+nix build  # Linux only. Writes ./result/bin/noctiluca
+go build -o bin/noctiluca ./cmd/noctiluca  # Go 1.26.10 or newer
 ```
 :::
 
 ## 2. Create the Slack app
 
-1. Open [Create New App](https://api.slack.com/apps?new_app=1), choose **From a manifest**, paste the contents of [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml), and install the app to your workspace.
-2. Save the two tokens. **OAuth & Permissions** shows the Bot User OAuth Token (`xoxb-…`). Under **Basic Information**, generate an app-level token (`xapp-…`) with the `connections:write` scope.
+1. [Create an app](https://api.slack.com/apps?new_app=1) **From a manifest** with [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml), and install it to your workspace.
+2. Under **Basic Information**, create an app-level token (`xapp-…`) with the `connections:write` scope. Under **OAuth & Permissions**, copy the bot token (`xoxb-…`).
+3. Save both tokens in `~/.config/noctiluca`. After each `cat` command, paste the token, then press Enter and Ctrl-D:
 
    ```sh
    cd ~/.config/noctiluca
-   (umask 077; read -rp 'xapp- token: ' t && echo "$t" > slack-app-token)
-   (umask 077; read -rp 'xoxb- token: ' t && echo "$t" > slack-bot-token)
+   (umask 077; cat > slack-app-token)
+   (umask 077; cat > slack-bot-token)
    ```
-
-3. Copy your member ID: in Slack, open your profile, then **⋮** (More), then **Copy member ID**.
 
 ## 3. Write the config
 
-Save this as `~/.config/noctiluca/config.yaml`, and replace `U_OWNER_ID` with your member ID:
+Save the following file as `~/.config/noctiluca/config.yaml`. Replace `U_OWNER_ID` with your Slack member ID. To copy it, open your profile in Slack and select **⋮** > **Copy member ID**.
 
 <<< @/../config.example.yaml
-
-`trust: {}` lets only you start turns. Read [Trust](design.md#trust) before you let others in.
 
 ## 4. Run
 
@@ -64,23 +66,18 @@ noctiluca --config ~/.config/noctiluca/config.yaml run
 ```
 
 ```sh [Docker]
-# If `id -u` is not 1000, run the chown from step 1 again first.
-docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca ghcr.io/motoki317/noctiluca
+# If `id -u` is not 1000, run the chown from step 1 again first
+docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca
 ```
 
 :::
 
-Send the bot a DM in Slack.
-
-## What is running
-
-noctiluca logs to the terminal, so look there if the bot does not reply. Ctrl-C stops noctiluca, Claude Code, and the commands that the agent started.
-
-On the first run, noctiluca creates its database `noctiluca.db`, the agent's `memory/` Git repository, and the model's `work/` directory next to the config.
+To verify the setup, send the bot a DM in Slack. If it does not reply, read the log in the terminal. Ctrl-C stops noctiluca and everything that the agent started.
 
 ## Next
 
-- Run noctiluca [as a service](service/) so that it survives logouts and reboots.
+- Keep noctiluca running [as a service](service/).
 - [Tell the agent who it is and who you are](memory.md#tell-the-agent-who-it-is-and-who-you-are).
-- Find every key and the page that explains it in [Configuration](configuration.md).
-- Read [Design](design.md) for why noctiluca works this way.
+- Change other settings in [Configuration](configuration.md).
+- Read [Trust](design.md#trust) before you let others start turns.

@@ -14,7 +14,7 @@
 - In model-facing text (system prompt, built-in procedures, input headers, tool descriptions), state the owner's intents and only the mechanism facts the model cannot infer: where memory lives, how inputs arrive, and required paths, formats, and tool contracts. Write for the strongest current model. Prescribe methods only when it fails without them. Remove them when models outgrow them. State what to do without emphasis.
 - Name built-in tools `namespace_verb[_object]`. Use `create`, `list`, `update`, and `delete` consistently. State the purpose and tool facts in the tool description. Describe every property in its own schema: what value it takes, where that value comes from, and what leaving it out does. Reserve the input schema description for a validation hint.
 - Write text that the model reads in plain English, close to ASD-STE100: short sentences, one instruction per sentence, active voice, no idioms, and one word for each concept. Say who does what and when.
-- Keep facts that depend on one instance's config or one chat platform out of shared text. If the model needs such a fact, put it in that platform's notes or tool descriptions. `prompts/` groups text by how it reaches the model, as `docs/reference/prompts.md` explains.
+- Keep facts that depend on one instance's config or one chat platform out of shared text. If the model needs such a fact, put it in that platform's notes or tool descriptions. `prompts/` groups text by how it reaches the model.
 
 ## Repository
 
@@ -55,7 +55,7 @@ Run `mise run test` and `mise run lint` as CI does. Test a change in a separate 
 
 1. Copy the config. In the copy, give the second instance its own `database.path`, `memory.dir`, and `model.workdir`.
 2. If you copy a memory directory, remove its Git remote, or the second agent pushes over the original ([Move or copy memory](docs/memory.md#move-or-copy-memory)).
-3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/service/index.md#before-you-start)), for example in a `systemd-run --user` unit.
+3. Run the build under the service manager with the same `PATH` as the service ([PATH](docs/service/systemd.md#path)), for example in a `systemd-run --user` unit.
 
 Reuse the database across runs to avoid [replaying old test messages](docs/overview.md#startup).
 
