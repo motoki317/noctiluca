@@ -2,7 +2,7 @@
 # Every key: https://noctiluca.toki317.dev/configuration.html
 messaging:
   - name: slack
-    type: slack
+    type: slack  # or discord, traq
     owner: U_OWNER_ID  # your Slack member ID
     slack:
       app_token:
@@ -11,6 +11,7 @@ messaging:
         file: slack-bot-token
     trust: {}  # only the owner starts turns. Omitting trust lets anyone.
 model:
+  type: claude  # or freehand, agy
   command:
     - claude
     - --strict-mcp-config  # share rules and skills, not MCP servers

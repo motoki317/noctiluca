@@ -1,6 +1,6 @@
 # Quickstart
 
-Run noctiluca as a Slack bot that drives Claude Code, with every other setting at its default. You need a Claude subscription and a Slack workspace where you can install an app. Pick **Binary** (needs Git) or **Docker** (needs Docker) in each step.
+Run noctiluca as a Slack bot that drives Claude Code, with every other setting at its default. For another platform or CLI, follow this page with the setup and config from its page under [Chat platforms](platforms/) or [Model CLIs](models/). You need a Claude subscription and a Slack workspace where you can install an app. Pick **Binary** (needs Git) or **Docker** (needs Docker) in each step.
 
 ## 1. Install noctiluca and Claude Code
 

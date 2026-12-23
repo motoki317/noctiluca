@@ -1,13 +1,13 @@
 # Configuration
 
-noctiluca reads one YAML file. Every key is optional unless its page says **Required**.
+noctiluca reads one YAML file. Every key is optional unless its page says **Required**, as for `messaging` and `model.type`.
 
 ## Keys
 
 | Key | Default | Page |
 |---|---|---|
 | `messaging` | none. **Required**, at least one entry | [Chat platforms](platforms/) |
-| `model` | Claude Code with its default model | [Model CLIs](models/) |
+| `model` | none. **Required**, at least `model.type` | [Model CLIs](models/) |
 | `memory.dir` | `memory` | [Memory](memory.md#memory-dir) |
 | `heartbeat` | on, every `1h` | [Schedules](schedules.md#heartbeat) |
 | `rest` | `0 4 * * *` UTC | [Schedules](schedules.md#rest) |

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -16,6 +17,9 @@ const slackEntry = "messaging:\n  - name: slack\n    type: slack\n    owner: U_O
 
 func writeConfig(t *testing.T, contents string) string {
 	t.Helper()
+	if !strings.Contains(contents, "model:") {
+		contents = "model: {type: claude}\n" + contents
+	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0600))
 	return path
@@ -29,7 +33,7 @@ func TestRunConfigFieldsAndPaths(t *testing.T) {
     slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {file: bot-token}
-model: {command: [./claude, --config, ./settings]}
+model: {type: claude, command: [./claude, --config, ./settings]}
 memory: {dir: memories}
 database: {path: history.db}
 rest: {cron: '30 4 * * *', tz: Europe/London}
@@ -216,10 +220,10 @@ func TestRemovedConfig(t *testing.T) {
 	_, err := loadConfig(writeConfig(t, slackEntry))
 	require.NoError(t, err)
 	for fields, want := range map[string]string{
-		"cron: []\n":                  "'' has invalid keys: cron",
-		"tasks: {timeout: 30m}\n":     "'' has invalid keys: tasks",
-		"model: {turn_timeout: 2h}\n": "'model' has invalid keys: turn_timeout",
-		"model: {idle_timeout: 1h}\n": "'model' has invalid keys: idle_timeout",
+		"cron: []\n":              "'' has invalid keys: cron",
+		"tasks: {timeout: 30m}\n": "'' has invalid keys: tasks",
+		"model: {type: claude, turn_timeout: 2h}\n": "'model' has invalid keys: turn_timeout",
+		"model: {type: claude, idle_timeout: 1h}\n": "'model' has invalid keys: idle_timeout",
 	} {
 		_, err = loadConfig(writeConfig(t, slackEntry+fields))
 		require.ErrorContains(t, err, want)

@@ -200,7 +200,7 @@ func loadConfig(path string) (Config, error) {
 	v.SetConfigType("yaml")
 	for key, value := range map[string]any{
 		"log.level": "INFO", "database.path": "noctiluca.db", "memory.dir": "memory",
-		"model.type": "claude", "heartbeat.enabled": true, "heartbeat.interval": "1h",
+		"heartbeat.enabled": true, "heartbeat.interval": "1h",
 		"rest.cron": "0 4 * * *", "rest.tz": "UTC",
 	} {
 		v.SetDefault(key, value)
@@ -226,7 +226,7 @@ func loadConfig(path string) (Config, error) {
 	default:
 		return Config{}, errors.New("model.type must be claude, freehand, or agy")
 	}
-	entries, err := validateConfigShape(v)
+	entries, err := validateConfigShape(v, defaultCommand)
 	if err != nil {
 		return Config{}, err
 	}
@@ -297,15 +297,11 @@ func loadConfig(path string) (Config, error) {
 	return config, mcpclient.Validate(config.mcpServerConfigs())
 }
 
-// Block style, like the docs, so users can paste it into the config.
-const modelCommandExample = `model:
-  command:
-    - claude
-    - --strict-mcp-config`
-
-func validateConfigShape(v *viper.Viper) ([]any, error) {
+func validateConfigShape(v *viper.Viper, defaultCommand []string) ([]any, error) {
 	if raw := v.Get("model.command"); raw != nil || slices.Contains(v.AllKeys(), "model.command") {
-		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" + modelCommandExample)
+		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" +
+			// Block style, like the docs, so users can paste it into the config.
+			"model:\n  type: " + defaultCommand[0] + "\n  command:\n    - " + strings.Join(defaultCommand, "\n    - "))
 		command, ok := raw.([]any)
 		if !ok || len(command) == 0 {
 			return nil, invalid
