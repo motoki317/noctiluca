@@ -103,6 +103,8 @@ type ModelSession interface {
 	Compact()
 	// Idle excludes queued inputs, running turns, and pending background tasks.
 	Idle() bool
+	// BackgroundRunning reports whether subagents or background commands run. They stop when the session closes.
+	BackgroundRunning() bool
 	Close() error
 }
 

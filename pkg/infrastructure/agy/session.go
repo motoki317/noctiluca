@@ -70,6 +70,8 @@ func (s *session) Idle() bool {
 	return len(s.open) == 0 && len(s.queue) == 0 && s.compact == none
 }
 
+func (s *session) BackgroundRunning() bool { return false }
+
 func (s *session) Compacting() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()

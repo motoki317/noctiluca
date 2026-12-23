@@ -48,11 +48,14 @@ type ModelRecord struct {
 	RecordedAt time.Time
 }
 
+// SessionTurn is the work that an interruption stops: a turn, background work, or both.
 type SessionTurn struct {
 	// InputID is the input that opened the turn. It is zero when the model started the turn itself.
 	InputID       int64 `json:",omitempty"`
 	Continuations int
 	Failure       string `json:",omitempty"`
+	// Background reports that subagents or background commands run. They can outlive the turn that started them.
+	Background bool `json:",omitempty"`
 }
 
 type Session struct {

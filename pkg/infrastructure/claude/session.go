@@ -432,6 +432,12 @@ func (s *session) Idle() bool {
 	defer s.mu.RUnlock()
 	return s.idle()
 }
+func (s *session) BackgroundRunning() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.parser.tasks) != 0
+}
+
 func (s *session) idle() bool {
 	return s.canCompact() && len(s.parser.tasks) == 0
 }

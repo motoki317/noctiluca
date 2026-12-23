@@ -51,6 +51,7 @@ type sessionFake struct {
 	manualAck  bool
 	idle       bool
 	busy       atomic.Bool
+	background atomic.Bool
 	tokens     atomic.Int64
 	compacts   atomic.Int32
 	compacting atomic.Bool
@@ -88,7 +89,10 @@ func (s *sessionFake) ResumeToken() string              { return "resume-token" 
 func (s *sessionFake) ContextTokens() int               { return int(s.tokens.Load()) }
 func (s *sessionFake) Compacting() bool                 { return s.compacting.Load() }
 func (s *sessionFake) Compact()                         { s.compacts.Add(1) }
-func (s *sessionFake) Idle() bool                       { return s.idle && !s.busy.Load() }
+func (s *sessionFake) BackgroundRunning() bool          { return s.background.Load() }
+func (s *sessionFake) Idle() bool {
+	return s.idle && !s.busy.Load() && !s.background.Load()
+}
 func (s *sessionFake) Close() error {
 	s.once.Do(func() {
 		close(s.closed)
@@ -228,7 +232,7 @@ func TestTurnHasNoDeadlineAndCrashContinuesOnce(t *testing.T) {
 		s = take(t, f.model.opened)
 		require.Equal(t, "resume-token", s.config.ResumeToken)
 		continued := take(t, s.inputs)
-		require.Contains(t, continued.Text, "previous turn was interrupted: model process exited")
+		require.Contains(t, continued.Text, prompts.Render("interrupted", "model process exited"))
 		f.status(t, continued.ID, domain.InboxDone)
 		require.Equal(t, 1, f.turn(t, true).Turn.Continuations)
 		close(s.events)

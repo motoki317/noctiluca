@@ -42,7 +42,7 @@ func TestRestartContinuesDeliveredTurnOnce(t *testing.T) {
 	require.Equal(t, domain.LaneConversation, continued.Lane)
 	require.Equal(t, 1, continued.Payload.Continuations)
 	require.Nil(t, continued.Payload.Event)
-	require.Contains(t, continued.Payload.Input.Text, prompts.Render("continuation", nil))
+	require.Contains(t, continued.Payload.Input.Text, prompts.Render("continuation", false))
 	_, err = inbox.Claim(t.Context(), continued.ID)
 	require.NoError(t, err)
 	require.NoError(t, inbox.Delivered(t.Context(), continued.ID, domain.Session{Key: domain.MainSessionKey, ResumeToken: "resume", Turn: &domain.SessionTurn{InputID: continued.ID, Continuations: 1}}))
@@ -70,8 +70,8 @@ func TestInterruptContinuesRegardlessOfTaskOrReason(t *testing.T) {
 				require.Len(t, active, 1)
 				require.Equal(t, domain.LaneConversation, active[0].Lane)
 				require.Equal(t, 1, active[0].Payload.Continuations)
-				require.Contains(t, active[0].Payload.Input.Text, "previous turn was interrupted: "+reason)
-				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("continuation", nil))
+				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("interrupted", reason))
+				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("continuation", false))
 				require.Empty(t, active[0].Payload.Notice)
 			})
 		}
@@ -173,7 +173,7 @@ func TestInterruptChecksOpeningInput(t *testing.T) {
 				active, err := inbox.Active(t.Context())
 				require.NoError(t, err)
 				followup := active[len(active)-1]
-				require.Contains(t, followup.Payload.Input.Text, "previous turn was interrupted: restart\n")
+				require.Contains(t, followup.Payload.Input.Text, prompts.Render("interrupted", "restart"))
 				require.Equal(t, 1, followup.Payload.Continuations)
 			}
 		})

@@ -54,7 +54,7 @@ func TestProtocol(t *testing.T) {
 }
 
 func TestBackgroundActivity(t *testing.T) {
-	var p parser
+	var s session
 	for _, tc := range []struct {
 		line    string
 		pending int
@@ -68,8 +68,9 @@ func TestBackgroundActivity(t *testing.T) {
 	} {
 		f, err := parseFrame([]byte(tc.line))
 		require.NoError(t, err)
-		p.events(f, nil)
-		require.Len(t, p.tasks, tc.pending)
+		s.parser.events(f, nil)
+		require.Len(t, s.parser.tasks, tc.pending)
+		require.Equal(t, tc.pending != 0, s.BackgroundRunning())
 	}
 }
 
