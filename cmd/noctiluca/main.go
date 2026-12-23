@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -129,25 +130,18 @@ func newRootCommand() *cobra.Command {
 		Short: "List open followups in ID order",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			config, err := loadConfig(configPath)
-			if err != nil {
-				return err
-			}
-			db, err := repository.OpenReadOnly(config.Database)
-			if err != nil {
-				return err
-			}
-			defer db.Close()
-			followups, err := repository.NewFollowupRepository(db).List(cmd.Context())
-			if err != nil {
-				return fmt.Errorf("list followups in %s: %w", config.Database.Path, err)
-			}
-			for _, followup := range followups {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n  next: %s\n", followup.ID, followup.Request, followup.Next); err != nil {
+			return readDatabase(configPath, func(db *sql.DB) error {
+				followups, err := repository.NewFollowupRepository(db).List(cmd.Context())
+				if err != nil {
 					return err
 				}
-			}
-			return nil
+				for _, followup := range followups {
+					if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n  next: %s\n", followup.ID, followup.Request, followup.Next); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
 		},
 	})
 	root.AddCommand(followup, newToolCommand())
