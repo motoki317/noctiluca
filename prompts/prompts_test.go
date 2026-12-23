@@ -50,7 +50,7 @@ func TestRegisteredToolsMatchFiles(t *testing.T) {
 		{Name: "discord", Adapter: d},
 		{Name: "traq", Adapter: q},
 	}
-	_, err = core.New(core.Config{}, entries, claude.New(nil, ""), hub, events,
+	_, err = core.New(core.Config{}, entries, claude.New(nil), hub, events,
 		repository.NewSessionRepository(nil), nil, repository.NewScheduleRepository(nil),
 		nil, nil, nil, repository.NewInboxRepository(nil))
 	require.NoError(t, err)

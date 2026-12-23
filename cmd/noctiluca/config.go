@@ -138,11 +138,10 @@ type Config struct {
 	} `mapstructure:"rest"`
 	Messaging []messagingConfig `mapstructure:"messaging"`
 	Model     struct {
-		Type            string   `mapstructure:"type"`
-		Workdir         string   `mapstructure:"workdir"`
-		Command         []string `mapstructure:"command"`
-		Name            string   `mapstructure:"name"`
-		ReasoningEffort string   `mapstructure:"reasoning_effort"`
+		Type    string   `mapstructure:"type"`
+		Workdir string   `mapstructure:"workdir"`
+		Command []string `mapstructure:"command"`
+		Name    string   `mapstructure:"name"`
 	} `mapstructure:"model"`
 	Memory struct {
 		Dir string `mapstructure:"dir"`
@@ -236,6 +235,9 @@ func loadConfig(path string) (Config, error) {
 	if err := v.UnmarshalExact(&config); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
 	}
+	if config.Model.Name != "" && config.Model.Type != "agy" {
+		return Config{}, errors.New("model.name requires model.type agy; for claude or freehand, add --model to model.command")
+	}
 	validateTrust := func(fields map[string]any, location string) error {
 		if trust, present := fields["trust"]; present && trust == nil {
 			return fmt.Errorf("invalid config: %s.trust cannot be null: omit trust (entries accept any sender, overrides inherit the entry rule) or use trust: {} for the owner only", location)
@@ -302,8 +304,7 @@ const modelCommandExample = `model:
     - --strict-mcp-config`
 
 func validateConfigShape(v *viper.Viper) ([]any, error) {
-	keys := v.AllKeys()
-	if raw := v.Get("model.command"); raw != nil || slices.Contains(keys, "model.command") {
+	if raw := v.Get("model.command"); raw != nil || slices.Contains(v.AllKeys(), "model.command") {
 		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" + modelCommandExample)
 		command, ok := raw.([]any)
 		if !ok || len(command) == 0 {
@@ -318,10 +319,6 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 				return nil, invalid
 			}
 		}
-	}
-	if v.GetString("model.type") != "freehand" &&
-		(v.InConfig("model.reasoning_effort") || slices.Contains(keys, "model.reasoning_effort")) {
-		return nil, errors.New("model.reasoning_effort requires model.type freehand")
 	}
 	rawMessaging := v.Get("messaging")
 	entries, list := rawMessaging.([]any)

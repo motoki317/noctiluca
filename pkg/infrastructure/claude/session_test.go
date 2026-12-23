@@ -30,7 +30,7 @@ import (
 const savedSessionID = "11111111-1111-4111-8111-111111111111"
 
 func TestCanCompact(t *testing.T) {
-	require.True(t, New([]string{"claude"}, "").CanCompact())
+	require.True(t, New([]string{"claude"}).CanCompact())
 }
 
 type invocation struct {
@@ -343,7 +343,7 @@ func TestCLIHelper(t *testing.T) {
 
 func TestSessionIdle(t *testing.T) {
 	path, dir := fakeCLI(t, "idle")
-	s, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	for _, idle := range []bool{false, false, true, false, true} {
@@ -379,7 +379,7 @@ func TestSessionReportsIdleWhenBackgroundTasksClear(t *testing.T) {
 func compactSession(t *testing.T, mode string) (*session, string) {
 	t.Helper()
 	path, dir := fakeCLI(t, mode)
-	opened, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+	opened, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 	require.NoError(t, err)
 	s := opened.(*session)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
@@ -416,7 +416,7 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	path, dir := fakeCLI(t, "compact")
 	finished := make(chan struct{})
-	model, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{
+	model, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{
 		Workdir: dir, OnCompactionDone: func() { close(finished) },
 	})
 	require.NoError(t, err)
@@ -685,7 +685,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "fake-secret")
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "fake-token")
 	t.Setenv("CLAUDE_CODE_SIMPLE", "1")
-	s, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, SystemPrompt: "Owner instructions", ToolHub: domain.MCPEndpoint{URL: "http://127.0.0.1:1234/mcp", BearerToken: "test-bearer"}})
+	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, SystemPrompt: "Owner instructions", ToolHub: domain.MCPEndpoint{URL: "http://127.0.0.1:1234/mcp", BearerToken: "test-bearer"}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	inv := readInvocation(t, dir)
@@ -704,9 +704,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.NotContains(t, joined, "--bare")
 	require.NotContains(t, joined, "test-bearer")
 	require.True(t, s.Idle())
-	for _, flag := range []string{"--resume " + savedSessionID, "--model haiku"} {
-		require.Contains(t, joined, flag)
-	}
+	require.Contains(t, joined, "--resume "+savedSessionID)
 	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 1, Text: "first"}))
 	require.Equal(t, domain.ModelEventTurnStarted, nextEvent(t, s).Kind)
 	require.Equal(t, domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: 1}, nextEvent(t, s))
@@ -758,7 +756,7 @@ func TestFreehandResumeStartsFresh(t *testing.T) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	token := savedSessionID + ":10086c95f9520188"
-	s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: token})
+	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: token})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	invocations := readInvocations(t, dir)
@@ -778,7 +776,7 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 			slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 			t.Cleanup(func() { slog.SetDefault(previous) })
 			config := domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, SystemPrompt: "Owner instructions", ToolHub: domain.MCPEndpoint{URL: "http://127.0.0.1:1234/mcp", BearerToken: "test-bearer"}}
-			s, err := New([]string{path}, "haiku").Open(t.Context(), config)
+			s, err := New([]string{path}).Open(t.Context(), config)
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			require.NotEqual(t, config.ResumeToken, s.ResumeToken())
@@ -787,7 +785,6 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 			require.Contains(t, strings.Join(invocations[0].Args, " "), "--resume "+savedSessionID)
 			require.NotContains(t, invocations[1].Args, "--resume")
 			for _, inv := range invocations {
-				require.Contains(t, strings.Join(inv.Args, " "), "--model haiku")
 				require.Equal(t, config.SystemPrompt, inv.Prompt)
 				require.True(t, inv.HasHub)
 			}
@@ -819,7 +816,7 @@ func TestInitializationExitKeepsResume(t *testing.T) {
 			path, dir := fakeCLI(t, "init-exit")
 			t.Setenv("NOCTILUCA_TEST_INIT_ERROR", tc.frame)
 			config := domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, ToolHub: domain.MCPEndpoint{BearerToken: "test-bearer"}}
-			s, err := New([]string{path}, "").Open(t.Context(), config)
+			s, err := New([]string{path}).Open(t.Context(), config)
 			require.ErrorContains(t, err, "claude exited before initialization")
 			require.ErrorContains(t, err, tc.detail)
 			require.NotContains(t, err.Error(), "context canceled")
@@ -836,7 +833,7 @@ func TestMissingResumeFallbackFailure(t *testing.T) {
 	detail := "No conversation found with session ID: " + savedSessionID
 	path, dir := fakeCLI(t, "missing-resume")
 	t.Setenv("NOCTILUCA_TEST_INIT_ERROR", fmt.Sprintf(`{"type":"result","subtype":"error_during_execution","is_error":true,"errors":[%q]}`, detail))
-	s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID})
+	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID})
 	require.Nil(t, s)
 	require.ErrorContains(t, err, "claude exited before initialization: "+detail)
 	invocations := readInvocations(t, dir)
@@ -851,7 +848,7 @@ func TestInitializationCancellationKeepsCause(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := New([]string{path}, "").Open(ctx, domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID})
+		_, err := New([]string{path}).Open(ctx, domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID})
 		done <- err
 	}()
 	require.Eventually(t, func() bool {
@@ -920,7 +917,7 @@ func TestSessionFailures(t *testing.T) {
 	for _, mode := range []string{"malformed", "oversized", "orphan", "permission"} {
 		t.Run(mode, func(t *testing.T) {
 			path, dir := fakeCLI(t, mode)
-			s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+			s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			require.NoError(t, s.Send(t.Context(), domain.UserInput{Text: "test"}))
@@ -941,7 +938,7 @@ func TestSessionFailures(t *testing.T) {
 	}
 	t.Run("init-error", func(t *testing.T) {
 		path, dir := fakeCLI(t, "init-error")
-		_, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+		_, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 		require.Error(t, err)
 	})
 }
@@ -952,7 +949,7 @@ func TestSessionCancellation(t *testing.T) {
 			path, dir := fakeCLI(t, mode)
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			s, err := New([]string{path}, "").Open(ctx, domain.ModelSessionConfig{Workdir: dir})
+			s, err := New([]string{path}).Open(ctx, domain.ModelSessionConfig{Workdir: dir})
 			require.NoError(t, err)
 			t.Cleanup(func() { require.NoError(t, s.Close()) })
 			if mode == "blocked" {
@@ -990,7 +987,7 @@ func TestSessionCancellation(t *testing.T) {
 
 func TestConcurrentSend(t *testing.T) {
 	path, dir := fakeCLI(t, "echo")
-	s, err := New([]string{path}, "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 	require.NoError(t, err)
 	defer s.Close()
 	var wg sync.WaitGroup
@@ -1017,7 +1014,7 @@ func TestVersionProbeCancellationKillsDescendants(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := New([]string{path}, "").Open(ctx, domain.ModelSessionConfig{}); done <- err }()
+	go func() { _, err := New([]string{path}).Open(ctx, domain.ModelSessionConfig{}); done <- err }()
 	var pid int
 	require.Eventually(t, func() bool {
 		data, err := os.ReadFile(capture)
@@ -1045,8 +1042,8 @@ func TestCommandPrefixesVersionAndSession(t *testing.T) {
 	path, dir := fakeCLI(t, "echo")
 	capture := filepath.Join(dir, "version.json")
 	t.Setenv("NOCTILUCA_TEST_VERSION_ARGS", capture)
-	flags := []string{"--permission-mode", "default", "--setting-sources", "user,project,local", "--strict-mcp-config"}
-	s, err := New(append([]string{path}, flags...), "").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+	flags := []string{"--model", "haiku", "--permission-mode", "default", "--setting-sources", "user,project,local", "--strict-mcp-config"}
+	s, err := New(append([]string{path}, flags...)).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	args := readInvocation(t, dir).Args

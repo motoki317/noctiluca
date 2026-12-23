@@ -19,7 +19,6 @@ import (
 
 type session struct {
 	prefix     []string
-	args       []string
 	workdir    string
 	hub        domain.MCPEndpoint
 	prompt     string
@@ -174,7 +173,7 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 		texts = append(texts, input.text)
 	}
 	prefix = append(prefix, strings.Join(texts, "\n\n---\n\n"))
-	cmd, stderr := s.command(ctx, append(args, s.args...)...)
+	cmd, stderr := s.command(ctx, append(args, "-p", "-", "--json")...)
 	cmd.Stdin = strings.NewReader(strings.Join(prefix, "\n\n"))
 	stdout, writer, err := os.Pipe()
 	if err != nil {

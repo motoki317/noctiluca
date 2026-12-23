@@ -18,18 +18,10 @@ import (
 
 type adapter struct {
 	command []string
-	args    []string
 }
 
-func New(command []string, model, effort string) domain.ModelAdapter {
-	var args []string
-	if model != "" {
-		args = append(args, "--model", model)
-	}
-	if effort != "" {
-		args = append(args, "--effort", effort)
-	}
-	return &adapter{command: command, args: append(args, "-p", "-", "--json")}
+func New(command []string) domain.ModelAdapter {
+	return &adapter{command: command}
 }
 
 func (*adapter) CanCompact() bool { return false }
@@ -51,7 +43,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	command[0] = path
 	prompt := config.SystemPrompt + "\n\n" + prompts.Render("freehand", prompts.Command{Binary: shellquote.Command(command)})
 	s := &session{
-		prefix: command, args: a.args, workdir: workdir, hub: config.ToolHub,
+		prefix: command, workdir: workdir, hub: config.ToolHub,
 		prompt: prompt, promptHash: fmt.Sprintf("%x", sha256.Sum256([]byte(prompt)))[:16], token: config.ResumeToken,
 		ready: make(chan struct{}, 1), events: make(chan domain.ModelEvent, 64), done: make(chan struct{}),
 	}

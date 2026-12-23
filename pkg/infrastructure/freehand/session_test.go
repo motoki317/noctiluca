@@ -202,8 +202,8 @@ func TestFreshAndResumedSessions(t *testing.T) {
 		fakeStep{Stdout: []string{fakeSession, `{"type":"result","status":"stopped_max_turns","summary":"limit reached"}`}},
 		fakeStep{Stdout: []string{fakeSession, modelCall, replyResult}},
 	)
-	prefix := []string{"--profile", "owner's workspace", ""}
-	a := New(append([]string{path}, prefix...), "test-model", "xhigh")
+	prefix := []string{"--model", "test-model", "--effort", "xhigh", "--profile", "owner's workspace", ""}
+	a := New(append([]string{path}, prefix...))
 	require.False(t, a.CanCompact())
 	dir := filepath.Dir(path)
 	config := domain.ModelSessionConfig{
@@ -265,14 +265,14 @@ func TestFreshAndResumedSessions(t *testing.T) {
 		require.Equal(t, dir, call.Dir)
 		require.NotContains(t, call.Stdin, "-bearer")
 	}
-	args := []string{"--model", "test-model", "--effort", "xhigh", "-p", "-", "--json"}
+	args := []string{"-p", "-", "--json"}
 	require.Equal(t, args, calls[0].Args)
 	resume := append([]string{"--resume", "freehand-session"}, args...)
 	for _, i := range []int{1, 2, 3} {
 		require.Equal(t, resume, calls[i].Args)
 	}
 	require.True(t, strings.HasPrefix(calls[0].Stdin, "Owner instructions\n\n"))
-	quoted := path + ` --profile 'owner'\''s workspace' ''`
+	quoted := path + ` --model test-model --effort xhigh --profile 'owner'\''s workspace' ''`
 	require.Contains(t, calls[0].Stdin, "`"+quoted+" -p -`")
 	require.True(t, strings.HasSuffix(calls[0].Stdin, "\n\nfirst input"))
 	require.Equal(t, "same instructions", calls[1].Stdin)
@@ -295,7 +295,7 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 		}},
 	)
 	t.Setenv("PATH", filepath.Dir(path)+string(os.PathListSeparator)+os.Getenv("PATH"))
-	s := openSession(t, New([]string{"freehand"}, "", ""), domain.ModelSessionConfig{Workdir: filepath.Dir(path)})
+	s := openSession(t, New([]string{"freehand"}), domain.ModelSessionConfig{Workdir: filepath.Dir(path)})
 	sendInput(t, s, 1, "first")
 	conn, err := listener.Accept()
 	require.NoError(t, err)
@@ -342,7 +342,7 @@ func TestSlowConsumerDrainsExitedProcess(t *testing.T) {
 	path, _ := fakeFreehand(t, fakeStep{
 		Stdout: lines, Gate: listener.Addr().String(), AfterGate: []string{doneResult},
 	})
-	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	conn, err := listener.Accept()
 	require.NoError(t, err)
@@ -381,7 +381,7 @@ func TestRunFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			path, log := fakeFreehand(t, tc.step)
 			const token = "known-session:old-hash"
-			s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ResumeToken: token})
+			s := openSession(t, New([]string{path}), domain.ModelSessionConfig{ResumeToken: token})
 			sendInput(t, s, 1, "input")
 			if tc.sent {
 				expectStarted(t, s, 1)
@@ -405,7 +405,7 @@ func TestMissingSessionFallsBack(t *testing.T) {
 		fakeStep{Gate: listener.Addr().String(), Stderr: "No single session matches 'old-session' (see `freehand sessions --all`).\n", ExitStatus: 2},
 		fakeStep{Stdout: []string{fakeSession, modelCall, doneResult}},
 	)
-	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ResumeToken: "old-session",
+	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{ResumeToken: "old-session",
 		SystemPrompt: "Instructions for all sessions"})
 	sendInput(t, s, 1, "keep this input")
 	conn, err := listener.Accept()
@@ -434,7 +434,7 @@ func TestBearerRedaction(t *testing.T) {
 		`{"type":"tool_end","name":"bash","result":"` + secret + `"}`,
 		`{"type":"result","status":"error","summary":"problem ` + secret + `"}`,
 	}, Stderr: strings.Repeat("old diagnostic ", 400) + secret + strings.Repeat("x", 4090) + "\n", ExitStatus: 1})
-	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
+	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
 	sendInput(t, s, 1, "test")
 	expectStarted(t, s, 1)
 	require.Equal(t, "[redacted]", nextEvent(t, s, domain.ModelEventText).Text)
@@ -450,7 +450,7 @@ func TestBearerRedaction(t *testing.T) {
 
 func TestCloseInterruptsProcess(t *testing.T) {
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{fakeSession, modelCall}, WaitForINT: true})
-	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	expectStarted(t, s, 1)
 	require.False(t, s.Idle())
@@ -466,7 +466,7 @@ func TestCloseKillsUnresponsiveProcessGroup(t *testing.T) {
 	listener := newGate(t)
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{fakeSession, modelCall},
 		IgnoreINT: true, Gate: listener.Addr().String()})
-	s := openSession(t, New([]string{path}, "", ""), domain.ModelSessionConfig{})
+	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{})
 	sendInput(t, s, 1, "input")
 	expectStarted(t, s, 1)
 	conn, err := listener.Accept()

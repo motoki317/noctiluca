@@ -28,11 +28,10 @@ var subagentNotes = prompts.Render("claude", nil)
 
 type adapter struct {
 	command []string
-	model   string
 }
 
-func New(command []string, model string) domain.ModelAdapter {
-	return &adapter{command: command, model: model}
+func New(command []string) domain.ModelAdapter {
+	return &adapter{command: command}
 }
 
 func (*adapter) CanCompact() bool { return true }
@@ -92,9 +91,6 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	// No --bare: bare mode skips the subscription login and ~/.claude.
 	args := []string{"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio"}
-	if a.model != "" {
-		args = append(args, "--model", a.model)
-	}
 	if config.ResumeToken != "" {
 		if _, err := uuid.Parse(config.ResumeToken); err != nil {
 			slog.WarnContext(ctx, "Claude resume token is not a UUID; starting a fresh session")

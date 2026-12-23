@@ -58,9 +58,9 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	case "agy":
 		model = agy.New(config.Model.Command, config.Model.Name)
 	case "freehand":
-		model = freehand.New(config.Model.Command, config.Model.Name, config.Model.ReasoningEffort)
+		model = freehand.New(config.Model.Command)
 	default:
-		model = claude.New(config.Model.Command, config.Model.Name)
+		model = claude.New(config.Model.Command)
 	}
 	hub, err := toolhub.New()
 	if err != nil {
