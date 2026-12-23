@@ -69,7 +69,14 @@ A login from the Quickstart's `claude auth login` can expire. For a long-running
 
 ### FreeHand
 
-`freehand login` listens on `127.0.0.1:1455` inside the container, which `-p` cannot publish, so [FreeHand](../models/freehand.md#set-up) logs in with `--network host`. Host networking works on Docker Engine on Linux, and Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
+Install FreeHand in a container shell, then log in with host networking from the host:
+
+```sh
+docker run --rm -it --network host -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca freehand login --no-browser
+```
+
+`freehand login` listens on `127.0.0.1:1455` inside the container, which `-p` cannot publish. Host networking works on Docker Engine on Linux, and Docker Desktop needs a setting ([Docker's guide](https://docs.docker.com/engine/network/drivers/host/)).
 
 Without host networking, copy the login from a machine where FreeHand is logged in. On the host:
 
@@ -80,7 +87,7 @@ cp ~/.freehand/auth.json ~/.config/noctiluca/.freehand/
 
 ### agy
 
-Run agy's install and login in a container shell, as [agy](../models/agy.md#set-up) shows.
+Install agy in a container shell, then run `agy acp --login` there.
 
 ## Memory over HTTPS
 

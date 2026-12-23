@@ -1,71 +1,41 @@
 # agy
 
-## Requirements
+noctiluca runs `agy acp` on your Google AI plan. You need [agy](https://antigravity.google/docs/getting-started/?tab=cli) (Antigravity CLI) 1.5.25 or newer, and a personal Google account with a [Google AI Pro or Ultra plan](https://antigravity.google/docs/plans/).
 
-agy (Antigravity CLI) 1.5.25 or newer and a Google AI Pro or Ultra subscription on a personal Google account. A Google Workspace account gets only agy's starter quota.
+## Give the agent its own directory
 
-## Set up
-
-Install agy, create a separate `--gemini-dir` with links to your rules and skills, and log in with a personal Google account:
+agy loads every MCP server in its directory, `~/.gemini`. A separate directory keeps your own MCP servers out and shares only your rules and skills:
 
 ```sh
-curl -fsSL https://antigravity.google/cli/install.sh | bash
 mkdir -p ~/.config/noctiluca/agy/config
 ln -s ~/.gemini/config/AGENTS.md ~/.gemini/config/skills ~/.config/noctiluca/agy/config/
 agy acp --gemini-dir $HOME/.config/noctiluca/agy --login
 ```
 
-Skip any link target that you do not have, and link other rule or skill paths under `~/.gemini` at the same relative path. Then set `model`, replacing `/home/you` with your home directory:
+agy still loads the MCP servers in `.agents/` of `workdir` and its parent directories, up to the root of the Git repository.
+
+In Docker, the container already has its own directory, so skip these commands and only [log in](../service/docker.md#agy).
+
+## Config
 
 ```yaml
 model:
   type: agy
-  command:
+  command:  # default: agy acp
     - agy
-    - acp
-    - --gemini-dir
-    - /home/you/.config/noctiluca/agy
-    - --dangerously-skip-permissions
-    - --disable-telemetry
-  name: gemini-4-hydrogen-low
+    - acp  # required, right after agy. Flags go after it
+    - --gemini-dir  # in Docker, leave out this flag and its path
+    - /home/you/.config/noctiluca/agy  # ~ and $HOME do not expand
+  name: gemini-4-hydrogen-low  # from `agy models`. Default: your account's default
+  workdir: /home/you/agent  # default: work/ next to the database
 ```
 
-[Model CLIs](index.md) explains the `model` keys that every CLI shares.
-
-In Docker, run the install and `agy acp --login` in a container shell, skip the links, and remove `--gemini-dir` and its path from `model.command`.
-
-## Flags and environment
-
-### acp
-
-Runs agy's Agent Client Protocol server, which noctiluca drives. Without `model.command`, noctiluca runs `agy acp`. Keep `acp` right after `agy`, because agy rejects flags placed before it. noctiluca appends `--process-per-session` and `--add-dir`.
-
-### --gemini-dir
-
-The directory that agy uses instead of `~/.gemini`. agy reads its rules, skills, and MCP servers from this directory, and no flag turns those MCP servers off. Do not link `mcp_config.json` or `plugins` into it, because they add MCP servers. agy also stores its login here, or in the OS keyring when one is available.
-
-### --dangerously-skip-permissions
-
-Skips agy's permission requests. noctiluca approves every request anyway.
-
-### --disable-telemetry
-
-Turns off telemetry for the agy processes that noctiluca starts.
-
-### model.name
-
-The model that noctiluca selects in the agy session, by a name that `agy models` prints. Default: the account's default model. Setting `model.name` with another `model.type` is an error.
-
-### Project files
-
-agy also reads `AGENTS.md` and `.agents/` (rules, skills, and MCP servers) in `model.workdir` and each parent directory up to the root of the Git repository that contains `model.workdir`.
-
-## How it works with noctiluca
-
-- agy inserts a message that arrives mid-turn after the current step.
-- noctiluca [compacts](../overview.md#compaction) the session when the agent asks.
-- agy does not report its background work. A [restart](../overview.md#shutdown-and-restart) between turns drops that work without notifying the agent.
+- `acp` starts agy's [ACP server](https://antigravity.google/docs/ide/extensions/acp/), which noctiluca talks to. noctiluca appends `--process-per-session --add-dir …`.
+- noctiluca approves every permission request from agy.
+- noctiluca removes `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `AGY_ADC_AUTH` from the environment, so that turns use your plan.
+- noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.
+- If noctiluca [restarts](../overview.md#shutdown-and-restart) between turns, the agent's background work is lost without a notice.
 
 ## Terms
 
-Google's [Antigravity terms](https://antigravity.google/terms) allow running agy behind another interface through ACP, but forbid sharing, pooling, or reselling individual entitlements across multiple users. noctiluca does not endorse uses that violate a provider's terms. [`trust`](../platforms/#trust) controls who can start turns.
+Google's [Antigravity terms](https://antigravity.google/terms) allow running agy behind another interface through ACP, but forbid sharing, pooling, or reselling individual entitlements across multiple users. noctiluca does not endorse uses that violate a provider's terms. `trust` in your [platform's entry](../platforms/) controls who can start turns.

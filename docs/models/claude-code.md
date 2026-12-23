@@ -1,55 +1,33 @@
 # Claude Code
 
-## Requirements
-
-Claude Code 2.1.316 or newer, logged in with a Claude subscription.
-
-## Set up
-
-Follow the [Quickstart](../quickstart.md) to install Claude Code, log in, and set this `model` configuration:
+noctiluca runs `claude --print` on your Claude subscription. You need [Claude Code](https://code.claude.com/docs/en/setup) 2.1.316 or newer, [logged in](https://code.claude.com/docs/en/authentication).
 
 ```yaml
 model:
-  command:
+  type: claude
+  command:  # default: claude, without flags
     - claude
-    - --strict-mcp-config
-```
-
-[Model CLIs](index.md) explains the `model` keys that every CLI shares.
-
-By default, the agent uses your login, settings, rules (`CLAUDE.md`), and skills in `~/.claude`.
-
-## Flags and environment
-
-### --strict-mcp-config
-
-Prevents the agent from loading MCP servers from your own setup. Without it, the agent also gets your Claude Code MCP servers (from `~/.claude.json`, `.mcp.json`, and plugins) and your claude.ai connectors.
-
-### --model and --effort {#model-and-effort}
-
-Sets the model and the reasoning effort. Without them, Claude Code uses its own defaults and your settings. Add them to `model.command`:
-
-```yaml
-model:
-  command:
-    - claude
-    - --strict-mcp-config
+    - --strict-mcp-config  # keeps your own MCP servers and claude.ai connectors out
+    - --permission-mode  # plan, dontAsk, and auto block actions that the agent needs
+    - default
     - --model
     - opus
     - --effort
     - high
+  workdir: /home/you/agent  # default: work/ next to the database
 ```
 
-### --permission-mode default
+The agent shares the settings, rules, and skills in your `~/.claude`. For other flags, see the [CLI reference](https://code.claude.com/docs/en/cli-reference#cli-flags).
 
-Add this flag if your `permissions.defaultMode` setting is `plan`, `dontAsk`, or `auto`. Those modes block or deny some actions that noctiluca allows in `default` mode.
+## What noctiluca changes
 
-### CLAUDE_CONFIG_DIR
+- noctiluca runs `command` without a shell, so `~` and `$HOME` do not expand, and appends these flags:
 
-Gives the agent its own login, settings, and history. Set `CLAUDE_CONFIG_DIR` in noctiluca's environment, and run `claude auth login` with the same value.
+  ```sh
+  --print --input-format stream-json --output-format stream-json --verbose \
+    --include-partial-messages --replay-user-messages --permission-prompt-tool stdio \
+    --resume … --append-system-prompt-file … --append-subagent-system-prompt …
+  ```
 
-## How it works with noctiluca
-
-- Claude Code can read a message that arrives mid-turn after the current tool call.
-- noctiluca [compacts](../overview.md#compaction) the session when the agent asks.
-- Claude Code reports its background work, so after a [restart](../overview.md#shutdown-and-restart) noctiluca asks the agent to finish the work that stopped, even if no turn was running.
+- noctiluca removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_BASE_URL` from the environment, so that turns use your subscription. For the same reason, do not add `--bare`, which skips the login.
+- noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.

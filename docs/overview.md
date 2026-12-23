@@ -55,7 +55,7 @@ When a chat connection opens, noctiluca catches up from the last stored message 
 
 ## From a message to a reply
 
-1. The chat adapter filters thread replies and reactions. noctiluca checks the [sender and conversation rules](platforms/#trust) and queues accepted messages in SQLite. It checks access again before delivery.
+1. The chat adapter filters thread replies and reactions. noctiluca checks the sender and conversation rules in the entry of your [platform](platforms/) and queues accepted messages in SQLite. It checks access again before delivery.
 2. The inbox dispatches ready inputs in order of ready time, then insertion. Procedures and alarms have no special priority. noctiluca adds the [input header](reference/prompts.md#chat), including the sender, conversation and IDs the agent needs to reply.
 3. If no model session is open, noctiluca opens or resumes one with the [session instructions](reference/prompts.md#session-instructions). It reads memory when it opens the session, not on each message.
 4. The model decides what to do. The agent posts to chat through messaging tools. The model's final text stays private.
@@ -85,4 +85,4 @@ Inputs the CLI had not started return to the queue. Replaying a started input ca
 
 The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. This needs a [model CLI](models/) that reports its background work to noctiluca.
 
-If a turn fails, for example in an API outage, the owner receives a notice, and the agent receives the continuation at the next full hour.
+If a turn fails, for example in an API outage, the `owner` of the first `messaging` entry receives a notice, and the agent receives the continuation at the next full hour.
