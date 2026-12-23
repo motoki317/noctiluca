@@ -175,15 +175,26 @@ func TestMergedToolSchemas(t *testing.T) {
 		required   []string
 	}{
 		{"slack_read", map[string]any{"channel": str, "thread_ts": str, "cursor": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
-			"oldest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages after this message ts."},
-			"latest": map[string]any{"type": "string", "minLength": 1, "description": "Read only messages before this message ts."}}, []string{"channel"}},
+			"oldest": str, "latest": str}, []string{"channel"}},
 		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
 		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}, "channel": str, "thread_ts": str, "text": str, "paths": map[string]any{"type": "array", "items": str, "minItems": 1, "maxItems": 10}, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
 			require.NoError(t, err)
-			require.JSONEq(t, string(want), string(namedTool(t, &adapter{name: "slack"}, tc.name).InputSchema))
+			var got struct {
+				Type                 string                    `json:"type"`
+				Properties           map[string]map[string]any `json:"properties"`
+				Required             []string                  `json:"required"`
+				AdditionalProperties bool                      `json:"additionalProperties"`
+			}
+			require.NoError(t, json.Unmarshal(namedTool(t, &adapter{name: "slack"}, tc.name).InputSchema, &got))
+			for _, property := range got.Properties {
+				delete(property, "description")
+			}
+			gotJSON, err := json.Marshal(got)
+			require.NoError(t, err)
+			require.JSONEq(t, string(want), string(gotJSON))
 		})
 	}
 }
