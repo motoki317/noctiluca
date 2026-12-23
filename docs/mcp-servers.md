@@ -38,11 +38,21 @@ When a login expires, noctiluca notifies you in chat. Repeat steps 2 and 3.
 
 If you do not have a terminal, the agent can run these commands in a new private directory with [`watch_create`](reference/tools.md#core-watch-create):
 
-```sh
+::: code-group
+
+```sh [Binary]
 mkfifo redirect
 noctiluca --config ~/.config/noctiluca/config.yaml \
   mcp-login tracker 0<>redirect >login-url
 ```
+
+```sh [Docker]
+mkfifo redirect
+noctiluca --config ~/config.yaml \
+  mcp-login tracker 0<>redirect >login-url
+```
+
+:::
 
 The agent sends you the URL written to `login-url`. Send the `127.0.0.1` URL back in a private chat, and the agent writes it to `redirect` as one line.
 
