@@ -10,6 +10,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -191,7 +192,7 @@ func TestInterruptedPreparationRecoversAfterRestart(t *testing.T) {
 		require.Equal(t, "resume-token", s.config.ResumeToken)
 		require.Equal(t, blocked, take(t, s.inputs).ID)
 		continuation := take(t, s.inputs)
-		require.Contains(t, continuation.Text, "previous turn was interrupted: shutdown")
+		require.Contains(t, continuation.Text, prompts.Render("interrupted", "shutdown"))
 		f.status(t, blocked, domain.InboxDone)
 		f.status(t, continuation.ID, domain.InboxDone)
 		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}

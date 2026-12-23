@@ -228,7 +228,7 @@ func TestTurnHasNoDeadlineAndCrashContinuesOnce(t *testing.T) {
 		s = take(t, f.model.opened)
 		require.Equal(t, "resume-token", s.config.ResumeToken)
 		continued := take(t, s.inputs)
-		require.Contains(t, continued.Text, "previous turn was interrupted: model process exited")
+		require.Contains(t, continued.Text, prompts.Render("interrupted", "model process exited"))
 		f.status(t, continued.ID, domain.InboxDone)
 		require.Equal(t, 1, f.turn(t, true).Turn.Continuations)
 		close(s.events)

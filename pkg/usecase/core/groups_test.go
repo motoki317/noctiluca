@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type groupMessaging struct {
@@ -108,7 +109,7 @@ func TestEntryTrustRefreshAndRestore(t *testing.T) {
 	item.Payload.Input.Text = "wake after close"
 	resumed := take(t, f.model.opened)
 	require.Equal(t, "resume-main", resumed.config.ResumeToken)
-	require.Contains(t, take(t, resumed.inputs).Text, "previous turn was interrupted: model process exited")
+	require.Contains(t, take(t, resumed.inputs).Text, prompts.Render("interrupted", "model process exited"))
 	_, err := f.core.(*core).inbox.Enqueue(t.Context(), item)
 	require.NoError(t, err)
 	f.core.(*core).reconciler.Notify()

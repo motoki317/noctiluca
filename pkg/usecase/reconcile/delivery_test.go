@@ -14,6 +14,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -217,7 +218,7 @@ func TestInterruptedTurnContinuesOnlyOnce(t *testing.T) {
 			f.status(t, id, domain.InboxDone)
 			close(s.events)
 			s = take(t, f.model.opened)
-			require.Contains(t, take(t, s.inputs).Text, "previous turn was interrupted")
+			require.Contains(t, take(t, s.inputs).Text, prompts.Render("interrupted", "model process exited"))
 			require.Equal(t, "resume-token", s.config.ResumeToken)
 			require.Eventually(t, func() bool {
 				saved, err := f.sessions.Get(t.Context(), domain.MainSessionKey)

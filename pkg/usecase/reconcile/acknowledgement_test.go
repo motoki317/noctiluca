@@ -9,6 +9,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,7 +47,7 @@ func TestInputsAwaitTheirOwnStart(t *testing.T) {
 }
 
 func TestUnstartedInputsRedeliverInOrder(t *testing.T) {
-	for _, reason := range []string{"exit", "recovery"} {
+	for _, reason := range []string{"model process exited", "shutdown"} {
 		t.Run(reason, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := newDeliveryRig(t, Config{})
@@ -67,9 +68,9 @@ func TestUnstartedInputsRedeliverInOrder(t *testing.T) {
 				f.status(t, second, domain.InboxDispatched)
 				f.status(t, third, domain.InboxDispatched)
 				switch reason {
-				case "exit":
+				case "model process exited":
 					close(s.events)
-				case "recovery":
+				case "shutdown":
 					stop()
 					for _, id := range []int64{second, third} {
 						claimed, err := f.inbox.Claim(t.Context(), id)
@@ -94,7 +95,7 @@ func TestUnstartedInputsRedeliverInOrder(t *testing.T) {
 				}
 				note := take(t, s.inputs)
 				require.Greater(t, note.ID, third)
-				require.Contains(t, note.Text, "previous turn was interrupted")
+				require.Contains(t, note.Text, prompts.Render("interrupted", reason))
 				s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: note.ID}
 				f.status(t, note.ID, domain.InboxDone)
 				require.Equal(t, second, f.turn(t, true).Turn.InputID)
