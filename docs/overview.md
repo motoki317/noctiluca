@@ -71,7 +71,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 | [Alarm](schedules.md#alarms) | The prompt at the requested time, once or on a repeating schedule. |
 | [Webhook](events.md) | The event name, time and request body. |
 | [`watch_create`](reference/tools.md#core-watch-create) | The watch ID, command, exit code or timeout, and output tail. If a restart stops the command, the result says so. Every watch has a timeout (1s to 168h). |
-| [Background subagent](reference/prompts.md#model-adapters) | The subagent's result, delivered by the model CLI. The main session can work on other inputs in the meantime. |
+| [Background subagent or command](reference/prompts.md#model-adapters) | Its result, delivered by the model CLI. The main session can work on other inputs in the meantime. If a restart stops it, the agent receives a [continuation](#shutdown-and-restart). |
 
 ## Compaction
 
@@ -84,3 +84,5 @@ To restore context, noctiluca includes every followup on the first input of a ne
 On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. After a restart, noctiluca reports each unfinished watch as stopped. It does not run the command again.
 
 Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.
+
+The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. Only Claude Code reports its background work to noctiluca.

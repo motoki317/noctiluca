@@ -64,6 +64,7 @@ type process struct {
 	unstarted   map[int64]domain.InboxItem
 	turn        *domain.SessionTurn
 	turnStarted bool
+	background  bool
 	closeAtIdle bool
 	closing     bool
 	reason      string
@@ -285,6 +286,17 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 	for _, p := range r.live {
 		if p.closeAtIdle && p.idle() {
 			r.retire(p, restCompletedAtIdle)
+		}
+		// Keep the last value while the process closes, because Interrupt needs to know what the close stopped.
+		if p.closing || p.model == nil {
+			continue
+		}
+		if running := p.model.BackgroundRunning(); running != p.background {
+			p.background = running
+			// A shutdown can cancel ctx here, and then only the saved value tells Interrupt about this work.
+			if err := r.save(context.WithoutCancel(ctx), p); err != nil {
+				return 0, err
+			}
 		}
 	}
 	return delay, nil
@@ -641,12 +653,23 @@ func (r *Reconciler) handlePumpExited(ctx context.Context, p *process) error {
 func (r *Reconciler) state(p *process) domain.Session {
 	s := domain.Session{Key: p.key, ResumeToken: p.token, Context: &domain.SessionContext{Workdir: r.config.Workdir}, Turn: p.turn}
 	if p.closeAtIdle {
+		// The next session starts fresh, so it cannot resume background work either.
 		s.ResumeToken = ""
-	} else if p.model != nil {
+		return s
+	}
+	if p.model != nil {
 		if token := p.model.ResumeToken(); token != "" {
 			p.token = token
 			s.ResumeToken = token
 		}
+	}
+	if p.background {
+		var turn domain.SessionTurn
+		if p.turn != nil {
+			turn = *p.turn
+		}
+		turn.Background = true
+		s.Turn = &turn
 	}
 	return s
 }

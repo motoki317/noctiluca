@@ -94,6 +94,7 @@ func TestTemplateFields(t *testing.T) {
 		"context":              {prompts.Context{}},
 		"procedure":            {"rest"},
 		"interrupted":          {"reason"},
+		"continuation":         {false, true},
 		"retry":                {"reason"},
 		"mcp-busy":             {"tool"},
 		"mcp-unsupported":      {"tool"},

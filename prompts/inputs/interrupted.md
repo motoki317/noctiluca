@@ -1,1 +1,1 @@
-previous turn was interrupted: {{.}}
+Your work was interrupted: {{.}}

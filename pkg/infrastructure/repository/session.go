@@ -103,9 +103,9 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 	if err := saveModel(ctx, tx, domain.ModelRecord{SessionKey: key, RecordedAt: now, Event: domain.ModelEvent{Kind: domain.ModelEventError, Text: note, Err: errors.New(note)}}); err != nil {
 		return err
 	}
-	if openingInputStarted && turn.Continuations < maxContinuations {
+	if (openingInputStarted || turn.Background) && turn.Continuations < maxContinuations {
 		source := fmt.Sprintf("interrupted:%s:%d", key, now.UnixNano())
-		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + prompts.Render("continuation", nil)}}}
+		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + prompts.Render("continuation", turn.Background)}}}
 		if _, err := insertInbox(ctx, tx, item); err != nil {
 			return err
 		}
@@ -113,6 +113,6 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	slog.WarnContext(ctx, "Previous turn interrupted", "session", key, "reason", reason)
+	slog.WarnContext(ctx, "Work interrupted", "session", key, "reason", reason)
 	return nil
 }
