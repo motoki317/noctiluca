@@ -70,22 +70,22 @@ func (t *trustConfig) rule() domain.AcceptRule {
 	return domain.AcceptRule{Users: t.Users, Groups: t.Groups, Bots: t.Bots}
 }
 
-type conversationConfig struct {
+type overrideConfig struct {
 	ID             string       `mapstructure:"id"`
 	Ignore         bool         `mapstructure:"ignore"`
 	RequireMention *bool        `mapstructure:"require_mention"`
 	Trust          *trustConfig `mapstructure:"trust"`
 }
 
-func (c conversationConfig) rule(entry messagingConfig) domain.AcceptRule {
-	if c.Trust != nil {
-		entry.Trust = c.Trust
+func (o overrideConfig) rule(entry messagingConfig) domain.AcceptRule {
+	if o.Trust != nil {
+		entry.Trust = o.Trust
 	}
-	if c.RequireMention != nil {
-		entry.RequireMention = *c.RequireMention
+	if o.RequireMention != nil {
+		entry.RequireMention = *o.RequireMention
 	}
 	r := entry.rule()
-	r.Ignore = c.Ignore
+	r.Ignore = o.Ignore
 	return r
 }
 
@@ -105,9 +105,9 @@ type messagingConfig struct {
 		Origin      string    `mapstructure:"origin"`
 		AccessToken secretRef `mapstructure:"access_token"`
 	} `mapstructure:"traq"`
-	Trust          *trustConfig         `mapstructure:"trust"`
-	RequireMention bool                 `mapstructure:"require_mention"`
-	Conversations  []conversationConfig `mapstructure:"conversations"`
+	Trust          *trustConfig     `mapstructure:"trust"`
+	RequireMention bool             `mapstructure:"require_mention"`
+	Overrides      []overrideConfig `mapstructure:"overrides"`
 }
 
 func (c messagingConfig) rule() domain.AcceptRule {
@@ -249,13 +249,13 @@ func loadConfig(path string) (Config, error) {
 		if err := validateTrust(entry, fmt.Sprintf("messaging entry %d", i+1)); err != nil {
 			return Config{}, err
 		}
-		overrides, _ := entry["conversations"].([]any)
-		for j, override := range instance.Conversations {
+		overrides, _ := entry["overrides"].([]any)
+		for j, override := range instance.Overrides {
 			fields, _ := overrides[j].(map[string]any)
 			if override.Ignore && len(fields) > 2 {
-				return Config{}, fmt.Errorf("invalid config: messaging entry %d conversations[%d] ignore: true permits only id and ignore", i+1, j)
+				return Config{}, fmt.Errorf("invalid config: messaging entry %d overrides[%d] ignore: true permits only id and ignore", i+1, j)
 			}
-			if err := validateTrust(fields, fmt.Sprintf("messaging entry %d conversations[%d]", i+1, j)); err != nil {
+			if err := validateTrust(fields, fmt.Sprintf("messaging entry %d overrides[%d]", i+1, j)); err != nil {
 				return Config{}, err
 			}
 		}
@@ -327,8 +327,8 @@ func validateConfigShape(v *viper.Viper) ([]any, error) {
 	}
 	for i, raw := range entries {
 		entry, _ := raw.(map[string]any)
-		if _, mapping := entry["conversations"].(map[string]any); mapping {
-			return nil, fmt.Errorf("invalid config: messaging entry %d conversations must be a list", i+1)
+		if _, mapping := entry["overrides"].(map[string]any); mapping {
+			return nil, fmt.Errorf("invalid config: messaging entry %d overrides must be a list", i+1)
 		}
 		for _, platform := range []string{"slack", "discord", "traq"} {
 			if _, present := entry[platform]; present && entry["type"] != platform {
@@ -413,11 +413,11 @@ func (c Config) validateRun() ([]messagingTokens, error) {
 	tokens := make([]messagingTokens, len(c.Messaging))
 	for i, instance := range c.Messaging {
 		seen := map[string]bool{}
-		for _, rule := range instance.Conversations {
-			if rule.ID == "" || strings.ContainsAny(rule.ID, ": \t\r\n") || seen[rule.ID] {
-				return nil, fmt.Errorf("messaging.%s conversation overrides require unique channel IDs", instance.Name)
+		for _, override := range instance.Overrides {
+			if override.ID == "" || strings.ContainsAny(override.ID, ": \t\r\n") || seen[override.ID] {
+				return nil, fmt.Errorf("messaging.%s.overrides require unique channel IDs", instance.Name)
 			}
-			seen[rule.ID] = true
+			seen[override.ID] = true
 		}
 		type tokenField struct {
 			name     string
@@ -467,7 +467,7 @@ func (c messagingConfig) validateTrust() error {
 	if err := c.Trust.rule().ValidateSenderIDs(); err != nil {
 		return err
 	}
-	for _, override := range c.Conversations {
+	for _, override := range c.Overrides {
 		if err := override.Trust.rule().ValidateSenderIDs(); err != nil {
 			return err
 		}
@@ -478,19 +478,19 @@ func (c messagingConfig) validateTrust() error {
 var slackConversationIDPattern = regexp.MustCompile(`^[CDG][A-Z0-9]+$`)
 
 func (c messagingConfig) validateSlackIDs() error {
-	for i, rule := range c.Conversations {
-		if !slackConversationIDPattern.MatchString(rule.ID) {
-			return fmt.Errorf("messaging.%s.conversations[%d].id must be a Slack channel ID matching %s", c.Name, i, slackConversationIDPattern)
+	for i, override := range c.Overrides {
+		if !slackConversationIDPattern.MatchString(override.ID) {
+			return fmt.Errorf("messaging.%s.overrides[%d].id must be a Slack channel ID matching %s", c.Name, i, slackConversationIDPattern)
 		}
 	}
 	return nil
 }
 
 func (c messagingConfig) validateDiscordIDs() error {
-	for i, rule := range c.Conversations {
-		id, err := strconv.ParseUint(rule.ID, 10, 64)
-		if err != nil || id == 0 || strconv.FormatUint(id, 10) != rule.ID {
-			return fmt.Errorf("messaging.%s.conversations[%d].id must be a Discord numeric ID", c.Name, i)
+	for i, override := range c.Overrides {
+		id, err := strconv.ParseUint(override.ID, 10, 64)
+		if err != nil || id == 0 || strconv.FormatUint(id, 10) != override.ID {
+			return fmt.Errorf("messaging.%s.overrides[%d].id must be a Discord numeric ID", c.Name, i)
 		}
 	}
 	return nil
@@ -507,10 +507,10 @@ func (c messagingConfig) validateTraQIDs() error {
 		fields[prefix+"bots"] = trust.Bots
 	}
 	addTrust("trust.", c.Trust)
-	for i, rule := range c.Conversations {
-		prefix := fmt.Sprintf("conversations[%d].", i)
-		fields[prefix+"id"] = []string{rule.ID}
-		addTrust(prefix+"trust.", rule.Trust)
+	for i, override := range c.Overrides {
+		prefix := fmt.Sprintf("overrides[%d].", i)
+		fields[prefix+"id"] = []string{override.ID}
+		addTrust(prefix+"trust.", override.Trust)
 	}
 	for field, ids := range fields {
 		for _, id := range ids {

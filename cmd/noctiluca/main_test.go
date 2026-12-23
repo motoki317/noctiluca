@@ -71,7 +71,7 @@ func TestCheckConfig(t *testing.T) {
 		{"missing events token", eventsMessaging + "events: {listen: '127.0.0.1:1234', token: {file: missing}}", "events.token: cannot read token file"},
 		{"invalid owner", "messaging: [{name: chat, type: discord, owner: abc, discord: {token: {env: TEST_EVENTS_APP_TOKEN}}}]", "messaging.chat: invalid Discord owner ID"},
 		{"empty user", eventsMessaging + "    trust: {users: ['']}", `messaging entry "slack": accepted user ID must not be empty`},
-		{"empty bot", eventsMessaging + "    conversations: [{id: C1, trust: {bots: ['']}}]", `messaging entry "slack": accepted bot ID must not be empty`},
+		{"empty bot", eventsMessaging + "    overrides: [{id: C1, trust: {bots: ['']}}]", `messaging entry "slack": accepted bot ID must not be empty`},
 		{"rest descriptor", eventsMessaging + "rest: {cron: '@daily'}", "cron requires exactly five fields"},
 		{"impossible rest", eventsMessaging + "rest: {cron: '0 4 31 2 *'}", "schedule rest: schedule has no future occurrence"},
 	} {

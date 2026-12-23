@@ -91,7 +91,7 @@ func TestRunValidationBeforeResources(t *testing.T) {
 		{"messaging: [{name: slack, type: slack}]\n", "owner"},
 		{slackEntry, "slack.app_token"},
 		{slackEntry + "heartbeat: {interval: -1s}\n", "interval"},
-		{slackEntry + "    conversations: [{id: CCHANNEL}, {id: CCHANNEL}]\n", "unique"},
+		{slackEntry + "    overrides: [{id: CCHANNEL}, {id: CCHANNEL}]\n", "unique"},
 		{"messaging: [{type: slack, owner: U_OWNER}]", "names"},
 		{"messaging: [{name: slack, type: slack, owner: U_OWNER}, {name: slack, type: slack, owner: U_OTHER}]", "unique"},
 		{"messaging: [{name: slack, type: other, owner: U_OWNER}]", "type"},
@@ -226,7 +226,7 @@ func TestRemovedConfig(t *testing.T) {
 	}
 }
 
-func TestEntryAndConversationTrustRules(t *testing.T) {
+func TestEntryAndOverrideTrustRules(t *testing.T) {
 	for _, tc := range []struct {
 		name, fields string
 		want         domain.AcceptRule
@@ -239,7 +239,7 @@ func TestEntryAndConversationTrustRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := loadConfig(writeConfig(t, "messaging:\n  - name: chat\n    type: slack\n    owner: U_OWNER\n    "+tc.fields+`
-    conversations:
+    overrides:
       - id: CINHERIT
         require_mention: true
       - id: CEMPTY
@@ -256,9 +256,9 @@ func TestEntryAndConversationTrustRules(t *testing.T) {
 			require.Equal(t, tc.want, entry.rule())
 			inherited := tc.want
 			inherited.RequireMention = true
-			require.Equal(t, inherited, entry.Conversations[0].rule(entry))
-			require.Equal(t, domain.AcceptRule{}, entry.Conversations[1].rule(entry))
-			require.Equal(t, domain.AcceptRule{Users: []string{"U_OTHER"}}, entry.Conversations[2].rule(entry))
+			require.Equal(t, inherited, entry.Overrides[0].rule(entry))
+			require.Equal(t, domain.AcceptRule{}, entry.Overrides[1].rule(entry))
+			require.Equal(t, domain.AcceptRule{Users: []string{"U_OTHER"}}, entry.Overrides[2].rule(entry))
 		})
 	}
 }
@@ -266,7 +266,7 @@ func TestEntryAndConversationTrustRules(t *testing.T) {
 func TestRequireMentionOverride(t *testing.T) {
 	for _, entry := range []bool{false, true} {
 		c, err := loadConfig(writeConfig(t, slackEntry+fmt.Sprintf(`    require_mention: %v
-    conversations:
+    overrides:
       - id: CINHERIT
         trust: {}
       - id: COFF
@@ -278,7 +278,7 @@ func TestRequireMentionOverride(t *testing.T) {
 		m := c.Messaging[0]
 		require.Equal(t, entry, m.rule().RequireMention)
 		for i, want := range []bool{entry, false, true} {
-			require.Equal(t, want, m.Conversations[i].rule(m).RequireMention, "entry=%v %s", entry, m.Conversations[i].ID)
+			require.Equal(t, want, m.Overrides[i].rule(m).RequireMention, "entry=%v %s", entry, m.Overrides[i].ID)
 		}
 	}
 }
