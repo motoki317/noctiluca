@@ -30,4 +30,4 @@ At the time set by `cron` and `tz`, the agent [reviews the day’s work](referen
 
 Ask the agent to set an alarm for a specific time or a repeating schedule. Tell it what to do and where to post. For example, “Every day at 09:00 in Tokyo, post the morning summary in our team channel.”
 
-noctiluca stores alarms in the database, so they survive a restart. The agent can [list and delete alarms](reference/tools.md#core-alarm-list) without changing the heartbeat or rest. A one-time alarm disappears when noctiluca queues its prompt. A repeating alarm advances to its next run.
+noctiluca stores alarms in the database, so they survive a restart. The agent can [list and delete alarms](reference/tools.md#core-alarm-list) without changing the heartbeat or rest. A one-time alarm disappears when noctiluca queues its prompt. A repeating alarm advances to its next run. To see the alarms from a terminal, run [`noctiluca alarm list`](configuration.md#database-path).

@@ -144,7 +144,7 @@ func newRootCommand() *cobra.Command {
 			})
 		},
 	})
-	root.AddCommand(followup, newToolCommand())
+	root.AddCommand(newAlarmCommand(&configPath), newWatchCommand(&configPath), followup, newToolCommand())
 	return root
 }
 
