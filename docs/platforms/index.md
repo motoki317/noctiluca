@@ -27,7 +27,7 @@ noctiluca sends its own failures as a DM to the owner of the first entry.
 
 ## owner
 
-**Required.** Your user ID on the platform. The owner is always trusted. When the bot connects, it [catches up on missed messages](../overview.md#startup), including those in the owner DM. Each platform page shows where to find the IDs that `owner`, `trust`, and `conversations` take.
+**Required.** Your user ID on the platform. The owner is always trusted. When the bot connects, it [catches up on missed messages](../overview.md#startup), including those in the owner DM. Each platform page shows where to find the IDs that `owner`, `trust`, and `overrides` take.
 
 ## trust
 
@@ -53,7 +53,7 @@ Who can start turns. Read [Trust](../design.md#trust) before you widen it.
 - `groups`: Slack user group IDs, Discord role IDs, or traQ group UUIDs.
 - `bots`: the user IDs or bot IDs of bot senders.
 
-noctiluca trusts a bot in `bots` in every channel. If people you do not trust can make a bot post, list that bot only in a [conversation override](#conversations).
+noctiluca trusts a bot in `bots` in every channel. If people you do not trust can make a bot post, list that bot only in an [override](#overrides).
 
 ## require_mention
 
@@ -63,15 +63,15 @@ Default `false`, which also lets every top-level post in a channel that the bot 
 - a post in a thread the bot takes part in
 - a reaction to the bot's post, or on Slack a click on choice buttons that the bot posted
 
-A top-level post without a mention does not start a turn, even from the owner. DMs always start turns. To change this for one channel, set `require_mention` in [`conversations`](#conversations).
+A top-level post without a mention does not start a turn, even from the owner. DMs always start turns. To change this for one channel, set `require_mention` in [`overrides`](#overrides).
 
-## conversations
+## overrides
 
-Overrides for single channels or DMs. Each override also covers the threads in that conversation.
+Settings for single channels or DMs that replace the settings of the entry. Each override also covers the threads in that conversation.
 
 ```yaml
     require_mention: true
-    conversations:
+    overrides:
       - id: C0123NOISY
         ignore: true
       - id: C0123TEAM
