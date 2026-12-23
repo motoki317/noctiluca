@@ -50,9 +50,9 @@ Skips agy's permission requests. noctiluca approves every request anyway.
 
 Turns off telemetry for the agy processes that noctiluca starts.
 
-### Model names
+### model.name
 
-Set [`model.name`](index.md#model-name) to a name that `agy models` prints. Omit it for the account default.
+The model that noctiluca selects in the agy session, by a name that `agy models` prints. Default: the account's default model. Setting `model.name` with another `model.type` is an error.
 
 ### Project files
 

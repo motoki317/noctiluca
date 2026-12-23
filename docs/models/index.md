@@ -22,14 +22,6 @@ model:
 - If a wrapper filters environment variables, preserve `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` for the model and its shells so the agent can call noctiluca's tools.
 - Default: the CLI named by `model.type` with no flags, or `agy acp` for agy.
 
-## model.name
-
-The model name that the CLI accepts, such as `opus`. Omit it to use the CLI's default. noctiluca passes it as `--model` to Claude Code and FreeHand, and selects it in the agy session.
-
-## model.reasoning_effort
-
-FreeHand only. noctiluca passes it as `--effort`. Setting it with another `model.type` is an error.
-
 ## model.workdir
 
 The directory where the model runs. Default `work` in the directory of `database.path`. noctiluca creates it with mode 0700.

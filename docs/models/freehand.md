@@ -44,13 +44,30 @@ model:
 
 FreeHand's home directory (default `~/.freehand`). It holds FreeHand's login, rules (`AGENTS.md`), skills, and MCP servers. The agent gets every MCP server in `$FREEHAND_HOME/config.json`. Set `FREEHAND_HOME` with `env` in `model.command` or in noctiluca's environment. In Docker, the container's `~/.freehand` already belongs to the instance.
 
+### --model and --effort {#model-and-effort}
+
+Set the model and the reasoning effort. Use a model name that `freehand models` prints. Without these flags, FreeHand uses its own defaults. Add them after `freehand` in `model.command`:
+
+```yaml
+model:
+  type: freehand
+  command:
+    - env
+    - FREEHAND_HOME=/home/you/.config/noctiluca/freehand
+    - freehand
+    - --model
+    - gpt-6.3-astra
+    - --effort
+    - high
+```
+
 ### shell_environment_policy
 
 If you customize this FreeHand setting, preserve `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` in shells so the agent can call noctiluca's tools.
 
 ### model.command in the system prompt
 
-noctiluca puts the whole `model.command` in the system prompt so the agent can call FreeHand from its shell. Keep API keys and other secrets in noctiluca's environment, not in `model.command`.
+noctiluca puts the whole `model.command` in the system prompt so the agent can call FreeHand from its shell. The FreeHand workers that the agent starts this way use the same model and effort. Keep API keys and other secrets in noctiluca's environment, not in `model.command`.
 
 ## Terms
 
