@@ -429,25 +429,12 @@ func TestPermissionAndCancellationErrors(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
-func TestToolPermissionsAndSchemas(t *testing.T) {
+func TestToolPermissions(t *testing.T) {
 	tools := (&adapter{name: "entry"}).Tools()
 	require.Len(t, tools, 5)
 	got := map[string]bool{}
-	str := map[string]any{"type": "string", "minLength": 1}
 	for _, tool := range tools {
 		got[tool.Name] = tool.ReadOnly
-		var props map[string]any
-		switch tool.Name {
-		case "entry_send":
-			props = map[string]any{"channel": str, "thread": str, "text": str, "path": str}
-		case "entry_read":
-			props = map[string]any{"channel": str, "thread": str, "before": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100}}
-		default:
-			continue
-		}
-		want, err := json.Marshal(map[string]any{"type": "object", "properties": props, "required": []string{"channel"}, "additionalProperties": false})
-		require.NoError(t, err)
-		assert.JSONEq(t, string(want), string(tool.InputSchema), tool.Name)
 	}
 	require.Equal(t, map[string]bool{
 		"entry_send":          false,

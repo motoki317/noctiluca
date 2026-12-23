@@ -14,6 +14,7 @@
         "type": "string"
       },
       "cwd": {
+        "description": "Absolute path of the directory where the command runs.",
         "type": "string",
         "minLength": 1
       }

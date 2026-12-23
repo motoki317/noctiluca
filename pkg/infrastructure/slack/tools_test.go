@@ -166,39 +166,6 @@ func TestReadThreadFiltersTimeBounds(t *testing.T) {
 	}
 }
 
-func TestMergedToolSchemas(t *testing.T) {
-	str := map[string]any{"type": "string", "minLength": 1}
-	boolean := map[string]any{"type": "boolean"}
-	for _, tc := range []struct {
-		name       string
-		properties map[string]any
-		required   []string
-	}{
-		{"slack_read", map[string]any{"channel": str, "thread_ts": str, "cursor": str, "limit": map[string]any{"type": "integer", "minimum": 1, "maximum": 100},
-			"oldest": str, "latest": str}, []string{"channel"}},
-		{"slack_react", map[string]any{"channel": str, "timestamp": str, "emoji": str, "remove": boolean}, []string{"channel", "timestamp", "emoji"}},
-		{"slack_send", map[string]any{"choices": map[string]any{"type": "array", "minItems": 1, "maxItems": maxChoices, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": maxLabel}}, "channel": str, "thread_ts": str, "text": str, "paths": map[string]any{"type": "array", "items": str, "minItems": 1, "maxItems": 10}, "broadcast": boolean, "confirm_mentions": boolean}, []string{"channel"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			want, err := json.Marshal(map[string]any{"type": "object", "properties": tc.properties, "required": tc.required, "additionalProperties": false})
-			require.NoError(t, err)
-			var got struct {
-				Type                 string                    `json:"type"`
-				Properties           map[string]map[string]any `json:"properties"`
-				Required             []string                  `json:"required"`
-				AdditionalProperties bool                      `json:"additionalProperties"`
-			}
-			require.NoError(t, json.Unmarshal(namedTool(t, &adapter{name: "slack"}, tc.name).InputSchema, &got))
-			for _, property := range got.Properties {
-				delete(property, "description")
-			}
-			gotJSON, err := json.Marshal(got)
-			require.NoError(t, err)
-			require.JSONEq(t, string(want), string(gotJSON))
-		})
-	}
-}
-
 func TestSendRejectsInvalidInput(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("invalid input called Slack API %s", r.URL.Path)

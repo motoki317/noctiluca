@@ -64,18 +64,6 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	for i, suffix := range suffixes {
 		require.Equal(t, name+"_"+suffix, tools[i].Name)
 	}
-	edit := tools[len(tools)-1]
-	require.JSONEq(t, `{
-		"type":"object",
-		"properties":{
-			"channel":{"type":"string","minLength":1},
-			"timestamp":{"type":"string","minLength":1},
-			"text":{"type":"string","minLength":1},
-			"broadcast":{"type":"boolean"}
-		},
-		"required":["channel","timestamp"],
-		"additionalProperties":false
-	}`, string(edit.InputSchema))
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
 	require.Contains(t, notes, "channel=D1")

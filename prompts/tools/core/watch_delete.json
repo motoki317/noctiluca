@@ -4,7 +4,7 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "id": {"type": "integer", "minimum": 1}
+      "id": {"type": "integer", "minimum": 1, "description": "Watch ID from watch_list or watch_create."}
     },
     "required": ["id"],
     "additionalProperties": false

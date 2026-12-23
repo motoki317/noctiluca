@@ -1,6 +1,7 @@
 package prompts_test
 
 import (
+	"encoding/json"
 	"io/fs"
 	"path"
 	"strings"
@@ -56,6 +57,24 @@ func TestRegisteredToolsMatchFiles(t *testing.T) {
 	files, err := fs.Glob(prompts.Files, "tools/*/*.json")
 	require.NoError(t, err)
 	require.ElementsMatch(t, files, hub.paths)
+}
+
+func TestToolFieldsHaveDescriptions(t *testing.T) {
+	files, err := fs.Glob(prompts.Files, "tools/*/*.json")
+	require.NoError(t, err)
+	for _, file := range files {
+		raw, err := fs.ReadFile(prompts.Files, file)
+		require.NoError(t, err)
+		var tool struct {
+			InputSchema struct {
+				Properties map[string]struct{ Description string }
+			}
+		}
+		require.NoError(t, json.Unmarshal(raw, &tool))
+		for field, schema := range tool.InputSchema.Properties {
+			require.NotEmpty(t, schema.Description, "%s: %s", file, field)
+		}
+	}
 }
 
 func TestTemplateFields(t *testing.T) {

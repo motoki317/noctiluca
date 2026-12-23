@@ -10,6 +10,7 @@
         "type": "string"
       },
       "path": {
+        "description": "Absolute path of the new file. Missing directories are created. An existing file is not overwritten.",
         "minLength": 1,
         "type": "string"
       }

@@ -5,17 +5,21 @@
     "additionalProperties": false,
     "properties": {
       "broadcast": {
+        "description": "Show your thread reply in the channel too.",
         "type": "boolean"
       },
       "channel": {
+        "description": "Bare channel ID, such as C… or, for a DM, D….",
         "minLength": 1,
         "type": "string"
       },
       "text": {
+        "description": "The whole new text. It replaces the old text. Images and buttons stay.",
         "minLength": 1,
         "type": "string"
       },
       "timestamp": {
+        "description": "ts of your post.",
         "minLength": 1,
         "type": "string"
       }

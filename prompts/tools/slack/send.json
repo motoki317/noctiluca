@@ -9,6 +9,7 @@
         "type": "boolean"
       },
       "channel": {
+        "description": "Bare channel ID, such as C… or, for a DM, D….",
         "minLength": 1,
         "type": "string"
       },
@@ -38,6 +39,7 @@
         "type": "array"
       },
       "text": {
+        "description": "Markdown text, up to 12,000 characters. Required without paths.",
         "minLength": 1,
         "type": "string"
       },
