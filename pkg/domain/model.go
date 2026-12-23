@@ -27,9 +27,9 @@ type ModelSessionConfig struct {
 	SystemPrompt string
 	ToolHub      MCPEndpoint
 	Workdir      string
-	// OnCompactionDone reports requested attempts and automatic compactions the adapter detects.
-	// It can run under the session lock so the next input sees the result. It must not block or call session methods.
-	OnCompactionDone func(success bool)
+	// OnCompactionDone runs when a requested compaction ends, whether it succeeded or failed.
+	// It is optional and must return immediately.
+	OnCompactionDone func()
 }
 
 type UserInput struct {
@@ -73,12 +73,11 @@ type ToolCall struct {
 }
 
 type ModelEvent struct {
-	Kind                   ModelEventKind
-	InputID                int64
-	QueuedAcrossCompaction bool
-	Text                   string
-	ToolCall               *ToolCall
-	Err                    error
+	Kind     ModelEventKind
+	InputID  int64
+	Text     string
+	ToolCall *ToolCall
+	Err      error
 }
 
 type ModelAdapter interface {

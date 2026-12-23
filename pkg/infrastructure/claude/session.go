@@ -57,7 +57,7 @@ type session struct {
 
 	compactWake      chan struct{}
 	compactDone      chan struct{}
-	onCompactionDone func(bool)
+	onCompactionDone func()
 	compactRequested bool
 	compactFailed    bool
 	contextTokens    int
@@ -209,10 +209,8 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 		}
 		s.mu.Lock()
 		s.recordContextTokens(f)
-		automatic := false
 		if f.Type == "system" && f.ParentToolUseID == "" {
 			if f.Subtype == "compact_boundary" {
-				automatic = !s.parser.compacting
 				s.contextTokens = f.CompactMetadata.PostTokens
 				slog.InfoContext(s.ctx, "Claude compaction completed", "session", s.token,
 					"pre_tokens", f.CompactMetadata.PreTokens, "post_tokens", f.CompactMetadata.PostTokens)
@@ -232,10 +230,10 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 			events = append(events, idleTransitionEvent())
 		}
 		s.wakeRequestedCompaction()
-		if (automatic || compactionFinished) && s.onCompactionDone != nil {
-			s.onCompactionDone(automatic || !s.compactFailed)
-		}
 		s.mu.Unlock()
+		if compactionFinished && s.onCompactionDone != nil {
+			s.onCompactionDone()
+		}
 		for _, event := range events {
 			s.emit(event)
 		}

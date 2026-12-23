@@ -532,7 +532,7 @@ func TestInputDuringRequestedCompaction(t *testing.T) {
 		synctest.Wait()
 		require.Empty(t, s.inputs)
 		s.compacting.Store(false)
-		s.config.OnCompactionDone(true)
+		s.config.OnCompactionDone()
 		require.Equal(t, "during", take(t, s.inputs).Text)
 	})
 }

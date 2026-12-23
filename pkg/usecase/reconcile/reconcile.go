@@ -371,7 +371,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{
 						Key: p.key, ResumeToken: token, ToolHub: endpoint, Workdir: r.config.Workdir, SystemPrompt: prompt,
-						OnCompactionDone: func(bool) { r.Notify() },
+						OnCompactionDone: r.Notify,
 					})
 				}
 				if err == nil {

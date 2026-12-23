@@ -13,11 +13,10 @@ import (
 )
 
 type prompt struct {
-	id                     int64
-	text                   string
-	request                string
-	started                bool
-	queuedAcrossCompaction bool
+	id      int64
+	text    string
+	request string
+	started bool
 }
 
 type compactState int
@@ -36,7 +35,7 @@ type session struct {
 	events      chan domain.ModelEvent
 	wake        chan struct{}
 	done        chan struct{}
-	onCompact   func(bool)
+	onCompact   func()
 	mu          sync.Mutex
 	closed      bool
 	queue, open []*prompt
@@ -47,7 +46,7 @@ type session struct {
 	tools       map[string]*domain.ToolCall
 }
 
-func newSession(ctx context.Context, w *wire, id, workerDir string, onCompact func(bool)) *session {
+func newSession(ctx context.Context, w *wire, id, workerDir string, onCompact func()) *session {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &session{w: w, id: id, ctx: ctx, cancel: cancel, onCompact: onCompact,
 		events: make(chan domain.ModelEvent, 64), wake: make(chan struct{}, 1),
@@ -150,12 +149,7 @@ func (s *session) run(workerDir string) {
 	}
 	s.queue = nil
 	s.open = nil
-	compact := s.compact
-	s.compact = none
 	s.mu.Unlock()
-	if compact != none && s.onCompact != nil {
-		s.onCompact(false)
-	}
 	s.w.cancel()
 	if s.ctx.Err() == nil {
 		close(s.w.closeSent)
@@ -226,7 +220,7 @@ func (s *session) start(p *prompt) {
 		s.turn = true
 		s.emit(domain.ModelEvent{Kind: domain.ModelEventTurnStarted})
 	}
-	s.emit(domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: p.id, QueuedAcrossCompaction: p.queuedAcrossCompaction})
+	s.emit(domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: p.id})
 }
 
 func (s *session) handle(f frame) error {
@@ -256,16 +250,11 @@ func (s *session) handle(f frame) error {
 		}
 		s.mu.Lock()
 		s.compact = none
-		if err == nil {
-			for _, p := range s.queue {
-				p.queuedAcrossCompaction = true
-			}
-		}
 		s.tokens = 0
-		if s.onCompact != nil {
-			s.onCompact(err == nil)
-		}
 		s.mu.Unlock()
+		if s.onCompact != nil {
+			s.onCompact()
+		}
 		if err != nil {
 			s.emit(domain.ModelEvent{Kind: domain.ModelEventError, Err: err})
 		}
@@ -325,12 +314,8 @@ func (s *session) update(u update) {
 	switch u.SessionUpdate {
 	case "usage_update":
 		s.mu.Lock()
-		shrank := s.compact == none && u.Used > 0 && u.Used < s.tokens
 		if s.compact == none {
 			s.tokens = u.Used
-		}
-		if shrank && s.onCompact != nil {
-			s.onCompact(true)
 		}
 		s.mu.Unlock()
 		return
