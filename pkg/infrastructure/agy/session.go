@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -70,12 +71,6 @@ func (s *session) Idle() bool {
 }
 
 func (s *session) BackgroundRunning() bool { return false }
-
-func (s *session) Compacting() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.compact == running
-}
 
 func (s *session) ContextTokens() int {
 	s.mu.Lock()
@@ -248,15 +243,15 @@ func (s *session) handle(f frame) error {
 		if err == nil {
 			err = stopError(f.Result)
 		}
+		if err != nil {
+			slog.WarnContext(s.ctx, "agy compaction failed", "session", s.id, "error", err)
+		}
 		s.mu.Lock()
 		s.compact = none
 		s.tokens = 0
 		s.mu.Unlock()
 		if s.onCompact != nil {
 			s.onCompact()
-		}
-		if err != nil {
-			s.emit(domain.ModelEvent{Kind: domain.ModelEventError, Err: err})
 		}
 		return nil
 	}

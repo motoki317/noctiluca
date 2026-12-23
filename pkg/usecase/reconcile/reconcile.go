@@ -235,9 +235,6 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		blocked[item.SessionKey] = true
-		if p != nil && p.model != nil && p.model.Compacting() {
-			continue
-		}
 		if !item.SessionKey.IsNotice() && r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
 			if err := r.inbox.Reject(ctx, item.ID, "session no longer has an accept rule"); err != nil {
 				return 0, err

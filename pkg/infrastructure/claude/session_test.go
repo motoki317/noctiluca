@@ -429,7 +429,6 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	require.Equal(t, "active", nextEvent(t, s).Text)
 	require.Equal(t, 200000, s.ContextTokens())
 	s.Compact()
-	require.False(t, s.Compacting())
 	require.Zero(t, s.ContextTokens())
 	s.Compact()
 	require.Never(t, func() bool {
@@ -444,7 +443,6 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("compaction completion did not wake the caller")
 	}
-	require.False(t, s.Compacting())
 	require.True(t, s.Idle())
 	require.Equal(t, 12345, s.ContextTokens())
 	require.NoError(t, s.Close())
@@ -497,7 +495,6 @@ func TestSessionInputDuringCompaction(t *testing.T) {
 		return s.parser.compacting
 	}, 5*time.Second, time.Millisecond)
 	require.Zero(t, s.ContextTokens())
-	require.True(t, s.Compacting())
 	require.False(t, s.Idle())
 	s.mu.RLock()
 	require.Empty(t, s.pending, "compaction must not enter the pending input map")

@@ -403,12 +403,6 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 
 func (s *session) Events() <-chan domain.ModelEvent { return s.events }
 func (s *session) ResumeToken() string              { s.mu.RLock(); defer s.mu.RUnlock(); return s.token }
-func (s *session) Compacting() bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.compactionInFlight()
-}
-
 func (s *session) ContextTokens() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

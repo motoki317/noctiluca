@@ -86,8 +86,8 @@ type ModelAdapter interface {
 }
 
 type ModelSession interface {
-	// Send can be called during a turn. For each nil return, the session emits exactly one InputStarted,
-	// or InputRefused with Err, for input.ID unless it closes first.
+	// Send can be called during a turn or a compaction. For each nil return, the session emits
+	// exactly one InputStarted, or InputRefused with Err, for input.ID unless it closes first.
 	// Acknowledgements can arrive in any order. InputStarted follows TurnStarted and can follow TurnFinished.
 	Send(ctx context.Context, input UserInput) error
 	Events() <-chan ModelEvent
@@ -95,8 +95,6 @@ type ModelSession interface {
 	// ContextTokens returns the main session's context size, excluding subagents, or 0 if unknown.
 	// It returns 0 from a Compact call until the requested compaction finishes.
 	ContextTokens() int
-	// Compacting excludes requests waiting for the turn to end so the owner can still steer it.
-	Compacting() bool
 	// Compact requests compaction between turns and returns immediately.
 	// The caller calls Compact only when the adapter's CanCompact returns true.
 	Compact()

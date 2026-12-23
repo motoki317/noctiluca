@@ -48,7 +48,6 @@ type sessionFake struct {
 	background atomic.Bool
 	tokens     atomic.Int64
 	compacts   atomic.Int32
-	compacting atomic.Bool
 	send       func(context.Context, domain.UserInput) error
 	config     domain.ModelSessionConfig
 	closeWait  <-chan struct{}
@@ -81,7 +80,6 @@ func (s *sessionFake) Send(ctx context.Context, in domain.UserInput) (err error)
 func (s *sessionFake) Events() <-chan domain.ModelEvent { return s.events }
 func (s *sessionFake) ResumeToken() string              { return "resume-token" }
 func (s *sessionFake) ContextTokens() int               { return int(s.tokens.Load()) }
-func (s *sessionFake) Compacting() bool                 { return s.compacting.Load() }
 func (s *sessionFake) Compact()                         { s.compacts.Add(1) }
 func (s *sessionFake) BackgroundRunning() bool          { return s.background.Load() }
 func (s *sessionFake) Idle() bool {
@@ -510,31 +508,6 @@ func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {
 	f.runner.Notify()
 	require.Equal(t, "owner alert", take(t, notes))
 	f.status(t, id, domain.InboxDone)
-}
-
-func TestInputDuringRequestedCompaction(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{})
-		f.start(t)
-		id := f.enqueue(t, "room", "first")
-		s := take(t, f.model.opened)
-		require.Equal(t, "first", take(t, s.inputs).Text)
-		f.status(t, id, domain.InboxDone)
-		ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
-		_, err := f.runner.compact(ctx, nil)
-		require.NoError(t, err)
-		id = f.enqueue(t, "room", "stop")
-		require.Equal(t, "stop", take(t, s.inputs).Text)
-		f.status(t, id, domain.InboxDone)
-		s.compacting.Store(true)
-		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-		f.enqueue(t, "room", "during")
-		synctest.Wait()
-		require.Empty(t, s.inputs)
-		s.compacting.Store(false)
-		s.config.OnCompactionDone()
-		require.Equal(t, "during", take(t, s.inputs).Text)
-	})
 }
 
 func TestAlarmsWakeAndAdvance(t *testing.T) {

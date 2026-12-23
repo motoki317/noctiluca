@@ -511,6 +511,7 @@ func TestPermissionAttachmentsAndTools(t *testing.T) {
 func TestCompact(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint("fail=", fail), func(t *testing.T) {
+			logs := captureLog(t)
 			done := make(chan struct{}, 2)
 			p := launch(t, "", "", func() { done <- struct{}{} })
 			p.open()
@@ -524,7 +525,6 @@ func TestCompact(t *testing.T) {
 			p.session.Compact()
 			p.session.Compact()
 			require.Zero(t, p.session.ContextTokens())
-			require.False(t, p.session.Compacting())
 			p.input(2)
 			b := p.prompt("2")
 			p.input(3)
@@ -541,11 +541,9 @@ func TestCompact(t *testing.T) {
 			p.update("agent_message_chunk", object{"content": object{"type": "text", "text": "summary"}})
 			p.barrier()
 			require.Zero(t, p.session.ContextTokens())
-			require.True(t, p.session.Compacting())
 			require.False(t, p.session.Idle())
 			if fail {
 				p.fail(compact, -1, "compact failed")
-				require.ErrorContains(t, p.event(domain.ModelEventError, 0).Err, "compact failed")
 			} else {
 				p.end(compact)
 			}
@@ -554,6 +552,7 @@ func TestCompact(t *testing.T) {
 			case <-time.After(3 * time.Second):
 				t.Fatal("no compaction callback")
 			}
+			require.Equal(t, fail, strings.Contains(logs.String(), "compact failed"))
 			require.Zero(t, p.session.ContextTokens())
 			p.end(p.prompt("3"))
 			p.event(domain.ModelEventTurnStarted, 0)
@@ -566,7 +565,6 @@ func TestCompact(t *testing.T) {
 			p.event(domain.ModelEventInputStarted, 4)
 			p.event(domain.ModelEventTurnFinished, 0)
 			require.Equal(t, 20, p.session.ContextTokens())
-			require.False(t, p.session.Compacting())
 			require.True(t, p.session.Idle())
 			require.Empty(t, done)
 		})

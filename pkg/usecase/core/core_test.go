@@ -88,7 +88,6 @@ func (s *fakeSession) Send(ctx context.Context, in domain.UserInput) error {
 }
 func (s *fakeSession) Events() <-chan domain.ModelEvent { return s.events }
 func (s *fakeSession) ResumeToken() string              { return "resume-" + string(s.config.Key) }
-func (*fakeSession) Compacting() bool                   { return false }
 func (*fakeSession) ContextTokens() int                 { return 0 }
 func (*fakeSession) Compact()                           {}
 func (s *fakeSession) Idle() bool                       { return s.idle.Load() }
