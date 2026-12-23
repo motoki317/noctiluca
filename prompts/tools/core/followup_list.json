@@ -1,9 +1,0 @@
-{
-  "description": "List your followups.",
-  "readOnly": true,
-  "inputSchema": {
-    "type": "object",
-    "properties": {},
-    "additionalProperties": false
-  }
-}

@@ -16,7 +16,6 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
-	"github.com/motoki317/noctiluca/pkg/usecase/followups"
 	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
@@ -513,84 +512,13 @@ func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {
 	f.status(t, id, domain.InboxDone)
 }
 
-func TestMainFollowupReminder(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		notes := make(chan string, 1)
-		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
-		repo := repository.NewFollowupRepository(f.db)
-		f.config.FollowupReminder = followups.Reminder(repo)
-		for _, text := range []string{"first task", "second\ntask"} {
-			_, err := repo.Create(t.Context(), text, "check")
-			require.NoError(t, err)
-		}
-		f.start(t)
-		f.enqueue(t, "room", "open")
-		s := take(t, f.model.opened)
-		check := func() {
-			t.Helper()
-			text := take(t, s.inputs).Text
-			require.Contains(t, text, "1: first task\n  next: check\n- 2: second task\n  next: check")
-		}
-		check()
-		s.tokens.Store(500)
-		time.Sleep(15*time.Minute - time.Second)
-		f.enqueue(t, "room", "early")
-		require.Equal(t, "early", take(t, s.inputs).Text)
-		time.Sleep(time.Second)
-		f.enqueue(t, "room", "due")
-		check()
-		s.tokens.Store(0)
-		f.enqueue(t, "room", "unknown")
-		require.Equal(t, "unknown", take(t, s.inputs).Text)
-		s.tokens.Store(100)
-		f.enqueue(t, "room", "compacted")
-		check()
-		f.enqueue(t, "room", "stable")
-		require.Equal(t, "stable", take(t, s.inputs).Text)
-		for _, id := range []int64{1, 2} {
-			_, err := repo.Delete(t.Context(), id)
-			require.NoError(t, err)
-		}
-		time.Sleep(15 * time.Minute)
-		f.enqueue(t, "room", "empty")
-		require.Equal(t, "empty", take(t, s.inputs).Text)
-		_, err := repo.Create(t.Context(), "third", "check")
-		require.NoError(t, err)
-		id, err := f.inbox.Enqueue(t.Context(), domain.NewOwnerNotice("notice", "notice"))
-		require.NoError(t, err)
-		f.runner.Notify()
-		require.Equal(t, "notice", take(t, notes))
-		f.status(t, id, domain.InboxDone)
-		f.enqueue(t, "room", "new")
-		require.Contains(t, take(t, s.inputs).Text, "3: third")
-	})
-}
-
-func TestCompactionBetweenInputs(t *testing.T) {
-	f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
-	f.start(t)
-	f.enqueue(t, "room", "first")
-	s := take(t, f.model.opened)
-	require.Contains(t, take(t, s.inputs).Text, "open work")
-	s.tokens.Store(10000)
-	f.enqueue(t, "room", "before")
-	require.Equal(t, "before", take(t, s.inputs).Text)
-	s.config.OnCompactionDone(false)
-	f.enqueue(t, "room", "failed")
-	require.Equal(t, "failed", take(t, s.inputs).Text)
-	s.tokens.Store(30000)
-	s.config.OnCompactionDone(true)
-	f.enqueue(t, "room", "after")
-	require.Contains(t, take(t, s.inputs).Text, "open work")
-}
-
 func TestInputDuringRequestedCompaction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
+		f := newDeliveryRig(t, Config{})
 		f.start(t)
 		id := f.enqueue(t, "room", "first")
 		s := take(t, f.model.opened)
-		require.Contains(t, take(t, s.inputs).Text, "open work")
+		require.Equal(t, "first", take(t, s.inputs).Text)
 		f.status(t, id, domain.InboxDone)
 		ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
 		_, err := f.runner.compact(ctx, nil)
@@ -605,56 +533,8 @@ func TestInputDuringRequestedCompaction(t *testing.T) {
 		require.Empty(t, s.inputs)
 		s.compacting.Store(false)
 		s.config.OnCompactionDone(true)
-		require.Equal(t, "open work\n\nduring", take(t, s.inputs).Text)
-		f.enqueue(t, "room", "next")
-		require.Equal(t, "next", take(t, s.inputs).Text)
+		require.Equal(t, "during", take(t, s.inputs).Text)
 	})
-}
-
-func TestRefusedReminderRetriesUntilAccepted(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
-		f.model.manualAck = true
-		f.start(t)
-		id := f.enqueue(t, "room", "first")
-		s := take(t, f.model.opened)
-		require.Contains(t, take(t, s.inputs).Text, "open work")
-		s.events <- domain.ModelEvent{Kind: domain.ModelEventInputRefused, InputID: id, Err: errors.New("busy")}
-		retry := take(t, s.inputs)
-		require.Equal(t, id, retry.ID)
-		require.Contains(t, retry.Text, "open work")
-		time.Sleep(10 * time.Minute)
-		s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id}
-		f.status(t, id, domain.InboxDone)
-		time.Sleep(5 * time.Minute)
-		f.enqueue(t, "room", "next")
-		require.Equal(t, "next", take(t, s.inputs).Text)
-	})
-}
-
-func TestReminderAcknowledgedAfterCompaction(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		queued bool
-		want   string
-	}{
-		{"input started after compaction", true, "next"},
-		{"only the acknowledgement was delayed", false, "open work\n\nnext"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newDeliveryRig(t, Config{FollowupReminder: func(context.Context) (string, error) { return "open work", nil }})
-			f.model.manualAck = true
-			f.start(t)
-			id := f.enqueue(t, "room", "queued")
-			s := take(t, f.model.opened)
-			require.Contains(t, take(t, s.inputs).Text, "open work")
-			s.config.OnCompactionDone(true)
-			s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id, QueuedAcrossCompaction: tc.queued}
-			f.status(t, id, domain.InboxDone)
-			f.enqueue(t, "room", "next")
-			require.Equal(t, tc.want, take(t, s.inputs).Text)
-		})
-	}
 }
 
 func TestAlarmsWakeAndAdvance(t *testing.T) {

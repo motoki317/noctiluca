@@ -51,7 +51,7 @@ func TestRegisteredToolsMatchFiles(t *testing.T) {
 	}
 	_, err = core.New(core.Config{}, entries, claude.New(nil, ""), hub, events,
 		repository.NewSessionRepository(nil), nil, repository.NewScheduleRepository(nil),
-		nil, repository.NewFollowupRepository(nil), nil, nil, repository.NewInboxRepository(nil))
+		nil, nil, nil, repository.NewInboxRepository(nil))
 	require.NoError(t, err)
 	files, err := fs.Glob(prompts.Files, "tools/*/*.json")
 	require.NoError(t, err)

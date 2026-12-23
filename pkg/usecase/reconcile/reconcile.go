@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,26 +15,24 @@ import (
 )
 
 const (
-	operationTimeout         = 30 * time.Minute
-	defaultRetryDelay        = time.Second
-	defaultMaxAttempts       = 3
-	compactNudgeTokens       = 200000
-	followupReminderInterval = 15 * time.Minute
-	modelProcessExited       = "model process exited"
-	ownerNoticeSent          = "owner notice sent"
-	restCompletedAtIdle      = "rest"
-	reconcilerShuttingDown   = "shutdown"
+	operationTimeout       = 30 * time.Minute
+	defaultRetryDelay      = time.Second
+	defaultMaxAttempts     = 3
+	compactNudgeTokens     = 200000
+	modelProcessExited     = "model process exited"
+	ownerNoticeSent        = "owner notice sent"
+	restCompletedAtIdle    = "rest"
+	reconcilerShuttingDown = "shutdown"
 )
 
 type Config struct {
-	Workdir          string
-	Accept           func(domain.SessionContext) bool
-	RetryDelay       time.Duration
-	MaxAttempts      int
-	Prompt           domain.PromptAssembler
-	Prepare          func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	FollowupReminder func(context.Context) (string, error)
-	NotifyOwner      func(context.Context, string) error
+	Workdir     string
+	Accept      func(domain.SessionContext) bool
+	RetryDelay  time.Duration
+	MaxAttempts int
+	Prompt      domain.PromptAssembler
+	Prepare     func(context.Context, domain.InboxItem) (domain.UserInput, error)
+	NotifyOwner func(context.Context, string) error
 }
 
 type Reconciler struct {
@@ -314,10 +311,6 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 		out.process = p
 		r.results <- out
 	}
-	var compacted atomic.Bool
-	pendingReminders := make(map[int64]bool)
-	var lastReminder time.Time
-	var lastTokens int
 	var model domain.ModelSession
 	var events <-chan domain.ModelEvent
 	defer func() {
@@ -378,12 +371,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{
 						Key: p.key, ResumeToken: token, ToolHub: endpoint, Workdir: r.config.Workdir, SystemPrompt: prompt,
-						OnCompactionDone: func(success bool) {
-							if success {
-								compacted.Store(true)
-							}
-							r.Notify()
-						},
+						OnCompactionDone: func(bool) { r.Notify() },
 					})
 				}
 				if err == nil {
@@ -391,38 +379,15 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					emit(result{kind: modelOpened, model: model})
 				}
 			}
-			var reminder string
 			if err == nil {
 				input.ID = item.ID
 				if item.LastError != "" {
 					input.Text = prompts.Render("retry", strings.Join(strings.Fields(item.LastError), " ")) + "\n\n" + input.Text
 				}
-				tokens := model.ContextTokens()
-				if p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
+				if tokens := model.ContextTokens(); p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
-				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
-					if compacted.Swap(false) || (tokens > 0 && tokens < lastTokens) {
-						clear(pendingReminders)
-						lastReminder = time.Time{}
-						lastTokens = 0
-					}
-					if tokens > 0 {
-						lastTokens = tokens
-					}
-					if len(pendingReminders) == 0 && time.Since(lastReminder) >= followupReminderInterval {
-						reminder, err = r.config.FollowupReminder(ctx)
-						if reminder != "" {
-							input.Text = reminder + "\n\n" + input.Text
-						}
-					}
-				}
-				if err == nil {
-					err = model.Send(ctx, input)
-					if reminder != "" {
-						pendingReminders[input.ID] = true
-					}
-				}
+				err = model.Send(ctx, input)
 			}
 			emit(result{kind: inputDeliveryFinished, err: err})
 			if err != nil {
@@ -432,15 +397,6 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			if !ok {
 				emit(result{kind: modelEventsClosed})
 				return
-			}
-			if event.Kind == domain.ModelEventInputStarted || event.Kind == domain.ModelEventInputRefused {
-				if event.Kind == domain.ModelEventInputStarted && pendingReminders[event.InputID] {
-					if event.QueuedAcrossCompaction && compacted.Swap(false) {
-						lastTokens = 0
-					}
-					lastReminder = time.Now()
-				}
-				delete(pendingReminders, event.InputID)
 			}
 			emit(result{kind: modelEventReceived, event: &event})
 		}
