@@ -560,6 +560,11 @@ func (r *Reconciler) finishTurn(ctx context.Context, p *process) error {
 		if _, err := r.inbox.Enqueue(ctx, domain.NewOwnerNotice("turn-failure:"+uuid.NewString(), fmt.Sprintf("Turn in %s failed: %s", p.key, p.turn.Failure))); err != nil {
 			return err
 		}
+		// An outage can last, so failed turns share one continuation per hour through its source key.
+		nextHour := time.Now().Truncate(time.Hour).Add(time.Hour)
+		if _, err := r.inbox.Enqueue(ctx, domain.NewContinuation(p.key, nextHour, p.turn.Failure, false, 0)); err != nil {
+			return err
+		}
 	}
 	if p.turnStarted {
 		slog.InfoContext(ctx, "Turn finished", attrs...)

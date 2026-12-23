@@ -14,38 +14,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFailedScheduleTurnNotifiesWithoutRetry(t *testing.T) {
-	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				notes := make(chan string, 4)
-				f := newDeliveryRig(t, Config{
-					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
-				})
-				f.model.idle = true
-				require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{
-					Name: name, Cron: "0 0 * * *", TZ: "UTC", NextRun: time.Now(),
-				}))
-				f.start(t)
-				s := take(t, f.model.opened)
-				input := take(t, s.inputs)
-				f.status(t, input.ID, domain.InboxDone)
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventError, Err: errors.New("outage")}
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-				require.Equal(t, "Turn in main failed: outage", take(t, notes))
-				f.turn(t, false)
-				time.Sleep(45 * time.Minute)
-				synctest.Wait()
-				f.status(t, input.ID, domain.InboxDone)
-				var attempts int
-				require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", input.ID).Scan(&attempts))
-				require.Zero(t, attempts)
-				require.Empty(t, s.inputs)
-				require.Empty(t, f.model.opened)
-				require.Empty(t, notes)
-			})
-		})
-	}
+func TestFailedTurnResumesAtTheNextFullHour(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan string, 4)
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
+		time.Sleep(20 * time.Minute)
+		_, err := repository.NewScheduleRepository(f.db).CreateAlarm(t.Context(), domain.Alarm{Prompt: "resume the paused task", NextRun: time.Now()})
+		require.NoError(t, err)
+		f.start(t)
+		s := take(t, f.model.opened)
+		require.Equal(t, "resume the paused task", take(t, s.inputs).Text)
+		for _, wait := range []time.Duration{40 * time.Minute, time.Hour} {
+			s.events <- domain.ModelEvent{Kind: domain.ModelEventError, Err: errors.New("outage")}
+			s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+			require.Equal(t, "Turn in main failed: outage", take(t, notes))
+			time.Sleep(wait - time.Second)
+			synctest.Wait()
+			require.Empty(t, s.inputs)
+			time.Sleep(time.Second)
+			require.Equal(t, prompts.Render("interrupted", "outage")+"\n"+prompts.Render("continuation", false), take(t, s.inputs).Text)
+		}
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+		time.Sleep(24 * time.Hour)
+		synctest.Wait()
+		require.Empty(t, s.inputs)
+		require.Empty(t, f.model.opened)
+		require.Empty(t, notes)
+	})
 }
 
 func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
@@ -94,7 +89,7 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 		synctest.Wait()
 		active, err := f.inbox.Active(t.Context())
 		require.NoError(t, err)
-		require.Empty(t, active)
+		require.Len(t, active, 1, "failed turns of one hour share a continuation")
 		require.Empty(t, f.model.opened)
 		require.Empty(t, notes)
 		var notices int

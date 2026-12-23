@@ -67,7 +67,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 | Trigger | What the agent receives |
 |---|---|
 | [Heartbeat](schedules.md#heartbeat) | A [light upkeep pass](reference/prompts.md#heartbeat) that runs the steps you added, then organizes memory. |
-| [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent pauses running work, sets alarms to resume it, and calls `session_rest` to close the session once idle. The next input starts fresh. |
+| [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `session_rest` to close the session once idle. The next input starts fresh. |
 | [Alarm](schedules.md#alarms) | The prompt at the requested time, once or on a repeating schedule. |
 | [Webhook](events.md) | The event name, time and request body. |
 | [`watch_create`](reference/tools.md#core-watch-create) | The watch ID, command, exit code or timeout, and output tail. If a restart stops the command, the result says so. Every watch has a timeout (1s to 168h). |
@@ -84,3 +84,5 @@ On shutdown, noctiluca closes tool access, stops the model CLI and its backgroun
 Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.
 
 The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. Only Claude Code reports its background work to noctiluca.
+
+If a turn fails, for example in an API outage, the owner receives a notice, and the agent receives the continuation at the next full hour.
