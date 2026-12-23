@@ -1,6 +1,6 @@
 # Model CLIs
 
-The `model` keys choose the CLI that runs the agent: [Claude Code](claude-code.md), [FreeHand](freehand.md), or [agy](agy.md). The setup on each page shares your rules and skills with the agent, but not your own MCP servers.
+The `model` keys choose the CLI that runs the agent: [Claude Code](claude-code.md), [FreeHand](freehand.md), or [agy](agy.md). Each page shows a complete `model` config, the CLI's flags, and how to choose the model. The setup there shares your rules and skills with the agent, but not your own MCP servers.
 
 ## model.type
 
@@ -8,19 +8,11 @@ The `model` keys choose the CLI that runs the agent: [Claude Code](claude-code.m
 
 ## model.command
 
-The CLI and your flags, as a YAML list:
-
-```yaml
-model:
-  command:
-    - claude
-    - --strict-mcp-config
-```
+The CLI and your flags, as a YAML list of strings. Default: the CLI that `model.type` names, without flags.
 
 - noctiluca runs the command without a shell, so `~` and `$HOME` do not expand. noctiluca also appends the arguments it needs.
 - If the first element contains `/` and is relative, noctiluca resolves it against the directory of the config file.
 - If a wrapper filters environment variables, preserve `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` for the model and its shells so the agent can call noctiluca's tools.
-- Default: the CLI named by `model.type` with no flags, or `agy acp` for agy.
 
 ## model.workdir
 
