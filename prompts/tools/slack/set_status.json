@@ -5,6 +5,7 @@
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "Bare channel ID, such as C… or, for a DM, D….",
         "minLength": 1,
         "type": "string"
       },
@@ -17,6 +18,7 @@
         "type": "string"
       },
       "thread_ts": {
+        "description": "ts of the message that starts the thread.",
         "minLength": 1,
         "type": "string"
       },

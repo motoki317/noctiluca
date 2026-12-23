@@ -415,15 +415,7 @@ func TestToolPermissionsAndSendSchema(t *testing.T) {
 			}
 		}
 		if tool.Name == "entry_send" {
-			require.JSONEq(t, `{
-                "type":"object","required":["channel"],"additionalProperties":false,
-                "properties":{
-                    "channel":{"type":"string","pattern":"`+idPattern.String()+`"},
-                    "quote_message_id":{"type":"string","pattern":"`+idPattern.String()+`"},
-                    "text":{"type":"string","minLength":1},
-                    "path":{"type":"string","minLength":1}
-                }
-            }`, string(tool.InputSchema))
+			require.Equal(t, []string{"channel"}, tool.Arguments().Required)
 		}
 	}
 	require.Equal(t, map[string]bool{

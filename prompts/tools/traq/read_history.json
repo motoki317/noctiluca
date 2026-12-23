@@ -5,10 +5,12 @@
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "Channel UUID.",
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
       },
       "limit": {
+        "description": "Messages per page. Default 20.",
         "maximum": 100,
         "minimum": 1,
         "type": "integer"

@@ -1,14 +1,16 @@
 {
-  "description": "Read a Slack thread or recent channel messages. Returns messages and the next cursor.",
+  "description": "Read a Slack thread or recent channel messages. Channel messages come newest first, thread messages oldest first.",
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "Bare channel ID, such as C… or, for a DM, D….",
         "minLength": 1,
         "type": "string"
       },
       "cursor": {
+        "description": "next_cursor of the previous result, to read the next page.",
         "minLength": 1,
         "type": "string"
       },
@@ -18,6 +20,7 @@
         "type": "string"
       },
       "limit": {
+        "description": "Messages per page. Default 20.",
         "maximum": 100,
         "minimum": 1,
         "type": "integer"
@@ -28,6 +31,7 @@
         "type": "string"
       },
       "thread_ts": {
+        "description": "Read the thread of this message ts. Leave it out to read the channel, which does not include thread replies.",
         "minLength": 1,
         "type": "string"
       }

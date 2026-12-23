@@ -5,18 +5,22 @@
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "Channel ID. For a thread, its parent channel.",
         "minLength": 1,
         "type": "string"
       },
       "path": {
+        "description": "Absolute path of a local file to upload. The text becomes its caption.",
         "minLength": 1,
         "type": "string"
       },
       "text": {
+        "description": "Markdown text. Required without path. Long text is split into several messages.",
         "minLength": 1,
         "type": "string"
       },
       "thread": {
+        "description": "ID of an existing thread, or of a message in the channel to start a thread from. Leave it out to post in the channel itself.",
         "minLength": 1,
         "type": "string"
       }

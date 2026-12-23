@@ -4,7 +4,7 @@
   "inputSchema": {
     "type": "object",
     "properties": {
-      "id": {"type": "integer", "minimum": 1}
+      "id": {"type": "integer", "minimum": 1, "description": "Alarm ID from alarm_list or alarm_create."}
     },
     "required": ["id"],
     "additionalProperties": false

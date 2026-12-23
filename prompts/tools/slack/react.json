@@ -5,17 +5,21 @@
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "Bare channel ID, such as C… or, for a DM, D….",
         "minLength": 1,
         "type": "string"
       },
       "emoji": {
+        "description": "Emoji name, such as eyes, or the name of a custom emoji.",
         "minLength": 1,
         "type": "string"
       },
       "remove": {
+        "description": "Remove your own reaction instead of adding it.",
         "type": "boolean"
       },
       "timestamp": {
+        "description": "ts of the message.",
         "minLength": 1,
         "type": "string"
       }

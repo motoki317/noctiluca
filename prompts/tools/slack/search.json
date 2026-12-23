@@ -5,15 +5,18 @@
     "additionalProperties": false,
     "properties": {
       "limit": {
+        "description": "Matches per page. Default 20.",
         "maximum": 100,
         "minimum": 1,
         "type": "integer"
       },
       "page": {
+        "description": "Page number. Default 1.",
         "minimum": 1,
         "type": "integer"
       },
       "query": {
+        "description": "Words and Slack search modifiers, such as in:#channel, from:@user, or after:2026-01-31.",
         "minLength": 1,
         "type": "string"
       }

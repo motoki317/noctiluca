@@ -5,6 +5,7 @@
     "additionalProperties": false,
     "properties": {
       "channel": {
+        "description": "ID of the channel or thread that holds the message.",
         "minLength": 1,
         "type": "string"
       },
@@ -14,6 +15,7 @@
         "type": "string"
       },
       "message": {
+        "description": "Message ID.",
         "minLength": 1,
         "type": "string"
       }

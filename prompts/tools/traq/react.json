@@ -5,10 +5,12 @@
     "additionalProperties": false,
     "properties": {
       "message_id": {
+        "description": "Message UUID.",
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
       },
       "stamp": {
+        "description": "Stamp name.",
         "minLength": 1,
         "type": "string"
       }

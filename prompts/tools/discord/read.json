@@ -5,19 +5,23 @@
     "additionalProperties": false,
     "properties": {
       "before": {
+        "description": "Read only messages older than this message ID.",
         "minLength": 1,
         "type": "string"
       },
       "channel": {
+        "description": "Channel ID. For a thread, its parent channel.",
         "minLength": 1,
         "type": "string"
       },
       "limit": {
+        "description": "Messages per page. Default 20.",
         "maximum": 100,
         "minimum": 1,
         "type": "integer"
       },
       "thread": {
+        "description": "Thread ID. Leave it out to read the channel.",
         "minLength": 1,
         "type": "string"
       }
