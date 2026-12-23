@@ -11,7 +11,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
-	"github.com/motoki317/noctiluca/pkg/usecase/followups"
 	memoryusecase "github.com/motoki317/noctiluca/pkg/usecase/memory"
 	"github.com/motoki317/noctiluca/pkg/usecase/reconcile"
 	"github.com/motoki317/noctiluca/pkg/usecase/watch"
@@ -24,7 +23,6 @@ type Config struct {
 	MaxAttempts  int
 	Workdir      string
 	Jobs         []domain.Schedule
-	Procedure    func(context.Context, string, string) (string, error)
 	EventsListen string
 	EventsToken  string
 }
@@ -50,8 +48,8 @@ type core struct {
 	done             chan struct{}
 }
 
-func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub domain.ToolHub, events domain.EventRepository, sessions domain.SessionRepository, prompt domain.PromptAssembler, schedules domain.ScheduleRepository, watches domain.WatchRepository, followupRepo domain.FollowupRepository, external domain.ExternalTools, memory domain.MemoryStore, inbox domain.InboxRepository) (domain.Core, error) {
-	if model == nil || hub == nil || events == nil || sessions == nil || schedules == nil || followupRepo == nil || inbox == nil {
+func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub domain.ToolHub, events domain.EventRepository, sessions domain.SessionRepository, prompt domain.PromptAssembler, schedules domain.ScheduleRepository, watches domain.WatchRepository, external domain.ExternalTools, memory domain.MemoryStore, inbox domain.InboxRepository) (domain.Core, error) {
+	if model == nil || hub == nil || events == nil || sessions == nil || schedules == nil || inbox == nil {
 		return nil, errors.New("core dependencies are required")
 	}
 	router, err := newMessagingRouter(messaging)
@@ -85,11 +83,10 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	}
 	c.reconciler = reconcile.New(reconcile.Config{Workdir: config.Workdir, RetryDelay: config.RetryDelay, MaxAttempts: config.MaxAttempts, Prepare: c.prepare, Prompt: func(ctx context.Context, session domain.ToolSession) (string, error) {
 		return memoryusecase.Prompt(memory, c.toolNotes(ctx), prompt)(ctx, session)
-	}, Accept: c.acceptSession, FollowupReminder: followups.Reminder(followupRepo), Procedure: config.Procedure, NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
+	}, Accept: c.acceptSession, NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
 	c.watcher = watch.New(watches, c.reconciler.Notify)
 	tools := c.reconciler.Tools()
 	tools = append(tools, c.watcher.Tools()...)
-	tools = append(tools, followups.Tools(followupRepo)...)
 	if err := hub.AddSource("core", tools); err != nil {
 		return nil, err
 	}

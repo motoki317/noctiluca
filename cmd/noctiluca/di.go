@@ -23,7 +23,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/infrastructure/slack"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/traq"
 	"github.com/motoki317/noctiluca/pkg/usecase/core"
-	memoryusecase "github.com/motoki317/noctiluca/pkg/usecase/memory"
 	"github.com/motoki317/noctiluca/pkg/usecase/toolhub"
 )
 
@@ -121,11 +120,11 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		}
 	}
 	agent, err := core.New(core.Config{
-		Workdir: config.Model.Workdir,
-		Jobs:    run.jobs, Procedure: memoryusecase.Procedure,
+		Workdir:      config.Model.Workdir,
+		Jobs:         run.jobs,
 		EventsListen: config.Events.Listen, EventsToken: run.eventsToken,
 	}, messaging, model, hub, events, repository.NewSessionRepository(db), nil,
-		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), repository.NewFollowupRepository(db), external, store, repository.NewInboxRepository(db))
+		repository.NewScheduleRepository(db), repository.NewWatchRepository(db), external, store, repository.NewInboxRepository(db))
 	if err != nil {
 		return nil, err
 	}

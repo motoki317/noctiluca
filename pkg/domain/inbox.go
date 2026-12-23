@@ -2,8 +2,11 @@ package domain
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
+
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const NoticeSessionPrefix = "notice:"
@@ -14,7 +17,6 @@ func (key SessionKey) IsNotice() bool {
 
 type InboxPayload struct {
 	Continuations int    `json:",omitempty"`
-	Procedure     string `json:",omitempty"`
 	Notice        string `json:",omitempty"`
 	Input         UserInput
 	Context       SessionContext
@@ -69,6 +71,19 @@ func NewOwnerNotice(source, text string) InboxItem {
 		Payload: InboxPayload{
 			Notice:  text,
 			Context: SessionContext{TaskName: "owner-notice"},
+		},
+	}
+}
+
+func NewContinuation(session SessionKey, at time.Time, reason string, background bool, continuations int) InboxItem {
+	return InboxItem{
+		SourceKey:  fmt.Sprintf("interrupted:%s:%d", session, at.UnixNano()),
+		SessionKey: MainSessionKey,
+		Lane:       LaneConversation,
+		ReadyAt:    at,
+		Payload: InboxPayload{
+			Continuations: continuations,
+			Input:         UserInput{Text: prompts.Render("interrupted", reason) + "\n" + prompts.Render("continuation", background)},
 		},
 	}
 }

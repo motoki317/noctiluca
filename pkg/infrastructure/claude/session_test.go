@@ -417,11 +417,7 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	path, dir := fakeCLI(t, "compact")
 	finished := make(chan struct{})
 	model, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{
-		Workdir: dir, OnCompactionDone: func(success bool) {
-			if success {
-				close(finished)
-			}
-		},
+		Workdir: dir, OnCompactionDone: func() { close(finished) },
 	})
 	require.NoError(t, err)
 	s := model.(*session)
@@ -433,7 +429,6 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	require.Equal(t, "active", nextEvent(t, s).Text)
 	require.Equal(t, 200000, s.ContextTokens())
 	s.Compact()
-	require.False(t, s.Compacting())
 	require.Zero(t, s.ContextTokens())
 	s.Compact()
 	require.Never(t, func() bool {
@@ -448,7 +443,6 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("compaction completion did not wake the caller")
 	}
-	require.False(t, s.Compacting())
 	require.True(t, s.Idle())
 	require.Equal(t, 12345, s.ContextTokens())
 	require.NoError(t, s.Close())
@@ -501,7 +495,6 @@ func TestSessionInputDuringCompaction(t *testing.T) {
 		return s.parser.compacting
 	}, 5*time.Second, time.Millisecond)
 	require.Zero(t, s.ContextTokens())
-	require.True(t, s.Compacting())
 	require.False(t, s.Idle())
 	s.mu.RLock()
 	require.Empty(t, s.pending, "compaction must not enter the pending input map")
@@ -1067,13 +1060,7 @@ func TestCommandPrefixesVersionAndSession(t *testing.T) {
 }
 
 func TestAutomaticCompactionBoundary(t *testing.T) {
-	path, dir := fakeCLI(t, "compact")
-	done := make(chan bool, 1)
-	model, err := New([]string{path}, "haiku").Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, OnCompactionDone: func(success bool) { done <- success }})
-	require.NoError(t, err)
-	defer model.Close()
-	compactTurn(t, model.(*session), 1, "auto")
-	require.Len(t, done, 1)
-	require.True(t, <-done)
-	require.Equal(t, 30000, model.ContextTokens())
+	s, _ := compactSession(t, "compact")
+	compactTurn(t, s, 1, "auto")
+	require.Equal(t, 30000, s.ContextTokens())
 }

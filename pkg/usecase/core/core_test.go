@@ -88,7 +88,6 @@ func (s *fakeSession) Send(ctx context.Context, in domain.UserInput) error {
 }
 func (s *fakeSession) Events() <-chan domain.ModelEvent { return s.events }
 func (s *fakeSession) ResumeToken() string              { return "resume-" + string(s.config.Key) }
-func (*fakeSession) Compacting() bool                   { return false }
 func (*fakeSession) ContextTokens() int                 { return 0 }
 func (*fakeSession) Compact()                           {}
 func (s *fakeSession) Idle() bool                       { return s.idle.Load() }
@@ -182,7 +181,7 @@ func setup(t *testing.T, config Config, messaging []Messaging, options fixtureOp
 			}
 		}
 	}
-	f.core, err = New(config, messaging, f.model, f.hub, f.events, f.sessions, options.prompt, repository.NewScheduleRepository(db), repository.NewWatchRepository(db), repository.NewFollowupRepository(db), options.external, options.memory, repository.NewInboxRepository(db))
+	f.core, err = New(config, messaging, f.model, f.hub, f.events, f.sessions, options.prompt, repository.NewScheduleRepository(db), repository.NewWatchRepository(db), options.external, options.memory, repository.NewInboxRepository(db))
 	require.NoError(t, err)
 	go func() { f.done <- f.core.Start(context.Background()) }()
 	t.Cleanup(func() {
@@ -301,7 +300,7 @@ func TestAnySenderAcceptRules(t *testing.T) {
 			"test:blocked": {AnySender: true, Ignore: true},
 			"test:empty":   {},
 		}}
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, repository.NewFollowupRepository(nil), nil, nil, &unusedInbox{})
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(t.Context())) })
 	impl := c.(*core)
@@ -331,7 +330,7 @@ func TestAnySenderAcceptRules(t *testing.T) {
 func TestRequireMention(t *testing.T) {
 	config := Messaging{Name: "test", Adapter: &fakeMessaging{}, Owner: "owner", Trust: domain.AcceptRule{RequireMention: true},
 		Rules: map[domain.ConversationRef]domain.AcceptRule{"test:loud": {}}}
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, repository.NewFollowupRepository(nil), nil, nil, &unusedInbox{})
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(t.Context())) })
 	for _, tc := range []struct {
@@ -369,7 +368,7 @@ func TestAcceptRules(t *testing.T) {
 			"test:room": {Groups: []string{"team"}}, "test:bots": {Bots: []string{"bot"}},
 			"test:empty": {}, "test:blocked": {Ignore: true}}}
 	config.Name, config.Adapter = "test", m
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, h, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, repository.NewFollowupRepository(nil), nil, nil, &unusedInbox{})
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, h, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(context.Background())) })
 	impl := c.(*core)

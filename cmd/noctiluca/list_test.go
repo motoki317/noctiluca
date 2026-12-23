@@ -16,7 +16,11 @@ import (
 
 func TestAlarmList(t *testing.T) {
 	path := writeConfig(t, "database:\n  path: alarms.db\n")
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(filepath.Dir(path), "alarms.db")})
+	dbPath := filepath.Join(filepath.Dir(path), "alarms.db")
+	_, err := runList(t, path, "alarm")
+	require.Error(t, err)
+	require.NoFileExists(t, dbPath)
+	db, err := repository.New(t.Context(), repository.Config{Path: dbPath})
 	require.NoError(t, err)
 	defer db.Close()
 	long := strings.Repeat("あ", 40) + "\n\t" + strings.Repeat("い", 40)

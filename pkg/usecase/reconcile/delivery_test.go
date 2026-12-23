@@ -118,7 +118,7 @@ func TestPermanentRejectionHasNoRetryOrNotice(t *testing.T) {
 	require.Zero(t, count)
 }
 
-func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
+func TestConversationInputRequiresAcceptRuleBeforeOpen(t *testing.T) {
 	var prepared atomic.Int32
 	f := newDeliveryRig(t, Config{
 		Accept: func(info domain.SessionContext) bool { return info.Conversation != "removed" },
@@ -128,7 +128,7 @@ func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
 		},
 	})
 	f.start(t)
-	id := f.enqueue(t, "removed", "followup")
+	id := f.enqueue(t, "removed", "input")
 	f.status(t, id, domain.InboxDead)
 	require.Empty(t, f.model.opened)
 	require.Zero(t, prepared.Load())
@@ -137,29 +137,6 @@ func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
 	require.NoError(t, f.db.QueryRow("SELECT attempts,last_error FROM inbox WHERE id=?", id).Scan(&attempts, &reason))
 	require.Zero(t, attempts)
 	require.Equal(t, "session no longer has an accept rule", reason)
-}
-
-func TestTaskProcedureReplacesInput(t *testing.T) {
-	const text = "procedure instructions"
-	f := newDeliveryRig(t, Config{
-		Procedure: func(_ context.Context, name string, _ string) (string, error) {
-			require.Equal(t, domain.HeartbeatSchedule, name)
-			return text, nil
-		},
-	})
-	require.NoError(t, f.sessions.Save(t.Context(), domain.Session{Key: domain.MainSessionKey, ResumeToken: "saved"}))
-	f.start(t)
-	item := TaskItem(domain.HeartbeatSchedule, "run", "")
-	item.Payload.Procedure = domain.HeartbeatSchedule
-	id, err := f.inbox.Enqueue(t.Context(), item)
-	require.NoError(t, err)
-	f.runner.Notify()
-	s := take(t, f.model.opened)
-	require.Equal(t, text, take(t, s.inputs).Text)
-	f.status(t, id, domain.InboxDone)
-	var attempts int
-	require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-	require.Zero(t, attempts)
 }
 
 func TestAlarmRequiresFiveFields(t *testing.T) {

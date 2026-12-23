@@ -1,5 +1,5 @@
 {
-  "description": "Close the session when idle. The next process starts a new session. Call only at the end of nightly rest.",
+  "description": "Close the session when no turn, subagent or background command runs. Until then, new inputs still arrive in it. The next input after that starts a new session. Call only at the end of nightly rest.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",

@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,27 +15,24 @@ import (
 )
 
 const (
-	operationTimeout         = 30 * time.Minute
-	defaultRetryDelay        = time.Second
-	defaultMaxAttempts       = 3
-	compactNudgeTokens       = 200000
-	followupReminderInterval = 15 * time.Minute
-	modelProcessExited       = "model process exited"
-	ownerNoticeSent          = "owner notice sent"
-	restCompletedAtIdle      = "rest"
-	reconcilerShuttingDown   = "shutdown"
+	operationTimeout       = 30 * time.Minute
+	defaultRetryDelay      = time.Second
+	defaultMaxAttempts     = 3
+	compactNudgeTokens     = 200000
+	modelProcessExited     = "model process exited"
+	ownerNoticeSent        = "owner notice sent"
+	restCompletedAtIdle    = "rest"
+	reconcilerShuttingDown = "shutdown"
 )
 
 type Config struct {
-	Workdir          string
-	Accept           func(domain.SessionContext) bool
-	RetryDelay       time.Duration
-	MaxAttempts      int
-	Prompt           domain.PromptAssembler
-	Prepare          func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	Procedure        func(context.Context, string, string) (string, error)
-	FollowupReminder func(context.Context) (string, error)
-	NotifyOwner      func(context.Context, string) error
+	Workdir     string
+	Accept      func(domain.SessionContext) bool
+	RetryDelay  time.Duration
+	MaxAttempts int
+	Prompt      domain.PromptAssembler
+	Prepare     func(context.Context, domain.InboxItem) (domain.UserInput, error)
+	NotifyOwner func(context.Context, string) error
 }
 
 type Reconciler struct {
@@ -178,8 +174,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 		if err != nil {
 			return 0, err
 		}
-		item := TaskItem(schedule.Name, prompts.Render("procedure", schedule.Name), r.config.Workdir)
-		item.Payload.Procedure = schedule.Name
+		item := TaskItem(schedule.Name, prompts.Render(schedule.Name, nil), r.config.Workdir)
 		item.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
 		if err := r.inbox.Fire(ctx, schedule, next, &item); err != nil {
 			return 0, err
@@ -240,9 +235,6 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		blocked[item.SessionKey] = true
-		if p != nil && p.model != nil && p.model.Compacting() {
-			continue
-		}
 		if !item.SessionKey.IsNotice() && r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
 			if err := r.inbox.Reject(ctx, item.ID, "session no longer has an accept rule"); err != nil {
 				return 0, err
@@ -316,10 +308,6 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 		out.process = p
 		r.results <- out
 	}
-	var compacted atomic.Bool
-	pendingReminders := make(map[int64]bool)
-	var lastReminder time.Time
-	var lastTokens int
 	var model domain.ModelSession
 	var events <-chan domain.ModelEvent
 	defer func() {
@@ -362,18 +350,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			input := item.Payload.Input
 			var err error
 			prepareCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-			procedure := r.config.Procedure != nil && item.Payload.Procedure != ""
-			var reminder string
-			if procedure {
-				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
-					reminder, err = r.config.FollowupReminder(prepareCtx)
-				}
-				if err == nil {
-					input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure, reminder)
-				}
-			}
-			if err == nil && r.config.Prepare != nil {
-				item.Payload.Input = input
+			if r.config.Prepare != nil {
 				input, err = r.config.Prepare(prepareCtx, item)
 			}
 			cancel()
@@ -391,12 +368,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{
 						Key: p.key, ResumeToken: token, ToolHub: endpoint, Workdir: r.config.Workdir, SystemPrompt: prompt,
-						OnCompactionDone: func(success bool) {
-							if success {
-								compacted.Store(true)
-							}
-							r.Notify()
-						},
+						OnCompactionDone: r.Notify,
 					})
 				}
 				if err == nil {
@@ -409,32 +381,10 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 				if item.LastError != "" {
 					input.Text = prompts.Render("retry", strings.Join(strings.Fields(item.LastError), " ")) + "\n\n" + input.Text
 				}
-				tokens := model.ContextTokens()
-				if p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
+				if tokens := model.ContextTokens(); p.key == domain.MainSessionKey && tokens >= compactNudgeTokens && r.model.CanCompact() {
 					input.Text = prompts.Render("context", prompts.Context{Tokens: tokens / 1000, Threshold: compactNudgeTokens / 1000}) + "\n\n" + input.Text
 				}
-				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
-					if compacted.Swap(false) || (tokens > 0 && tokens < lastTokens) {
-						clear(pendingReminders)
-						lastReminder = time.Time{}
-						lastTokens = 0
-					}
-					if tokens > 0 {
-						lastTokens = tokens
-					}
-					if !procedure && len(pendingReminders) == 0 && time.Since(lastReminder) >= followupReminderInterval {
-						reminder, err = r.config.FollowupReminder(ctx)
-						if reminder != "" {
-							input.Text = reminder + "\n\n" + input.Text
-						}
-					}
-				}
-				if err == nil {
-					err = model.Send(ctx, input)
-					if reminder != "" {
-						pendingReminders[input.ID] = true
-					}
-				}
+				err = model.Send(ctx, input)
 			}
 			emit(result{kind: inputDeliveryFinished, err: err})
 			if err != nil {
@@ -444,15 +394,6 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			if !ok {
 				emit(result{kind: modelEventsClosed})
 				return
-			}
-			if event.Kind == domain.ModelEventInputStarted || event.Kind == domain.ModelEventInputRefused {
-				if event.Kind == domain.ModelEventInputStarted && pendingReminders[event.InputID] {
-					if event.QueuedAcrossCompaction && compacted.Swap(false) {
-						lastTokens = 0
-					}
-					lastReminder = time.Now()
-				}
-				delete(pendingReminders, event.InputID)
 			}
 			emit(result{kind: modelEventReceived, event: &event})
 		}
@@ -617,6 +558,11 @@ func (r *Reconciler) finishTurn(ctx context.Context, p *process) error {
 	if p.turn != nil && p.turn.Failure != "" {
 		attrs = append(attrs, "error", p.turn.Failure)
 		if _, err := r.inbox.Enqueue(ctx, domain.NewOwnerNotice("turn-failure:"+uuid.NewString(), fmt.Sprintf("Turn in %s failed: %s", p.key, p.turn.Failure))); err != nil {
+			return err
+		}
+		// An outage can last, so failed turns share one continuation per hour through its source key.
+		nextHour := time.Now().Truncate(time.Hour).Add(time.Hour)
+		if _, err := r.inbox.Enqueue(ctx, domain.NewContinuation(p.key, nextHour, p.turn.Failure, false, 0)); err != nil {
 			return err
 		}
 	}

@@ -1,11 +1,11 @@
 {
-  "description": "Run a shell command outside the turn and receive its result as a new input.\nUse a watch when a CLI background task would stop early or delay rest. The input shows the command, exit code or timeout, and the end of the output. A restart stops the command and triggers an interruption notice.",
+  "description": "Run a shell command outside the turn and receive its result as a new input.\nUse a watch for a command that must run on through nightly rest, or that a CLI background task would stop early. The input shows the command, exit code or timeout, and the end of the output. A restart stops the command, and an input says so.",
   "readOnly": false,
   "inputSchema": {
     "type": "object",
     "properties": {
       "command": {
-        "description": "Include the purpose and where to post. A new session can receive the result.",
+        "description": "The input shows it. Put the link to the request, the next step and where to post in a comment. A new session can receive it.",
         "type": "string",
         "minLength": 1
       },

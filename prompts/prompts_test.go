@@ -51,7 +51,7 @@ func TestRegisteredToolsMatchFiles(t *testing.T) {
 	}
 	_, err = core.New(core.Config{}, entries, claude.New(nil, ""), hub, events,
 		repository.NewSessionRepository(nil), nil, repository.NewScheduleRepository(nil),
-		nil, repository.NewFollowupRepository(nil), nil, nil, repository.NewInboxRepository(nil))
+		nil, nil, nil, repository.NewInboxRepository(nil))
 	require.NoError(t, err)
 	files, err := fs.Glob(prompts.Files, "tools/*/*.json")
 	require.NoError(t, err)
@@ -64,9 +64,6 @@ func TestTemplateFields(t *testing.T) {
 		"messaging":        {prompts.File{}},
 		"freehand":         {prompts.Command{}},
 		"memory":           {prompts.Memory{}, prompts.Memory{Remote: true, Files: []prompts.File{{}}}},
-		"heartbeat":        {prompts.Inventory{}},
-		"rest":             {prompts.Inventory{}},
-		"inventory":        {prompts.Inventory{Followups: "task"}},
 		"slack":            {prompts.SlackNotes{OwnerDM: "dm"}},
 		"discord":          {prompts.DiscordNotes{OwnerDM: "dm"}},
 		"traq":             {prompts.TraQNotes{OwnerDM: "dm"}},
@@ -92,7 +89,6 @@ func TestTemplateFields(t *testing.T) {
 		"watch":                {prompts.Watch{}, prompts.Watch{Interrupted: true}, prompts.Watch{Error: "error"}},
 		"watch-cut":            {1},
 		"context":              {prompts.Context{}},
-		"procedure":            {"rest"},
 		"interrupted":          {"reason"},
 		"continuation":         {false, true},
 		"retry":                {"reason"},

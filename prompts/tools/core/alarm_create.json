@@ -5,7 +5,7 @@
     "type": "object",
     "description": "Give at, or cron and tz.",
     "properties": {
-      "prompt": {"type": "string", "description": "Include what to do and where to post. A new session can receive this prompt."},
+      "prompt": {"type": "string", "description": "Include the link to the request, the state, the next step and where to post. A new session can receive it."},
       "at": {"type": "string", "description": "One run at an RFC3339 time with offset. The alarm then deletes itself."},
       "cron": {"type": "string", "description": "Five cron fields for repeated runs."},
       "tz": {"type": "string", "description": "IANA time zone for cron."}

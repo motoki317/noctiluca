@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -104,9 +103,7 @@ func (r *sessionRepository) Interrupt(ctx context.Context, key domain.SessionKey
 		return err
 	}
 	if (openingInputStarted || turn.Background) && turn.Continuations < maxContinuations {
-		source := fmt.Sprintf("interrupted:%s:%d", key, now.UnixNano())
-		item := domain.InboxItem{SourceKey: source, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: now, Payload: domain.InboxPayload{Continuations: turn.Continuations + 1, Input: domain.UserInput{Text: note + "\n" + prompts.Render("continuation", turn.Background)}}}
-		if _, err := insertInbox(ctx, tx, item); err != nil {
+		if _, err := insertInbox(ctx, tx, domain.NewContinuation(key, now, reason, turn.Background, turn.Continuations+1)); err != nil {
 			return err
 		}
 	}

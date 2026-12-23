@@ -8,6 +8,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -86,31 +87,44 @@ func TestRestClosesAtIdleAndStartsFresh(t *testing.T) {
 	})
 }
 
-func TestRestAfterCompactClosesWhenCompactionEnds(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{})
-		f.model.idle = true
-		f.start(t)
-		id := f.enqueue(t, "room", "work")
-		s := take(t, f.model.opened)
-		take(t, s.inputs)
-		f.status(t, id, domain.InboxDone)
-		ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
-		_, err := f.runner.compact(ctx, nil)
-		require.NoError(t, err)
-		_, err = f.runner.rest(ctx, nil)
-		require.NoError(t, err)
+func TestRestWithCompactClosesWhenBothEnd(t *testing.T) {
+	for name, order := range map[string][]sessionAction{
+		"compact then rest": {compactSession, restSession},
+		"rest then compact": {restSession, compactSession},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newDeliveryRig(t, Config{})
+				f.model.idle = true
+				f.start(t)
+				id := f.enqueue(t, "room", "work")
+				s := take(t, f.model.opened)
+				take(t, s.inputs)
+				f.status(t, id, domain.InboxDone)
+				s.background.Store(true)
+				ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
+				for _, action := range order {
+					require.NoError(t, f.runner.requestSessionAction(ctx, action))
+				}
+				require.EqualValues(t, 1, s.compacts.Load())
 
-		s.busy.Store(true)
-		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-		require.Empty(t, f.turn(t, false).ResumeToken)
-		synctest.Wait()
-		require.Empty(t, s.closed)
-		s.busy.Store(false)
-		require.NotNil(t, s.config.OnCompactionDone)
-		s.config.OnCompactionDone(true)
-		take(t, s.closed)
-	})
+				s.busy.Store(true)
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+				require.Empty(t, f.turn(t, false).ResumeToken)
+				s.background.Store(false)
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventBackgroundDone}
+				synctest.Wait()
+				require.Empty(t, s.closed)
+				s.busy.Store(false)
+				s.config.OnCompactionDone()
+				take(t, s.closed)
+				id = f.enqueue(t, "room", "fresh input")
+				s = take(t, f.model.opened)
+				require.Empty(t, s.config.ResumeToken)
+				require.Equal(t, id, take(t, s.inputs).ID)
+			})
+		})
+	}
 }
 
 func TestRestStaysFreshAcrossRestartBeforeIdle(t *testing.T) {
@@ -159,8 +173,8 @@ func TestRestDispatchesReadyInputBeforeClose(t *testing.T) {
 	require.Equal(t, domain.InboxDone, status)
 }
 
-func TestRestScheduleIsAnOrdinaryProcedureInput(t *testing.T) {
-	f := newDeliveryRig(t, Config{Procedure: testProcedure})
+func TestRestScheduleIsAnOrdinaryInput(t *testing.T) {
+	f := newDeliveryRig(t, Config{})
 	f.model.idle = true
 	require.NoError(t, f.sessions.Save(t.Context(), domain.Session{Key: domain.MainSessionKey, ResumeToken: "conversation-token", Context: &domain.SessionContext{Conversation: "room"}}))
 	require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{Name: domain.RestSchedule, Cron: "0 4 * * *", TZ: "UTC", NextRun: time.Now()}))
@@ -169,7 +183,7 @@ func TestRestScheduleIsAnOrdinaryProcedureInput(t *testing.T) {
 	require.Equal(t, domain.MainSessionKey, s.config.Key)
 	require.Equal(t, "conversation-token", s.config.ResumeToken)
 	input := take(t, s.inputs)
-	require.Equal(t, "procedure: rest", input.Text)
+	require.Equal(t, prompts.Render("rest", nil), input.Text)
 	f.status(t, input.ID, domain.InboxDone)
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 	require.Equal(t, "resume-token", f.turn(t, false).ResumeToken)

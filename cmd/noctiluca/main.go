@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -121,30 +120,7 @@ func newRootCommand() *cobra.Command {
 			return errors.New("MCP server is not configured")
 		},
 	})
-	followup := &cobra.Command{
-		Use: "followup", Short: "Inspect the agent's open followups", Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
-	}
-	followup.AddCommand(&cobra.Command{
-		Use:   "list",
-		Short: "List open followups in ID order",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return readDatabase(configPath, func(db *sql.DB) error {
-				followups, err := repository.NewFollowupRepository(db).List(cmd.Context())
-				if err != nil {
-					return err
-				}
-				for _, followup := range followups {
-					if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%d: %s\n  next: %s\n", followup.ID, followup.Request, followup.Next); err != nil {
-						return err
-					}
-				}
-				return nil
-			})
-		},
-	})
-	root.AddCommand(newAlarmCommand(&configPath), newWatchCommand(&configPath), followup, newToolCommand())
+	root.AddCommand(newAlarmCommand(&configPath), newWatchCommand(&configPath), newToolCommand())
 	return root
 }
 

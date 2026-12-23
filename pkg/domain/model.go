@@ -27,9 +27,9 @@ type ModelSessionConfig struct {
 	SystemPrompt string
 	ToolHub      MCPEndpoint
 	Workdir      string
-	// OnCompactionDone reports requested attempts and automatic compactions the adapter detects.
-	// It can run under the session lock so the next input sees the result. It must not block or call session methods.
-	OnCompactionDone func(success bool)
+	// OnCompactionDone runs when a requested compaction ends, whether it succeeded or failed.
+	// It is optional and must return immediately.
+	OnCompactionDone func()
 }
 
 type UserInput struct {
@@ -73,12 +73,11 @@ type ToolCall struct {
 }
 
 type ModelEvent struct {
-	Kind                   ModelEventKind
-	InputID                int64
-	QueuedAcrossCompaction bool
-	Text                   string
-	ToolCall               *ToolCall
-	Err                    error
+	Kind     ModelEventKind
+	InputID  int64
+	Text     string
+	ToolCall *ToolCall
+	Err      error
 }
 
 type ModelAdapter interface {
@@ -87,8 +86,8 @@ type ModelAdapter interface {
 }
 
 type ModelSession interface {
-	// Send can be called during a turn. For each nil return, the session emits exactly one InputStarted,
-	// or InputRefused with Err, for input.ID unless it closes first.
+	// Send can be called during a turn or a compaction. For each nil return, the session emits
+	// exactly one InputStarted, or InputRefused with Err, for input.ID unless it closes first.
 	// Acknowledgements can arrive in any order. InputStarted follows TurnStarted and can follow TurnFinished.
 	Send(ctx context.Context, input UserInput) error
 	Events() <-chan ModelEvent
@@ -96,8 +95,6 @@ type ModelSession interface {
 	// ContextTokens returns the main session's context size, excluding subagents, or 0 if unknown.
 	// It returns 0 from a Compact call until the requested compaction finishes.
 	ContextTokens() int
-	// Compacting excludes requests waiting for the turn to end so the owner can still steer it.
-	Compacting() bool
 	// Compact requests compaction between turns and returns immediately.
 	// The caller calls Compact only when the adapter's CanCompact returns true.
 	Compact()

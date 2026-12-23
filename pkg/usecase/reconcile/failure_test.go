@@ -14,38 +14,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFailedScheduleTurnNotifiesWithoutRetry(t *testing.T) {
-	for _, name := range []string{domain.HeartbeatSchedule, domain.RestSchedule} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				notes := make(chan string, 4)
-				f := newDeliveryRig(t, Config{Procedure: testProcedure,
-					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
-				})
-				f.model.idle = true
-				require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{
-					Name: name, Cron: "0 0 * * *", TZ: "UTC", NextRun: time.Now(),
-				}))
-				f.start(t)
-				s := take(t, f.model.opened)
-				input := take(t, s.inputs)
-				f.status(t, input.ID, domain.InboxDone)
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventError, Err: errors.New("outage")}
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-				require.Equal(t, "Turn in main failed: outage", take(t, notes))
-				f.turn(t, false)
-				time.Sleep(45 * time.Minute)
-				synctest.Wait()
-				f.status(t, input.ID, domain.InboxDone)
-				var attempts int
-				require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", input.ID).Scan(&attempts))
-				require.Zero(t, attempts)
-				require.Empty(t, s.inputs)
-				require.Empty(t, f.model.opened)
-				require.Empty(t, notes)
-			})
-		})
-	}
+func TestFailedTurnResumesAtTheNextFullHour(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan string, 4)
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
+		time.Sleep(20 * time.Minute)
+		_, err := repository.NewScheduleRepository(f.db).CreateAlarm(t.Context(), domain.Alarm{Prompt: "resume the paused task", NextRun: time.Now()})
+		require.NoError(t, err)
+		f.start(t)
+		s := take(t, f.model.opened)
+		require.Equal(t, "resume the paused task", take(t, s.inputs).Text)
+		for _, wait := range []time.Duration{40 * time.Minute, time.Hour} {
+			s.events <- domain.ModelEvent{Kind: domain.ModelEventError, Err: errors.New("outage")}
+			s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+			require.Equal(t, "Turn in main failed: outage", take(t, notes))
+			time.Sleep(wait - time.Second)
+			synctest.Wait()
+			require.Empty(t, s.inputs)
+			time.Sleep(time.Second)
+			require.Equal(t, prompts.Render("interrupted", "outage")+"\n"+prompts.Render("continuation", false), take(t, s.inputs).Text)
+		}
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+		time.Sleep(24 * time.Hour)
+		synctest.Wait()
+		require.Empty(t, s.inputs)
+		require.Empty(t, f.model.opened)
+		require.Empty(t, notes)
+	})
 }
 
 func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
@@ -94,7 +89,7 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 		synctest.Wait()
 		active, err := f.inbox.Active(t.Context())
 		require.NoError(t, err)
-		require.Empty(t, active)
+		require.Len(t, active, 1, "failed turns of one hour share a continuation")
 		require.Empty(t, f.model.opened)
 		require.Empty(t, notes)
 		var notices int
@@ -104,58 +99,47 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 }
 
 func TestPreparationFailureEndsOnlyItsRow(t *testing.T) {
-	for _, phase := range []string{"Procedure", "Prepare"} {
-		for _, running := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/running=%t", phase, running), func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) {
-					notes := make(chan string, 4)
-					cfg := Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }}
-					if phase == "Procedure" {
-						cfg.Procedure = func(context.Context, string, string) (string, error) { return "", errors.New("cannot read procedure") }
-					} else {
-						cfg.Prepare = func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
-							if item.Payload.Input.Text == "bad" {
-								return domain.UserInput{}, errors.New("cannot prepare input")
-							}
-							return item.Payload.Input, nil
+	for _, running := range []bool{false, true} {
+		t.Run(fmt.Sprintf("running=%t", running), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				notes := make(chan string, 4)
+				f := newDeliveryRig(t, Config{
+					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
+					Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
+						if item.Payload.Input.Text == "bad" {
+							return domain.UserInput{}, errors.New("cannot prepare input")
 						}
-					}
-					f := newDeliveryRig(t, cfg)
-					f.start(t)
-					var s *sessionFake
-					if running {
-						id := f.enqueue(t, "room", "first")
-						s = take(t, f.model.opened)
-						take(t, s.inputs)
-						f.status(t, id, domain.InboxDone)
-					}
-					item := TaskItem("broken", "bad", "")
-					if phase == "Procedure" {
-						item.Payload.Procedure = "broken"
-					}
-					id, err := f.inbox.Enqueue(t.Context(), item)
-					require.NoError(t, err)
-					f.runner.Notify()
-					f.status(t, id, domain.InboxDead)
-					require.Contains(t, take(t, notes), "failed after 1 attempts: cannot")
-					if running {
-						require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
-					}
-					next := f.enqueue(t, "room", "next")
-					if !running {
-						s = take(t, f.model.opened)
-					}
-					require.Equal(t, "next", take(t, s.inputs).Text)
-					f.status(t, next, domain.InboxDone)
-					synctest.Wait()
-					require.Empty(t, s.closed)
-					require.Empty(t, f.model.opened)
-					var attempts int
-					require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-					require.Equal(t, 1, attempts)
+						return item.Payload.Input, nil
+					},
 				})
+				f.start(t)
+				var s *sessionFake
+				if running {
+					id := f.enqueue(t, "room", "first")
+					s = take(t, f.model.opened)
+					take(t, s.inputs)
+					f.status(t, id, domain.InboxDone)
+				}
+				id := f.enqueue(t, "room", "bad")
+				f.status(t, id, domain.InboxDead)
+				require.Contains(t, take(t, notes), "failed after 1 attempts: cannot prepare input")
+				if running {
+					require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
+				}
+				next := f.enqueue(t, "room", "next")
+				if !running {
+					s = take(t, f.model.opened)
+				}
+				require.Equal(t, "next", take(t, s.inputs).Text)
+				f.status(t, next, domain.InboxDone)
+				synctest.Wait()
+				require.Empty(t, s.closed)
+				require.Empty(t, f.model.opened)
+				var attempts int
+				require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
+				require.Equal(t, 1, attempts)
 			})
-		}
+		})
 	}
 }
 

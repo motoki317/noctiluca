@@ -26,13 +26,13 @@
 
 - DMs and team channels, open to humans and bots, with or without mentions.
 - Alert channels where a bot post starts an investigation and a reaction marks it done.
-- Hourly heartbeat: a light upkeep pass over open work, leftovers, and memory.
+- Hourly heartbeat: a light upkeep pass over the owner's steps and memory.
 - Daily scheduled posts with file uploads.
 - Long PR reviews and delegated coding runs.
 - External tools: an issue tracker, wiki, error tracker, and read-only metrics CLI.
 - Events pushed by local programs, such as new mail found by a timer script.
 - Reading any thread, searching the workspace, and downloading files.
-- Nightly rest: saving session context, learning from owner teachings and corrections, and keeping facts where they belong.
+- Nightly rest: pausing running work and resuming it in a new session, learning from owner teachings and corrections, and keeping facts where they belong.
 - Many tasks in one long session, requiring context compaction.
 
 ## Docs
