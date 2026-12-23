@@ -160,21 +160,21 @@ func TestInterruptChecksOpeningInput(t *testing.T) {
 			var originalStatus domain.InboxStatus
 			require.NoError(t, db.QueryRow("SELECT status FROM inbox WHERE id=?", id).Scan(&originalStatus))
 			require.Equal(t, expectedStatus, originalStatus)
-			var notes, followups int
+			var notes, continuations int
 			require.NoError(t, db.QueryRow("SELECT count(*) FROM model_events WHERE kind='error'").Scan(&notes))
-			require.NoError(t, db.QueryRow("SELECT count(*) FROM inbox WHERE source_key LIKE 'interrupted:%'").Scan(&followups))
+			require.NoError(t, db.QueryRow("SELECT count(*) FROM inbox WHERE source_key LIKE 'interrupted:%'").Scan(&continuations))
 			expected := 0
 			if status == domain.InboxDone || status == noOpeningInput {
 				expected = 1
 			}
 			require.Equal(t, 1, notes)
-			require.Equal(t, expected, followups, "later unstarted input must not hide an acknowledged opening item")
+			require.Equal(t, expected, continuations, "later unstarted input must not hide an acknowledged opening item")
 			if expected != 0 {
 				active, err := inbox.Active(t.Context())
 				require.NoError(t, err)
-				followup := active[len(active)-1]
-				require.Contains(t, followup.Payload.Input.Text, prompts.Render("interrupted", "restart"))
-				require.Equal(t, 1, followup.Payload.Continuations)
+				continuation := active[len(active)-1]
+				require.Contains(t, continuation.Payload.Input.Text, prompts.Render("interrupted", "restart"))
+				require.Equal(t, 1, continuation.Payload.Continuations)
 			}
 		})
 	}

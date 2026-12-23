@@ -118,7 +118,7 @@ func TestPermanentRejectionHasNoRetryOrNotice(t *testing.T) {
 	require.Zero(t, count)
 }
 
-func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
+func TestConversationInputRequiresAcceptRuleBeforeOpen(t *testing.T) {
 	var prepared atomic.Int32
 	f := newDeliveryRig(t, Config{
 		Accept: func(info domain.SessionContext) bool { return info.Conversation != "removed" },
@@ -128,7 +128,7 @@ func TestConversationFollowupRequiresAcceptRuleBeforeOpen(t *testing.T) {
 		},
 	})
 	f.start(t)
-	id := f.enqueue(t, "removed", "followup")
+	id := f.enqueue(t, "removed", "input")
 	f.status(t, id, domain.InboxDead)
 	require.Empty(t, f.model.opened)
 	require.Zero(t, prepared.Load())
