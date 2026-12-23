@@ -113,7 +113,7 @@ func TestTraQOriginValidation(t *testing.T) {
 func TestTraQConfigRequiresCanonicalUUIDs(t *testing.T) {
 	t.Setenv("TEST_TRAQ_TOKEN", "fake-token")
 	const valid = "00000000-0000-4000-8000-000000abcdef"
-	for _, field := range []string{"owner", "conversations[0].id", "conversations[0].trust.users", "conversations[0].trust.groups", "conversations[0].trust.bots", "trust.users", "trust.groups", "trust.bots"} {
+	for _, field := range []string{"owner", "overrides[0].id", "overrides[0].trust.users", "overrides[0].trust.groups", "overrides[0].trust.bots", "trust.users", "trust.groups", "trust.bots"} {
 		values := []string{strings.ToUpper(valid)}
 		if field == "owner" {
 			values = append(values, "username", strings.ReplaceAll(valid, "-", ""), "{"+valid+"}", "urn:uuid:"+valid)
@@ -126,7 +126,7 @@ func TestTraQConfigRequiresCanonicalUUIDs(t *testing.T) {
     owner: '%[1]s'
     traq: {origin: https://chat.example.org, access_token: {env: TEST_TRAQ_TOKEN}}
     trust: {users: ['%[1]s'], groups: ['%[1]s'], bots: ['%[1]s']}
-    conversations:
+    overrides:
       - {id: '%[1]s', trust: {users: ['%[1]s'], groups: ['%[1]s'], bots: ['%[1]s']}}
 `, valid)))
 				require.NoError(t, err)
@@ -136,14 +136,14 @@ func TestTraQConfigRequiresCanonicalUUIDs(t *testing.T) {
 				switch field {
 				case "owner":
 					entry.Owner = value
-				case "conversations[0].id":
-					entry.Conversations[0].ID = value
-				case "conversations[0].trust.users":
-					entry.Conversations[0].Trust.Users = []string{value}
-				case "conversations[0].trust.groups":
-					entry.Conversations[0].Trust.Groups = []string{value}
-				case "conversations[0].trust.bots":
-					entry.Conversations[0].Trust.Bots = []string{value}
+				case "overrides[0].id":
+					entry.Overrides[0].ID = value
+				case "overrides[0].trust.users":
+					entry.Overrides[0].Trust.Users = []string{value}
+				case "overrides[0].trust.groups":
+					entry.Overrides[0].Trust.Groups = []string{value}
+				case "overrides[0].trust.bots":
+					entry.Overrides[0].Trust.Bots = []string{value}
 				case "trust.users":
 					entry.Trust.Users = []string{value}
 				case "trust.groups":
@@ -168,14 +168,14 @@ func TestDiscordOverrideIDs(t *testing.T) {
     type: discord
     owner: '200'
     discord: {token: {env: TEST_DISCORD_TOKEN}}
-    conversations: [{id: '300'}, {id: %q}]
+    overrides: [{id: '300'}, {id: %q}]
 `, id)))
 			require.NoError(t, err)
 			_, err = c.validateRun()
 			if id == "400" {
 				require.NoError(t, err)
 			} else {
-				require.ErrorContains(t, err, "messaging.chat.conversations[1].id must be a Discord numeric ID")
+				require.ErrorContains(t, err, "messaging.chat.overrides[1].id must be a Discord numeric ID")
 			}
 		})
 	}
@@ -190,7 +190,7 @@ func TestApplicationConstruction(t *testing.T) {
     owner: "200"
     discord: {token: {env: TEST_TOKEN}}
     trust: {groups: ["701"]}
-    conversations: [{id: "400", trust: {groups: ["700"]}}]
+    overrides: [{id: "400", trust: {groups: ["700"]}}]
 `},
 		{"traq", `
   - name: team
@@ -198,7 +198,7 @@ func TestApplicationConstruction(t *testing.T) {
     owner: '00000000-0000-4000-8000-000000000001'
     traq: {origin: https://chat.example.org, access_token: {env: TEST_TOKEN}}
     trust: {groups: ['00000000-0000-4000-8000-000000000002']}
-    conversations: [{id: '00000000-0000-4000-8000-000000000003', require_mention: true}]
+    overrides: [{id: '00000000-0000-4000-8000-000000000003', require_mention: true}]
 `},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -229,19 +229,19 @@ func TestDiscordGroupsRequiredByEntryOrOverride(t *testing.T) {
 	}
 }
 
-func TestConversationsRejectsMapping(t *testing.T) {
+func TestOverridesRejectMapping(t *testing.T) {
 	for _, mapping := range []string{"{}", "{id: C_ROOM}"} {
-		_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: "+mapping+"}]"))
-		require.ErrorContains(t, err, "conversations must be a list")
+		_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, overrides: "+mapping+"}]"))
+		require.ErrorContains(t, err, "overrides must be a list")
 	}
 }
 
 func TestIgnoreOverrideRejectsOtherKeys(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: [{id: C_ROOM, ignore: true, require_mention: false}]}]"))
+	_, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, overrides: [{id: C_ROOM, ignore: true, require_mention: false}]}]"))
 	require.ErrorContains(t, err, "ignore: true permits only id and ignore")
-	c, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: [{id: C_ROOM, ignore: true}]}]"))
+	c, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, overrides: [{id: C_ROOM, ignore: true}]}]"))
 	require.NoError(t, err)
-	require.True(t, c.Messaging[0].Conversations[0].Ignore)
+	require.True(t, c.Messaging[0].Overrides[0].Ignore)
 }
 
 func TestNullOverrideTrustRejected(t *testing.T) {
@@ -250,18 +250,18 @@ func TestNullOverrideTrustRejected(t *testing.T) {
     type: slack
     owner: U_OWNER
     trust: {users: [U_MEMBER]}
-    conversations:
+    overrides:
       - id: CROOM
         trust: null
 `))
-	require.ErrorContains(t, err, "conversations[0].trust cannot be null")
+	require.ErrorContains(t, err, "overrides[0].trust cannot be null")
 }
 
 func TestIgnoredOverrideRequiresID(t *testing.T) {
-	c, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, conversations: [{ignore: true}]}]"))
+	c, err := loadConfig(writeConfig(t, "messaging: [{name: chat, type: slack, owner: U_OWNER, overrides: [{ignore: true}]}]"))
 	require.NoError(t, err)
 	_, err = c.validateRun()
-	require.ErrorContains(t, err, "conversation overrides require unique channel IDs")
+	require.ErrorContains(t, err, "overrides require unique channel IDs")
 }
 
 func TestSlackOverrideIDs(t *testing.T) {
@@ -272,14 +272,14 @@ func TestSlackOverrideIDs(t *testing.T) {
 			c, err := loadConfig(writeConfig(t, slackEntry+fmt.Sprintf(`    slack:
       app_token: {env: TEST_APP_TOKEN}
       bot_token: {env: TEST_BOT_TOKEN}
-    conversations: [{id: %q}]
+    overrides: [{id: %q}]
 `, id)))
 			require.NoError(t, err)
 			_, err = c.validateRun()
 			if id == "C012ABC" {
 				require.NoError(t, err)
 			} else {
-				require.ErrorContains(t, err, "messaging.slack.conversations[0].id must be a Slack channel ID")
+				require.ErrorContains(t, err, "messaging.slack.overrides[0].id must be a Slack channel ID")
 			}
 		})
 	}

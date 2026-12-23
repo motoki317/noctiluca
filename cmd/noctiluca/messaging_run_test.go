@@ -36,7 +36,7 @@ func TestRunMultipleMessagingInstances(t *testing.T) {
       app_token: {env: support_APP}
       bot_token: {env: support_BOT}
     require_mention: true
-    conversations: [{id: COWNER, require_mention: false, trust: {}}]
+    overrides: [{id: COWNER, require_mention: false, trust: {}}]
   - name: slack
     type: slack
     owner: U_OWNER
@@ -44,7 +44,7 @@ func TestRunMultipleMessagingInstances(t *testing.T) {
       app_token: {env: slack_APP}
       bot_token: {env: slack_BOT}
     trust: {groups: [S_SHARED], bots: [U_ALERT]}
-    conversations: [{id: DDIRECT, ignore: true}]
+    overrides: [{id: DDIRECT, ignore: true}]
 model: {command: [./claude]}
 heartbeat: {enabled: false}
 `), 0600))

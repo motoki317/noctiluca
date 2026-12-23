@@ -81,9 +81,9 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	messaging := make([]core.Messaging, 0, len(config.Messaging))
 	for i, instance := range config.Messaging {
 		trust := instance.rule()
-		rules := make(map[domain.ConversationRef]domain.AcceptRule, len(instance.Conversations))
-		for _, r := range instance.Conversations {
-			rules[domain.NewConversationRef(instance.Name, r.ID, "")] = r.rule(instance)
+		rules := make(map[domain.ConversationRef]domain.AcceptRule, len(instance.Overrides))
+		for _, override := range instance.Overrides {
+			rules[domain.NewConversationRef(instance.Name, override.ID, "")] = override.rule(instance)
 		}
 		var adapter domain.MessagingAdapter
 		switch instance.Type {
