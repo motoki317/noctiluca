@@ -60,7 +60,7 @@ When a chat connection opens, noctiluca catches up from the last stored message 
 3. If no model session is open, noctiluca opens or resumes one with the [session instructions](reference/prompts.md#session-instructions). It reads memory when it opens the session, not on each message.
 4. The model decides what to do. The agent posts to chat through messaging tools. The model's final text stays private.
 
-A message can arrive mid-turn. Claude Code can read it after the current tool call. agy inserts it after the current step. FreeHand batches waiting inputs for the next turn.
+A message can arrive mid-turn. The [model CLI](models/) decides whether the agent reads it in the same turn or in the next one.
 
 ## What brings work back
 
@@ -75,7 +75,7 @@ A message can arrive mid-turn. Claude Code can read it after the current tool ca
 
 ## Compaction
 
-When Claude Code or agy reports at least 200,000 context tokens, noctiluca adds a [context notice](reference/prompts.md#context) to the next input. The model chooses a break to call `session_compact`. The CLI summarizes the session between turns. FreeHand manages its own transcript.
+When a model CLI that noctiluca can compact reports at least 200,000 context tokens, noctiluca adds a [context notice](reference/prompts.md#context) to the next input. The model chooses a break to call `session_compact`. The CLI summarizes the session between turns.
 
 ## Shutdown and restart
 
@@ -83,6 +83,6 @@ On shutdown, noctiluca closes tool access, stops the model CLI and its backgroun
 
 Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.
 
-The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. Only Claude Code reports its background work to noctiluca.
+The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. This needs a [model CLI](models/) that reports its background work to noctiluca.
 
 If a turn fails, for example in an API outage, the owner receives a notice, and the agent receives the continuation at the next full hour.

@@ -38,6 +38,8 @@ model:
     - freehand
 ```
 
+[Model CLIs](index.md) explains the `model` keys that every CLI shares.
+
 ## Flags and environment
 
 ### FREEHAND_HOME
@@ -46,7 +48,7 @@ FreeHand's home directory (default `~/.freehand`). It holds FreeHand's login, ru
 
 ### --model and --effort {#model-and-effort}
 
-Set the model and the reasoning effort. Use a model name that `freehand models` prints. Without these flags, FreeHand uses its own defaults. Add them after `freehand` in `model.command`:
+Sets the model and the reasoning effort. Use a model name that `freehand models` prints and an effort that `freehand --help` lists. Without these flags, FreeHand uses its own defaults. Add them after `freehand` in `model.command`:
 
 ```yaml
 model:
@@ -61,6 +63,8 @@ model:
     - high
 ```
 
+In Docker, leave out the `env` and `FREEHAND_HOME` items.
+
 ### shell_environment_policy
 
 If you customize this FreeHand setting, preserve `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` in shells so the agent can call noctiluca's tools.
@@ -68,6 +72,12 @@ If you customize this FreeHand setting, preserve `NOCTILUCA_HUB_URL` and `NOCTIL
 ### model.command in the system prompt
 
 noctiluca puts the whole `model.command` in the system prompt so the agent can call FreeHand from its shell. The FreeHand workers that the agent starts this way use the same model and effort. Keep API keys and other secrets in noctiluca's environment, not in `model.command`.
+
+## How it works with noctiluca
+
+- Messages that arrive mid-turn wait for the next turn, which takes them as one batch.
+- FreeHand manages its own transcript, so noctiluca does not [compact](../overview.md#compaction) it.
+- FreeHand does not report its background work. A [restart](../overview.md#shutdown-and-restart) between turns drops that work without notifying the agent.
 
 ## Terms
 

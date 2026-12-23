@@ -30,13 +30,15 @@ model:
   name: gemini-4-hydrogen-low
 ```
 
+[Model CLIs](index.md) explains the `model` keys that every CLI shares.
+
 In Docker, run the install and `agy acp --login` in a container shell, skip the links, and remove `--gemini-dir` and its path from `model.command`.
 
 ## Flags and environment
 
 ### acp
 
-Runs agy's Agent Client Protocol server, which noctiluca drives. Keep `acp` right after `agy`, because agy rejects flags placed before it. noctiluca appends `--process-per-session` and `--add-dir`.
+Runs agy's Agent Client Protocol server, which noctiluca drives. Without `model.command`, noctiluca runs `agy acp`. Keep `acp` right after `agy`, because agy rejects flags placed before it. noctiluca appends `--process-per-session` and `--add-dir`.
 
 ### --gemini-dir
 
@@ -57,6 +59,12 @@ The model that noctiluca selects in the agy session, by a name that `agy models`
 ### Project files
 
 agy also reads `AGENTS.md` and `.agents/` (rules, skills, and MCP servers) in `model.workdir` and each parent directory up to the root of the Git repository that contains `model.workdir`.
+
+## How it works with noctiluca
+
+- agy inserts a message that arrives mid-turn after the current step.
+- noctiluca [compacts](../overview.md#compaction) the session when the agent asks.
+- agy does not report its background work. A [restart](../overview.md#shutdown-and-restart) between turns drops that work without notifying the agent.
 
 ## Terms
 

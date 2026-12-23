@@ -1,25 +1,12 @@
 # Chat platforms
 
-`messaging` is a list with one entry per chat bot. Each entry sets the keys on this page and one platform block: [Slack](slack.md), [Discord](discord.md), or [traQ](traq.md).
-
-```yaml
-messaging:
-  - name: slack
-    type: slack
-    owner: U0123ABCD
-    slack:
-      app_token:
-        file: slack-app-token
-      bot_token:
-        file: slack-bot-token
-    trust: {}
-```
+`messaging` is a list with one entry per chat bot. Each entry sets one platform block and the keys on this page. Open your platform page for bot setup, a complete entry, and ID formats: [Slack](slack.md), [Discord](discord.md), or [traQ](traq.md). Write each token as in [Tokens](../configuration.md#tokens).
 
 noctiluca sends its own failures as a DM to the owner of the first entry.
 
 ## name
 
-**Required.** A unique name matching `^[a-z][a-z0-9_]*$`. It prefixes the entry's tool names (`slack_send`) and the conversations stored in the database, so renaming an entry detaches its history.
+**Required.** A unique name matching `^[a-z][a-z0-9_]*$`. It prefixes the entry's tool names (`<name>_send`) and the conversations stored in the database, so renaming an entry detaches its history.
 
 ## type
 
@@ -27,7 +14,7 @@ noctiluca sends its own failures as a DM to the owner of the first entry.
 
 ## owner
 
-**Required.** Your user ID on the platform. The owner is always trusted. When the bot connects, it [catches up on missed messages](../overview.md#startup), including those in the owner DM. Each platform page shows where to find the IDs that `owner`, `trust`, and `overrides` take.
+**Required.** Your user ID on the platform. The owner is always trusted. When the bot connects, it [catches up on missed messages](../overview.md#startup), including those in the owner DM.
 
 ## trust
 
@@ -39,58 +26,31 @@ Who can start turns. Read [Trust](../design.md#trust) before you widen it.
 | `trust: {}` | Only the owner |
 | `trust` with `users`, `groups`, or `bots` | The owner and the listed senders |
 
-`trust: null` is an error. To list senders:
+`trust: null` is an error. Each of the three keys is a list of IDs:
 
-```yaml
-    trust:
-      users:
-        - U0123FRIEND
-      groups:
-        - S0123TEAM
-```
+- `users`: people.
+- `groups`: groups of people. Each member is trusted.
+- `bots`: bot senders.
 
-- `users`: user IDs.
-- `groups`: Slack user group IDs, Discord role IDs, or traQ group UUIDs.
-- `bots`: the user IDs or bot IDs of bot senders.
-
-noctiluca trusts a bot in `bots` in every channel. If people you do not trust can make a bot post, list that bot only in an [override](#overrides).
+A bot in the `trust.bots` of the entry is trusted in every channel. If people you do not trust can make a bot post, list that bot only in an [override](#overrides).
 
 ## require_mention
 
-Default `false`, which also lets every top-level post in a channel that the bot joined start a turn. When `true`, channels in the entry start turns only for:
+Default `false`. With `false`, every top-level post in a channel that the bot joined can start a turn. When `true`, channels in the entry start turns only for:
 
 - a mention of the bot
 - a post in a thread the bot takes part in
-- a reaction to the bot's post, or on Slack a click on choice buttons that the bot posted
+- a reaction to the bot's post
 
 A top-level post without a mention does not start a turn, even from the owner. DMs always start turns. To change this for one channel, set `require_mention` in [`overrides`](#overrides).
 
 ## overrides
 
-Settings for single channels or DMs that replace the settings of the entry. Each override also covers the threads in that conversation.
-
-```yaml
-    require_mention: true
-    overrides:
-      - id: C0123NOISY
-        ignore: true
-      - id: C0123TEAM
-        require_mention: false
-      - id: C0123ALERTS
-        trust:
-          groups:
-            - S0123ONCALL
-          bots:
-            - U0123ALERTBOT
-```
+A list of settings for single channels or DMs that replace the settings of the entry. Each override also covers the threads in that conversation.
 
 | Key | Description |
 |---|---|
-| `id` | **Required.** The channel ID, unique within the entry. |
+| `id` | **Required.** The channel or DM ID, unique within the entry. |
 | `ignore` | `true` ignores every message, including the owner's. An ignored conversation allows only `id` and `ignore`. |
 | `require_mention` | Replaces the entry's [`require_mention`](#require-mention) in this conversation. Omit it to keep the entry's value. |
-| `trust` | Replaces the entry's `trust` in this conversation. Omit it to keep the entry's `trust`. |
-
-## One running entry per token
-
-Use each Discord or traQ bot token in only one entry of one running noctiluca instance. Both platforms send each event to every connection of a token, so a second connection answers every message again.
+| `trust` | Replaces the entry's whole [`trust`](#trust) in this conversation, so list every sender you want to keep. Omit it to keep the entry's `trust`. |

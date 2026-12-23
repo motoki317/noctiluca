@@ -34,13 +34,13 @@ noctiluca --config ~/.config/noctiluca/config.yaml check-config
 Write each token or secret as one of these:
 
 ```yaml
-bot_token:
-  env: SLACK_BOT_TOKEN   # read from environment variable SLACK_BOT_TOKEN
+token:
+  env: EVENTS_TOKEN   # read from environment variable EVENTS_TOKEN
 ```
 
 ```yaml
-bot_token:
-  file: slack-bot-token  # read from this file
+token:
+  file: events-token  # read from this file
 ```
 
 noctiluca trims surrounding whitespace and stops at startup if the value is empty or contains whitespace. Use either `env` or `file`, not both.
