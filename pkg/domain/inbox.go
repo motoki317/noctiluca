@@ -14,7 +14,6 @@ func (key SessionKey) IsNotice() bool {
 
 type InboxPayload struct {
 	Continuations int    `json:",omitempty"`
-	Procedure     string `json:",omitempty"`
 	Notice        string `json:",omitempty"`
 	Input         UserInput
 	Context       SessionContext

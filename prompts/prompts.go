@@ -31,8 +31,6 @@ type Memory struct {
 
 type File struct{ Name, Text string }
 
-type Inventory struct{ Followups string }
-
 type Context struct{ Tokens, Threshold int }
 
 const ClockLayout = "15:04:05 MST"

@@ -34,7 +34,6 @@ type Config struct {
 	MaxAttempts      int
 	Prompt           domain.PromptAssembler
 	Prepare          func(context.Context, domain.InboxItem) (domain.UserInput, error)
-	Procedure        func(context.Context, string, string) (string, error)
 	FollowupReminder func(context.Context) (string, error)
 	NotifyOwner      func(context.Context, string) error
 }
@@ -178,8 +177,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 		if err != nil {
 			return 0, err
 		}
-		item := TaskItem(schedule.Name, prompts.Render("procedure", schedule.Name), r.config.Workdir)
-		item.Payload.Procedure = schedule.Name
+		item := TaskItem(schedule.Name, prompts.Render(schedule.Name, nil), r.config.Workdir)
 		item.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
 		if err := r.inbox.Fire(ctx, schedule, next, &item); err != nil {
 			return 0, err
@@ -362,18 +360,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			input := item.Payload.Input
 			var err error
 			prepareCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-			procedure := r.config.Procedure != nil && item.Payload.Procedure != ""
-			var reminder string
-			if procedure {
-				if p.key == domain.MainSessionKey && r.config.FollowupReminder != nil {
-					reminder, err = r.config.FollowupReminder(prepareCtx)
-				}
-				if err == nil {
-					input.Text, err = r.config.Procedure(prepareCtx, item.Payload.Procedure, reminder)
-				}
-			}
-			if err == nil && r.config.Prepare != nil {
-				item.Payload.Input = input
+			if r.config.Prepare != nil {
 				input, err = r.config.Prepare(prepareCtx, item)
 			}
 			cancel()
@@ -404,6 +391,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					emit(result{kind: modelOpened, model: model})
 				}
 			}
+			var reminder string
 			if err == nil {
 				input.ID = item.ID
 				if item.LastError != "" {
@@ -422,7 +410,7 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 					if tokens > 0 {
 						lastTokens = tokens
 					}
-					if !procedure && len(pendingReminders) == 0 && time.Since(lastReminder) >= followupReminderInterval {
+					if len(pendingReminders) == 0 && time.Since(lastReminder) >= followupReminderInterval {
 						reminder, err = r.config.FollowupReminder(ctx)
 						if reminder != "" {
 							input.Text = reminder + "\n\n" + input.Text

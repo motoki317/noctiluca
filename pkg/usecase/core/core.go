@@ -24,7 +24,6 @@ type Config struct {
 	MaxAttempts  int
 	Workdir      string
 	Jobs         []domain.Schedule
-	Procedure    func(context.Context, string, string) (string, error)
 	EventsListen string
 	EventsToken  string
 }
@@ -85,7 +84,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	}
 	c.reconciler = reconcile.New(reconcile.Config{Workdir: config.Workdir, RetryDelay: config.RetryDelay, MaxAttempts: config.MaxAttempts, Prepare: c.prepare, Prompt: func(ctx context.Context, session domain.ToolSession) (string, error) {
 		return memoryusecase.Prompt(memory, c.toolNotes(ctx), prompt)(ctx, session)
-	}, Accept: c.acceptSession, FollowupReminder: followups.Reminder(followupRepo), Procedure: config.Procedure, NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
+	}, Accept: c.acceptSession, FollowupReminder: followups.Reminder(followupRepo), NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
 	c.watcher = watch.New(watches, c.reconciler.Notify)
 	tools := c.reconciler.Tools()
 	tools = append(tools, c.watcher.Tools()...)

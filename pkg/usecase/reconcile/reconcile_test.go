@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -21,10 +20,6 @@ import (
 	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
-
-func testProcedure(_ context.Context, name string, _ string) (string, error) {
-	return "procedure: " + name, nil
-}
 
 type modelFake struct {
 	manualAck    bool
@@ -568,37 +563,6 @@ func TestMainFollowupReminder(t *testing.T) {
 		f.status(t, id, domain.InboxDone)
 		f.enqueue(t, "room", "new")
 		require.Contains(t, take(t, s.inputs).Text, "3: third")
-	})
-}
-
-func TestProcedureCountsAsFollowupReminder(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{Procedure: func(_ context.Context, name, reminder string) (string, error) { return name + "\n" + reminder, nil }})
-		repo := repository.NewFollowupRepository(f.db)
-		f.config.FollowupReminder = followups.Reminder(repo)
-		f.start(t)
-		procedure := func(name string) {
-			item := TaskItem(name, "", "")
-			item.Payload.Procedure = name
-			_, err := f.inbox.Enqueue(t.Context(), item)
-			require.NoError(t, err)
-			f.runner.Notify()
-		}
-		procedure(domain.RestSchedule)
-		s := take(t, f.model.opened)
-		require.Equal(t, "rest\n", take(t, s.inputs).Text)
-		_, err := repo.Create(t.Context(), "open work", "check")
-		require.NoError(t, err)
-		f.enqueue(t, "room", "new")
-		require.Contains(t, take(t, s.inputs).Text, "open work")
-		time.Sleep(10 * time.Minute)
-		procedure(domain.HeartbeatSchedule)
-		text := take(t, s.inputs).Text
-		require.True(t, strings.HasPrefix(text, "heartbeat\n"))
-		require.Equal(t, 1, strings.Count(text, "1: open work\n  next: check"))
-		time.Sleep(5 * time.Minute)
-		f.enqueue(t, "room", "after")
-		require.Equal(t, "after", take(t, s.inputs).Text)
 	})
 }
 

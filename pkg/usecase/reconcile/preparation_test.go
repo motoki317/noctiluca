@@ -13,59 +13,43 @@ import (
 )
 
 func TestPreparationHasBoundBeforeModelOpens(t *testing.T) {
-	for _, procedure := range []bool{false, true} {
-		t.Run(map[bool]string{false: "Prepare", true: "Procedure"}[procedure], func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				notes := make(chan string, 4)
-				started := make(chan time.Time, 1)
-				block := func(ctx context.Context) error {
-					deadline, ok := ctx.Deadline()
-					started <- deadline
-					if !ok {
-						return errors.New("preparation context has no deadline")
-					}
-					<-ctx.Done()
-					return ctx.Err()
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan string, 4)
+		started := make(chan time.Time, 1)
+		f := newDeliveryRig(t, Config{
+			NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
+			Prepare: func(ctx context.Context, item domain.InboxItem) (domain.UserInput, error) {
+				if item.Payload.Input.Text != "blocked" {
+					return item.Payload.Input, nil
 				}
-				f := newDeliveryRig(t, Config{
-					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
-					Procedure: func(ctx context.Context, _ string, _ string) (string, error) {
-						return "", block(ctx)
-					},
-					Prepare: func(ctx context.Context, item domain.InboxItem) (domain.UserInput, error) {
-						if item.Payload.Input.Text == "blocked" {
-							return domain.UserInput{}, block(ctx)
-						}
-						return item.Payload.Input, nil
-					},
-				})
-				f.model.send = func(ctx context.Context, _ domain.UserInput) error {
-					if _, ok := ctx.Deadline(); ok {
-						return errors.New("delivery context still has a deadline")
-					}
-					return nil
+				deadline, ok := ctx.Deadline()
+				started <- deadline
+				if !ok {
+					return domain.UserInput{}, errors.New("preparation context has no deadline")
 				}
-				f.start(t)
-				item := TaskItem("blocked", "blocked", "")
-				if procedure {
-					item.Payload.Procedure = "blocked"
-				}
-				at := time.Now()
-				id, err := f.inbox.Enqueue(t.Context(), item)
-				require.NoError(t, err)
-				f.runner.Notify()
-				require.WithinDuration(t, at.Add(operationTimeout), take(t, started), 0)
-				require.Empty(t, f.model.opened)
-				time.Sleep(operationTimeout)
-				f.status(t, id, domain.InboxDead)
-				require.Contains(t, take(t, notes), "failed after 1 attempts: context deadline exceeded")
-				require.Empty(t, f.model.opened)
-				next := f.enqueue(t, "room", "next")
-				take(t, f.model.opened)
-				f.status(t, next, domain.InboxDone)
-			})
+				<-ctx.Done()
+				return domain.UserInput{}, ctx.Err()
+			},
 		})
-	}
+		f.model.send = func(ctx context.Context, _ domain.UserInput) error {
+			if _, ok := ctx.Deadline(); ok {
+				return errors.New("delivery context still has a deadline")
+			}
+			return nil
+		}
+		f.start(t)
+		at := time.Now()
+		id := f.enqueue(t, "room", "blocked")
+		require.WithinDuration(t, at.Add(operationTimeout), take(t, started), 0)
+		require.Empty(t, f.model.opened)
+		time.Sleep(operationTimeout)
+		f.status(t, id, domain.InboxDead)
+		require.Contains(t, take(t, notes), "failed after 1 attempts: context deadline exceeded")
+		require.Empty(t, f.model.opened)
+		next := f.enqueue(t, "room", "next")
+		take(t, f.model.opened)
+		f.status(t, next, domain.InboxDone)
+	})
 }
 
 func TestPromptHasBoundBeforeModelOpens(t *testing.T) {

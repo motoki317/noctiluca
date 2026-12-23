@@ -19,7 +19,7 @@ func TestFailedScheduleTurnNotifiesWithoutRetry(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				notes := make(chan string, 4)
-				f := newDeliveryRig(t, Config{Procedure: testProcedure,
+				f := newDeliveryRig(t, Config{
 					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
 				})
 				f.model.idle = true
@@ -104,58 +104,47 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 }
 
 func TestPreparationFailureEndsOnlyItsRow(t *testing.T) {
-	for _, phase := range []string{"Procedure", "Prepare"} {
-		for _, running := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/running=%t", phase, running), func(t *testing.T) {
-				synctest.Test(t, func(t *testing.T) {
-					notes := make(chan string, 4)
-					cfg := Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }}
-					if phase == "Procedure" {
-						cfg.Procedure = func(context.Context, string, string) (string, error) { return "", errors.New("cannot read procedure") }
-					} else {
-						cfg.Prepare = func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
-							if item.Payload.Input.Text == "bad" {
-								return domain.UserInput{}, errors.New("cannot prepare input")
-							}
-							return item.Payload.Input, nil
+	for _, running := range []bool{false, true} {
+		t.Run(fmt.Sprintf("running=%t", running), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				notes := make(chan string, 4)
+				f := newDeliveryRig(t, Config{
+					NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
+					Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
+						if item.Payload.Input.Text == "bad" {
+							return domain.UserInput{}, errors.New("cannot prepare input")
 						}
-					}
-					f := newDeliveryRig(t, cfg)
-					f.start(t)
-					var s *sessionFake
-					if running {
-						id := f.enqueue(t, "room", "first")
-						s = take(t, f.model.opened)
-						take(t, s.inputs)
-						f.status(t, id, domain.InboxDone)
-					}
-					item := TaskItem("broken", "bad", "")
-					if phase == "Procedure" {
-						item.Payload.Procedure = "broken"
-					}
-					id, err := f.inbox.Enqueue(t.Context(), item)
-					require.NoError(t, err)
-					f.runner.Notify()
-					f.status(t, id, domain.InboxDead)
-					require.Contains(t, take(t, notes), "failed after 1 attempts: cannot")
-					if running {
-						require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
-					}
-					next := f.enqueue(t, "room", "next")
-					if !running {
-						s = take(t, f.model.opened)
-					}
-					require.Equal(t, "next", take(t, s.inputs).Text)
-					f.status(t, next, domain.InboxDone)
-					synctest.Wait()
-					require.Empty(t, s.closed)
-					require.Empty(t, f.model.opened)
-					var attempts int
-					require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-					require.Equal(t, 1, attempts)
+						return item.Payload.Input, nil
+					},
 				})
+				f.start(t)
+				var s *sessionFake
+				if running {
+					id := f.enqueue(t, "room", "first")
+					s = take(t, f.model.opened)
+					take(t, s.inputs)
+					f.status(t, id, domain.InboxDone)
+				}
+				id := f.enqueue(t, "room", "bad")
+				f.status(t, id, domain.InboxDead)
+				require.Contains(t, take(t, notes), "failed after 1 attempts: cannot prepare input")
+				if running {
+					require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
+				}
+				next := f.enqueue(t, "room", "next")
+				if !running {
+					s = take(t, f.model.opened)
+				}
+				require.Equal(t, "next", take(t, s.inputs).Text)
+				f.status(t, next, domain.InboxDone)
+				synctest.Wait()
+				require.Empty(t, s.closed)
+				require.Empty(t, f.model.opened)
+				var attempts int
+				require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
+				require.Equal(t, 1, attempts)
 			})
-		}
+		})
 	}
 }
 

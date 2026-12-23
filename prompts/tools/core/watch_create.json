@@ -5,7 +5,7 @@
     "type": "object",
     "properties": {
       "command": {
-        "description": "The input shows it, so put the text for your next step in a comment.",
+        "description": "The input shows it. Put the link to the request, the next step and where to post in a comment. A new session can receive it.",
         "type": "string",
         "minLength": 1
       },

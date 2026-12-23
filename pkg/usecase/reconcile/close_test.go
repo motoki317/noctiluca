@@ -8,6 +8,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -159,8 +160,8 @@ func TestRestDispatchesReadyInputBeforeClose(t *testing.T) {
 	require.Equal(t, domain.InboxDone, status)
 }
 
-func TestRestScheduleIsAnOrdinaryProcedureInput(t *testing.T) {
-	f := newDeliveryRig(t, Config{Procedure: testProcedure})
+func TestRestScheduleIsAnOrdinaryInput(t *testing.T) {
+	f := newDeliveryRig(t, Config{})
 	f.model.idle = true
 	require.NoError(t, f.sessions.Save(t.Context(), domain.Session{Key: domain.MainSessionKey, ResumeToken: "conversation-token", Context: &domain.SessionContext{Conversation: "room"}}))
 	require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{Name: domain.RestSchedule, Cron: "0 4 * * *", TZ: "UTC", NextRun: time.Now()}))
@@ -169,7 +170,7 @@ func TestRestScheduleIsAnOrdinaryProcedureInput(t *testing.T) {
 	require.Equal(t, domain.MainSessionKey, s.config.Key)
 	require.Equal(t, "conversation-token", s.config.ResumeToken)
 	input := take(t, s.inputs)
-	require.Equal(t, "procedure: rest", input.Text)
+	require.Equal(t, prompts.Render("rest", nil), input.Text)
 	f.status(t, input.ID, domain.InboxDone)
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 	require.Equal(t, "resume-token", f.turn(t, false).ResumeToken)
