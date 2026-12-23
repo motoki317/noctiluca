@@ -1,61 +1,67 @@
 # Slack
 
+One `messaging` entry connects one Slack app and decides who can start turns with it.
+
 ## Create the app
 
-Follow the [Quickstart](../quickstart.md#_2-create-the-slack-app) to create the app from [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml) and save its two tokens. The manifest creates a Slack app for one `messaging` entry.
+1. [Create an app](https://api.slack.com/apps?new_app=1) **From a manifest** with [contrib/slack-app-manifest.yaml](https://github.com/motoki317/noctiluca/blob/main/contrib/slack-app-manifest.yaml), and install it to your workspace.
+2. Save the tokens next to the config file:
+
+   ```sh
+   cd ~/.config/noctiluca
+   # Basic Information > App-Level Tokens, with the connections:write scope
+   (umask 077; read -rp 'xapp- token: ' t && echo "$t" > slack-app-token)
+   # OAuth & Permissions > Bot User OAuth Token
+   (umask 077; read -rp 'xoxb- token: ' t && echo "$t" > slack-bot-token)
+   ```
 
 ## Config
+
+Only `name`, `type`, `owner`, `app_token`, and `bot_token` are required.
 
 ```yaml
 messaging:
   - name: slack
     type: slack
-    owner: U0123ABCD
+    owner: U0123ABCD  # you: Slack profile > ⋮ > Copy member ID
     slack:
       app_token:
-        file: slack-app-token
+        file: slack-app-token  # next to this config, or env: VARIABLE_NAME
       bot_token:
         file: slack-bot-token
-    trust: {}
-```
-
-[Chat platforms](index.md) explains the keys that every platform shares.
-
-| Key | Description |
-|---|---|
-| `app_token` | **Required.** App-level token (`xapp-…`) with the `connections:write` scope. |
-| `bot_token` | **Required.** Bot User OAuth Token (`xoxb-…`). All posts use this token. |
-| `user_token` | A user token (`xoxp-…`). With it, the agent can read the public channels that the token's user joined and search the workspace. It needs the user scopes that are commented out in the manifest. |
-
-### Let others in
-
-To let others start turns, replace `trust: {}` in the entry. The example below trusts one person and one user group, and requires a mention in channels without an override. It ignores a noisy channel, allows one channel without a mention, and lets only the owner and the alert bot start turns in the alert channel:
-
-```yaml
-    trust:
+      # Optional. Lets the agent search the workspace and read the public channels
+      # that the token's user joined. Needs the user scopes in the manifest's comments.
+      # user_token:
+      #   file: slack-user-token
+    trust:  # who can start turns besides you
       users:
         - U0123FRIEND
       groups:
-        - S0123TEAM
-    require_mention: true
-    overrides:
+        - S0123TEAM  # user group, read again every hour
+    require_mention: true  # default false: every channel post can start a turn
+    overrides:  # per channel (C…, G…) or DM (D…), with its threads
       - id: C0123NOISY
-        ignore: true
+        ignore: true  # ignores you too
       - id: C0123TEAM
         require_mention: false
       - id: C0123ALERTS
         require_mention: false
-        trust:
+        trust:  # replaces the whole trust above
           bots:
-            - U0123ALERTBOT
+            - U0123ALERTBOT  # alert bot
 ```
 
-With `require_mention: true`, a click on choice buttons that the bot posted also starts a turn.
+## Who can start turns {#trust}
 
-## IDs
+- `trust: {}` lets only you start turns. **Without `trust`, anyone who can reach the bot can start turns**, including other bots. Read [Trust](../design.md#trust) before you let others in.
+- If people you do not trust can make a bot post, list that bot only in an override, like the alert bot above.
+- Posts without a user ID, such as incoming webhook posts, need the bot ID (`B…`) in `bots`. If you are unsure which ID a bot uses, list both its user ID and its bot ID (`B…`).
+- A post made through an app with a user token counts as a bot post, even with your own user token. To trust such posts, list that person's member ID in `bots`.
 
-- User: the member ID (`U…`). In Slack, open the profile, then **⋮** (More), then **Copy member ID**.
-- Channel: `C…`, `D…` (DM), or `G…`.
-- User group: `S…`. noctiluca reads its members again every hour.
-- Bot: a Slack post without a user ID, such as an incoming webhook post, carries only its bot ID (`B…`). If you are unsure which ID a bot sends, list both the bot's user ID and its bot ID in `trust.bots`.
-- A post that a person makes through an app with their own user token carries both their user ID and a bot ID. noctiluca treats it as a bot post from that user ID, even for the owner. To trust those posts, list the user ID in `trust.bots`.
+## What starts a turn without a mention {#require-mention}
+
+With `require_mention: true`, these still start turns:
+
+- DMs
+- posts in a thread where the bot posted, or whose first message it reacted to
+- reactions to the bot's posts, and clicks on its choice buttons

@@ -1,63 +1,62 @@
 # traQ
 
+One `messaging` entry connects one traQ bot and decides who can start turns with it.
+
 ## Create the bot
 
-Create a bot in WebSocket mode, subscribe it to these events, and save its access token in `~/.config/noctiluca/traq-bot-token`:
+1. Create a bot in WebSocket mode, and subscribe it to these events:
 
-```
-MESSAGE_CREATED  MENTION_MESSAGE_CREATED  MESSAGE_UPDATED  MESSAGE_DELETED
-DIRECT_MESSAGE_CREATED  DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
-BOT_MESSAGE_STAMPS_UPDATED
-```
+   ```
+   MESSAGE_CREATED  MENTION_MESSAGE_CREATED  MESSAGE_UPDATED  MESSAGE_DELETED
+   DIRECT_MESSAGE_CREATED  DIRECT_MESSAGE_UPDATED  DIRECT_MESSAGE_DELETED
+   BOT_MESSAGE_STAMPS_UPDATED
+   ```
+
+2. Save its access token next to the config file:
+
+   ```sh
+   cd ~/.config/noctiluca
+   (umask 077; read -rp 'Access token: ' t && echo "$t" > traq-bot-token)
+   ```
 
 ## Config
+
+Only `name`, `type`, `owner`, `origin`, and `access_token` are required. Every ID must be a lowercase UUID.
 
 ```yaml
 messaging:
   - name: traq
     type: traq
-    owner: 01234567-89ab-cdef-0123-456789abcdef  # your traQ user UUID
+    owner: 01234567-89ab-cdef-0123-456789abcdef  # your user UUID
     traq:
-      origin: https://q.example.com
+      origin: https://q.example.com  # no path
       access_token:
-        file: traq-bot-token
-    trust: {}
-```
-
-[Chat platforms](index.md) explains the keys that every platform shares.
-
-| Key | Description |
-|---|---|
-| `origin` | **Required.** The traQ origin, such as `https://q.example.com`, with no path. |
-| `access_token` | **Required.** Bot access token. |
-
-### Let others in
-
-To let others start turns, replace `trust: {}` in the entry. The example below trusts one person and one group, and requires a mention in channels without an override. It ignores a noisy channel, allows one channel without a mention, and lets only the owner and the alert bot start turns in the alert channel:
-
-```yaml
-    trust:
+        file: traq-bot-token  # next to this config, or env: VARIABLE_NAME
+    trust:  # who can start turns besides you
       users:
         - aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
       groups:
-        - bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb
-    require_mention: true
-    overrides:
+        - bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb  # read again every hour
+    require_mention: true  # default false: every channel post can start a turn
+    overrides:  # per channel or DM channel
       - id: cccccccc-cccc-4ccc-8ccc-cccccccccccc
-        ignore: true
+        ignore: true  # ignores you too
       - id: dddddddd-dddd-4ddd-8ddd-dddddddddddd
         require_mention: false
       - id: eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee
         require_mention: false
-        trust:
+        trust:  # replaces the whole trust above
           bots:
-            - ffffffff-ffff-4fff-8fff-ffffffffffff
+            - ffffffff-ffff-4fff-8fff-ffffffffffff  # alert bot's user UUID, not its bot ID
 ```
 
-## IDs
+Use a bot token in only one entry of one running noctiluca. traQ sends each event to every connection of a token, so a second connection answers every message again.
 
-Users, bots, groups (for `trust.groups`), and channels have UUIDs. Write every ID in the entry in lowercase. For a bot, use its user UUID.
+## Who can start turns {#trust}
 
-## One running entry per token
+- `trust: {}` lets only you start turns. **Without `trust`, anyone who can reach the bot can start turns**, including other bots. Read [Trust](../design.md#trust) before you let others in.
+- If people you do not trust can make a bot post, list that bot only in an override, like the alert bot above.
 
-Use each bot token in only one entry of one running noctiluca instance. traQ sends each event to every connection of a token, so a second connection answers every message again.
+## What starts a turn without a mention {#require-mention}
+
+With `require_mention: true`, DMs and stamps on the bot's posts still start turns.

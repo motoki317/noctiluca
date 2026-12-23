@@ -4,7 +4,7 @@ A service manager keeps noctiluca running after you log out and after reboots: [
 
 ## Before you start
 
-- **PATH.** The service must find Git and the model CLI on its `PATH`, or the first element of [`model.command`](../models/#model-command) must be the CLI's absolute path. A systemd unit and a launchd agent do not read your login shell's `PATH`, so add any missing directory to the `PATH` line in the unit or the plist. The Docker image already puts `.local/bin` of the mounted directory on its `PATH`.
+- **PATH.** The service must find Git and the model CLI on its `PATH`, or the first element of `model.command` ([Model CLIs](../models/)) must be the CLI's absolute path. A systemd unit and a launchd agent do not read your login shell's `PATH`, so add any missing directory to the `PATH` line in the unit or the plist. The Docker image already puts `.local/bin` of the mounted directory on its `PATH`.
 - **Tokens.** A token that the config reads with `file` works under every service manager. A token read with `env` needs the variable in the service's environment: an environment file under systemd and Docker. launchd has no environment file, so use `file` there.
 
 ## Upgrade

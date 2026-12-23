@@ -1,59 +1,63 @@
 # Discord
 
+One `messaging` entry connects one Discord bot and decides who can start turns with it.
+
 ## Create the bot
 
-1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application with a bot, and save its token in `~/.config/noctiluca/discord-bot-token`.
-2. Turn on the **Message Content** intent. Also turn on **Server Members** if `trust.groups` lists roles.
-3. Turn off **Public Bot**, so others cannot add the bot to their servers.
-4. Invite the bot with the `bot` scope and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Read Message History, Add Reactions, Attach Files, and Embed Links.
-5. Grant View Channels only in the channels where the bot works. A message in any channel that the bot can see can start a turn.
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application with a bot.
+2. Turn on the **Message Content** intent. Turn on **Server Members** too if `trust.groups` lists roles. Turn off **Public Bot**, so others cannot add the bot to their servers.
+3. Invite the bot with the `bot` scope and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Read Message History, Add Reactions, Attach Files, and Embed Links.
+4. Deny the bot View Channels where it does not work. A message in any channel that it can see can start a turn.
+5. Save its token next to the config file:
+
+   ```sh
+   cd ~/.config/noctiluca
+   (umask 077; read -rp 'Bot token: ' t && echo "$t" > discord-bot-token)
+   ```
 
 ## Config
+
+Only `name`, `type`, `owner`, and `token` are required. Quote every ID.
 
 ```yaml
 messaging:
   - name: discord
     type: discord
-    owner: "123456789012345678"  # your Discord user ID
+    owner: "123456789012345678"  # your user ID
     discord:
       token:
-        file: discord-bot-token
-    trust: {}
-```
-
-[Chat platforms](index.md) explains the keys that every platform shares.
-
-| Key | Description |
-|---|---|
-| `token` | **Required.** Bot token. |
-
-### Let others in
-
-To let others start turns, replace `trust: {}` in the entry. The example below trusts one person and one role, and requires a mention in channels without an override. It ignores a noisy channel, allows one channel without a mention, and lets only the owner and the alert bot start turns in the alert channel:
-
-```yaml
-    trust:
+        file: discord-bot-token  # next to this config, or env: VARIABLE_NAME
+    trust:  # who can start turns besides you
       users:
         - "234567890123456789"
       groups:
-        - "345678901234567890"
-    require_mention: true
-    overrides:
+        - "345678901234567890"  # role, read again every hour
+    require_mention: true  # default false: every channel post can start a turn
+    overrides:  # per channel or DM channel, with its threads
       - id: "456789012345678901"
-        ignore: true
+        ignore: true  # ignores you too
       - id: "567890123456789012"
         require_mention: false
       - id: "678901234567890123"
         require_mention: false
-        trust:
+        trust:  # replaces the whole trust above
           bots:
-            - "789012345678901234"
+            - "789012345678901234"  # alert bot's user ID
 ```
 
-## IDs
+Use a bot token in only one entry of one running noctiluca. Discord sends each event to every connection of a token, so a second connection answers every message again.
 
-Users, bots, roles (for `trust.groups`), and channels have numeric IDs. Quote them in the config. To copy one, turn on **Developer Mode** in Discord's **Advanced** settings, then right-click the user, role, or channel and copy its ID.
+## Who can start turns {#trust}
 
-## One running entry per token
+- `trust: {}` lets only you start turns. **Without `trust`, anyone who can reach the bot can start turns**, including other bots. Read [Trust](../design.md#trust) before you let others in.
+- If people you do not trust can make a bot post, list that bot only in an override, like the alert bot above.
 
-Use each bot token in only one entry of one running noctiluca instance. Discord sends each event to every connection of a token, so a second connection answers every message again.
+## What starts a turn without a mention {#require-mention}
+
+With `require_mention: true`, these still start turns:
+
+- DMs
+- posts in a thread that the bot created or joined, or that started from its post
+- reactions to the bot's posts
+
+A mention of a role or `@everyone` does not count as a mention of the bot.
