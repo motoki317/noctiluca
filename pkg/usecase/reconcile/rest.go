@@ -64,15 +64,12 @@ func (r *Reconciler) handleSessionAction(ctx context.Context, p *process, action
 		return nil
 	}
 	if action == compactSession {
-		switch {
-		case p.model == nil:
+		if p.model == nil {
 			done <- errInactiveSession
-		case p.closeAtIdle:
-			done <- errors.New("session is closing when idle")
-		default:
-			p.model.Compact()
-			done <- nil
+			return nil
 		}
+		p.model.Compact()
+		done <- nil
 		return nil
 	}
 	p.closeAtIdle = true

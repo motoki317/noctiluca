@@ -87,31 +87,44 @@ func TestRestClosesAtIdleAndStartsFresh(t *testing.T) {
 	})
 }
 
-func TestRestAfterCompactClosesWhenCompactionEnds(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{})
-		f.model.idle = true
-		f.start(t)
-		id := f.enqueue(t, "room", "work")
-		s := take(t, f.model.opened)
-		take(t, s.inputs)
-		f.status(t, id, domain.InboxDone)
-		ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
-		_, err := f.runner.compact(ctx, nil)
-		require.NoError(t, err)
-		_, err = f.runner.rest(ctx, nil)
-		require.NoError(t, err)
+func TestRestWithCompactClosesWhenBothEnd(t *testing.T) {
+	for name, order := range map[string][]sessionAction{
+		"compact then rest": {compactSession, restSession},
+		"rest then compact": {restSession, compactSession},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newDeliveryRig(t, Config{})
+				f.model.idle = true
+				f.start(t)
+				id := f.enqueue(t, "room", "work")
+				s := take(t, f.model.opened)
+				take(t, s.inputs)
+				f.status(t, id, domain.InboxDone)
+				s.background.Store(true)
+				ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
+				for _, action := range order {
+					require.NoError(t, f.runner.requestSessionAction(ctx, action))
+				}
+				require.EqualValues(t, 1, s.compacts.Load())
 
-		s.busy.Store(true)
-		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-		require.Empty(t, f.turn(t, false).ResumeToken)
-		synctest.Wait()
-		require.Empty(t, s.closed)
-		s.busy.Store(false)
-		require.NotNil(t, s.config.OnCompactionDone)
-		s.config.OnCompactionDone()
-		take(t, s.closed)
-	})
+				s.busy.Store(true)
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+				require.Empty(t, f.turn(t, false).ResumeToken)
+				s.background.Store(false)
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventBackgroundDone}
+				synctest.Wait()
+				require.Empty(t, s.closed)
+				s.busy.Store(false)
+				s.config.OnCompactionDone()
+				take(t, s.closed)
+				id = f.enqueue(t, "room", "fresh input")
+				s = take(t, f.model.opened)
+				require.Empty(t, s.config.ResumeToken)
+				require.Equal(t, id, take(t, s.inputs).ID)
+			})
+		})
+	}
 }
 
 func TestRestStaysFreshAcrossRestartBeforeIdle(t *testing.T) {

@@ -449,12 +449,6 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 	require.JSONEq(t, `{"status":"compacting after this turn"}`, string(out))
 	require.EqualValues(t, 1, s.compacts.Load())
 	require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
-
-	_, err = f.runner.rest(ctx, nil)
-	require.NoError(t, err)
-	_, err = tool.Handler(ctx, nil)
-	require.ErrorContains(t, err, "closing when idle")
-	require.EqualValues(t, 1, s.compacts.Load())
 }
 
 func TestCompactRequiresAnActiveSession(t *testing.T) {
