@@ -1,14 +1,11 @@
 # Run as a service
 
-A service manager keeps noctiluca running after you log out and after reboots: [systemd](systemd.md) on Linux, [launchd](launchd.md) on macOS, or [Docker](docker.md). Each runs `noctiluca run` with `~/.config/noctiluca/config.yaml` and restarts it after a failure.
+A service manager starts noctiluca and restarts it after a failure. Choose one:
 
-## Before you start
+| Manager | Runs |
+|---|---|
+| [systemd](systemd.md) | On Linux, from boot |
+| [launchd](launchd.md) | On macOS, while you are logged in |
+| [Docker](docker.md) | In a container, whenever Docker runs |
 
-- **PATH.** The service must find Git and the model CLI on its `PATH`, or the first element of `model.command` ([Model CLIs](../models/)) must be the CLI's absolute path. A systemd unit and a launchd agent do not read your login shell's `PATH`, so add any missing directory to the `PATH` line in the unit or the plist. The Docker image already puts `.local/bin` of the mounted directory on its `PATH`.
-- **Tokens.** A token that the config reads with `file` works under every service manager. A token read with `env` needs the variable in the service's environment: an environment file under systemd and Docker. launchd has no environment file, so use `file` there.
-
-## Upgrade
-
-Before upgrading a busy agent, check [what stops and what resumes](../overview.md#shutdown-and-restart).
-
-Release archives exist only after the [Release workflow](https://github.com/motoki317/noctiluca/actions/workflows/release.yml) for the tag succeeds. Keep the old binary, and a copy of `config.yaml` if the release changes the config format, so that you can roll back. Each page shows the upgrade commands.
+All three use `~/.config/noctiluca/config.yaml` from the [Quickstart](../quickstart.md). Stop the noctiluca process in your terminal before you start the service.

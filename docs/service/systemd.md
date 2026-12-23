@@ -1,29 +1,43 @@
 # systemd
 
-## Install
+[contrib/noctiluca.service](https://github.com/motoki317/noctiluca/blob/main/contrib/noctiluca.service) is a user unit that runs `~/.local/bin/noctiluca`.
 
-[contrib/noctiluca.service](https://github.com/motoki317/noctiluca/blob/main/contrib/noctiluca.service) is a user unit. It runs `~/.local/bin/noctiluca` with `~/.config/noctiluca/config.yaml`, reads the optional environment file, and restarts noctiluca after a failure.
+## Install
 
 ```sh
 curl -fsSLo ~/.config/systemd/user/noctiluca.service --create-dirs \
   https://raw.githubusercontent.com/motoki317/noctiluca/main/contrib/noctiluca.service
 systemctl --user daemon-reload
 systemctl --user enable --now noctiluca.service
+loginctl enable-linger  # start at boot, and keep running after logout
 journalctl --user -u noctiluca.service -f
 ```
 
-The environment file is `~/.config/noctiluca/environment`, mode 0600, with one unquoted `NAME=value` line for each token that the config reads with `env`.
+## PATH and environment {#path}
+
+The unit does not read your login shell's `PATH`. If Git or the model CLI is not in `~/.local/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`, or a Nix profile, add its directory to the `PATH` line in `~/.config/systemd/user/noctiluca.service`. Then run `systemctl --user daemon-reload` and `systemctl --user restart noctiluca.service`.
+
+The unit also reads `~/.config/noctiluca/environment`, if it exists. Put the tokens that the config reads with `env` in that file, with mode 0600:
+
+```ini
+SLACK_BOT_TOKEN=xoxb-…
+```
 
 ## Upgrade
 
-Before you [restart noctiluca](../overview.md#shutdown-and-restart), check `systemctl --user status noctiluca.service` for running jobs. Wait for them to finish before restarting. Run jobs that must survive a restart in separate systemd units from the start.
+A restart [stops the agent's running commands](../overview.md#shutdown-and-restart). `systemctl --user status noctiluca.service` lists those commands. If the [release notes](https://github.com/motoki317/noctiluca/releases) change the config, keep a copy of the old one first.
 
 ```sh
 cp ~/.local/bin/noctiluca ~/.local/bin/noctiluca.old
-curl -fsSL https://github.com/motoki317/noctiluca/releases/download/vX.Y.Z/noctiluca_linux_amd64.tar.gz | tar -xz -C ~/.local/bin noctiluca
+# Or linux_arm64
+curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
+  | tar -xz -C ~/.local/bin noctiluca
 systemctl --user restart noctiluca.service
 ```
 
-If noctiluca does not stay active, move `noctiluca.old` back, restore the old `config.yaml` if you changed it, and restart again.
+To roll back, restore the old binary and your old config:
 
-After the restart, ask the agent to check the job status for each interrupted watch before recreating it. For a job still running in a separate unit, watch that unit instead of starting the job again.
+```sh
+mv ~/.local/bin/noctiluca.old ~/.local/bin/noctiluca
+systemctl --user restart noctiluca.service
+```

@@ -1,6 +1,6 @@
 # How noctiluca works
 
-One agent handles every conversation, procedure, alarm and background result in one session. It runs one turn at a time. A turn can cover several inputs.
+Everything that reaches the agent goes through one inbox to one session, which runs one turn at a time.
 
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 264" role="img" aria-labelledby="flow-title flow-desc" style="display:block;width:100%;max-width:540px;margin:24px auto">
   <title id="flow-title">How inputs reach the agent</title>
@@ -47,42 +47,46 @@ One agent handles every conversation, procedure, alarm and background result in 
   </g>
 </svg>
 
-## Startup
-
-noctiluca opens its database and memory repository, registers the [built-in tools](reference/tools.md), connects to external MCP servers and installs the configured schedules. It starts listening for chat messages and, if enabled, [webhooks](events.md), then waits until work arrives before opening a model session.
-
-When a chat connection opens, noctiluca catches up from the last stored message in each known conversation and the owner DM. It reads up to 200 messages per conversation from the last 24 hours. With an empty database, that includes old messages in the owner DM.
-
 ## From a message to a reply
 
-1. The chat adapter filters thread replies and reactions. noctiluca checks the sender and conversation rules in the entry of your [platform](platforms/) and queues accepted messages in SQLite. It checks access again before delivery.
-2. The inbox dispatches ready inputs in order of ready time, then insertion. Procedures and alarms have no special priority. noctiluca adds the [input header](reference/prompts.md#chat), including the sender, conversation and IDs the agent needs to reply.
-3. If no model session is open, noctiluca opens or resumes one with the [session instructions](reference/prompts.md#session-instructions). It reads memory when it opens the session, not on each message.
-4. The model decides what to do. The agent posts to chat through messaging tools. The model's final text stays private.
+1. noctiluca checks the sender against the rules of your [platform](platforms/) and queues the message.
+2. The model reads the message with a [header](reference/prompts.md#chat) that names the sender and the conversation. If no session is open, noctiluca first opens or resumes one with the [session instructions](reference/prompts.md#session-instructions) and the agent's memory.
+3. The model works and posts to chat with [tools](reference/tools.md). Its final text stays private.
 
-A message can arrive mid-turn. The [model CLI](models/) decides whether the agent reads it in the same turn or in the next one.
+A turn can cover several messages. If a message arrives during a turn, the [model CLI](models/) decides whether the agent reads it in that turn or the next.
 
 ## What brings work back
 
 | Trigger | What the agent receives |
 |---|---|
-| [Heartbeat](schedules.md#heartbeat) | A [light upkeep pass](reference/prompts.md#heartbeat) that runs the steps you added, then organizes memory. |
-| [Nightly rest](schedules.md#rest) | A [deeper review](reference/prompts.md#rest) of the session, corrections and memory. The agent calls `session_rest` to close the session once idle. The next input starts fresh. |
-| [Alarm](schedules.md#alarms) | The prompt at the requested time, once or on a repeating schedule. |
-| [Webhook](events.md) | The event name, time and request body. |
-| [`watch_create`](reference/tools.md#core-watch-create) | The watch ID, command, exit code or timeout, and output tail. If a restart stops the command, the result says so. Every watch has a timeout (1s to 168h). |
-| [Background subagent or command](reference/prompts.md#model-adapters) | Its result, delivered by the model CLI. The main session can work on other inputs in the meantime. If a restart stops it, the agent receives a [continuation](#shutdown-and-restart). |
+| [Heartbeat](schedules.md#heartbeat) | Light upkeep, with the steps that you added |
+| [Nightly rest](schedules.md#rest) | A review of the day, which ends the session |
+| [Alarm](schedules.md#alarms) | The prompt that the agent wrote for that time |
+| [Webhook](events.md) | The event name and the request body |
+| [Watch](reference/tools.md#core-watch-create) | The exit code and output of a command that ran outside the turn |
+| [Background subagent or command](reference/prompts.md#model-adapters) | Its result, from the model CLI |
 
 ## Compaction
 
-When a model CLI that noctiluca can compact reports at least 200,000 context tokens, noctiluca adds a [context notice](reference/prompts.md#context) to the next input. The model chooses a break to call `session_compact`. The CLI summarizes the session between turns.
+At 200,000 context tokens, noctiluca [tells the agent](reference/prompts.md#context) to compact the session at the next good break. A FreeHand agent shortens its own transcript instead.
 
 ## Shutdown and restart
 
-On shutdown, noctiluca closes tool access, stops the model CLI and its background jobs, and cancels watched commands. After a restart, noctiluca reports each unfinished watch as stopped. It does not run the command again.
+A shutdown stops the model CLI and every command that the agent started. After the restart:
 
-Inputs the CLI had not started return to the queue. Replaying a started input can post the same reply twice. If a turn was interrupted after its opening input started, noctiluca instead sends at most one [continuation](reference/prompts.md#continuation) asking the agent to finish the work.
+| Before the shutdown | After the restart |
+|---|---|
+| Session | It resumes with its history. |
+| Message that the model had not read | It runs as usual. |
+| Interrupted turn | noctiluca asks the agent once to [finish the work](reference/prompts.md#continuation). |
+| Subagent or background command | It does not run again. Claude Code reports such work to noctiluca, so noctiluca asks the agent to continue it. With FreeHand and agy, noctiluca asks the agent only if a turn was also interrupted. |
+| Watch | It does not run again. The agent receives a result that says so. |
+| Alarm | It stays. An alarm that came due during downtime arrives at once. |
 
-The agent also receives the continuation if subagents or background commands were running, even between turns, because their results will not arrive. This needs a [model CLI](models/) that reports its background work to noctiluca.
+### Messages sent while noctiluca was down {#startup}
 
-If a turn fails, for example in an API outage, the `owner` of the first `messaging` entry receives a notice, and the agent receives the continuation at the next full hour.
+noctiluca reads up to 200 messages from the last 24 hours in the owner DM and in each conversation that it already knows. With a new database, that includes old messages in the owner DM.
+
+## Failed turns
+
+If a turn fails (for example, during an API outage), the `owner` of the first `messaging` entry receives a notice. noctiluca asks the agent to continue at the next full hour.

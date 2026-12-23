@@ -4,11 +4,12 @@ noctiluca runs `agy acp` on your Google AI plan. You need [agy](https://antigrav
 
 ## Give the agent its own directory
 
-agy loads every MCP server in its directory, `~/.gemini`. A separate directory keeps your own MCP servers out and shares only your rules and skills:
+agy loads every MCP server in its directory, `~/.gemini`. A separate directory keeps your own MCP servers out and shares only your rules and skills, if you have them:
 
 ```sh
 mkdir -p ~/.config/noctiluca/agy/config
-ln -s ~/.gemini/config/AGENTS.md ~/.gemini/config/skills ~/.config/noctiluca/agy/config/
+cd ~/.config/noctiluca/agy/config
+ln -s ~/.gemini/config/AGENTS.md ~/.gemini/config/skills .
 agy acp --gemini-dir $HOME/.config/noctiluca/agy --login
 ```
 
@@ -26,10 +27,11 @@ model:
     - acp  # required, right after agy. Flags go after it
     - --gemini-dir  # in Docker, leave out this flag and its path
     - /home/you/.config/noctiluca/agy  # ~ and $HOME do not expand
-  name: gemini-4-hydrogen-low  # from `agy models`. Default: your account's default
+  name: gemini-4-hydrogen-low  # from `agy models`
   workdir: /home/you/agent  # default: work/ next to the database
 ```
 
+- Without `name`, agy uses your account's default model.
 - `acp` starts agy's [ACP server](https://antigravity.google/docs/ide/extensions/acp/), which noctiluca talks to. noctiluca appends `--process-per-session --add-dir …`.
 - noctiluca approves every permission request from agy.
 - noctiluca removes `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `AGY_ADC_AUTH` from the environment, so that turns use your plan.
