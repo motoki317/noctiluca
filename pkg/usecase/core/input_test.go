@@ -38,8 +38,8 @@ func TestReadableInput(t *testing.T) {
 			}
 		})
 	}
-	event.AlsoInChannel = true
-	require.Contains(t, formatInput(item, domain.InputContext{}, info, "owner", zone).Text, `"What did you run?" (also sent to channel) | `)
+	info.ThreadText, event.AlsoInChannel = strings.Repeat("あ", 81), true
+	require.Contains(t, formatInput(item, domain.InputContext{}, info, "owner", zone).Text, `"`+strings.Repeat("あ", 80)+`…" (also sent to channel) | `)
 	event.Parent, event.Conversation, event.Direct = "", "room", true
 	require.Contains(t, formatInput(item, domain.InputContext{}, domain.SourceInfo{Conversation: "Alex", Sender: "Alex"}, "owner", zone).Text, "DM with Alex · top level | ")
 	item.Payload.Event = nil
@@ -47,7 +47,6 @@ func TestReadableInput(t *testing.T) {
 	require.Contains(t, formatInput(item, domain.InputContext{}, info, "owner", zone).Text, "Run heartbeat | system | 16:29:01 JST")
 	item.Payload.Context.TaskName = "alarm 12"
 	require.Contains(t, formatInput(item, domain.InputContext{}, info, "owner", zone).Text, "Run alarm 12 | system | 16:29:01 JST")
-	require.Equal(t, strings.Repeat("あ", 80)+"…", excerpt(strings.Repeat("あ", 81)))
 }
 
 func TestPrepareBackgroundInput(t *testing.T) {

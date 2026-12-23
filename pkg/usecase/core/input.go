@@ -4,10 +4,10 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -85,18 +85,10 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 		chat.ThreadAt = info.ThreadAt.In(location).Format(prompts.ClockLayout)
 	}
 	if info.ThreadText != "" {
-		chat.QuotedRoot = strconv.Quote(excerpt(info.ThreadText))
+		chat.QuotedRoot = strconv.Quote(output.Excerpt(info.ThreadText))
 	}
 	if history.LastReply.After(at) {
 		chat.LastReply = history.LastReply.In(location).Format(prompts.ClockLayout)
 	}
 	return domain.UserInput{Text: prompts.Render("chat", chat), Attachments: event.Attachments, SentDuringTurn: history.Running && chat.LastReply == ""}
-}
-
-func excerpt(text string) string {
-	chars := []rune(strings.Join(strings.Fields(text), " "))
-	if len(chars) > 80 {
-		return string(chars[:80]) + "…"
-	}
-	return string(chars)
 }

@@ -175,7 +175,7 @@ func (r *watchRepository) Add(ctx context.Context, w domain.Watch) (int64, error
 	return id, tx.Commit()
 }
 func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL ORDER BY id`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL ORDER BY deadline, id`)
 	if err != nil {
 		return nil, err
 	}

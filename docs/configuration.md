@@ -49,9 +49,17 @@ noctiluca trims surrounding whitespace and stops at startup if the value is empt
 
 ### database.path
 
-The SQLite database that holds the inbox, followups, alarms, schedules, sessions, and MCP logins. Default `noctiluca.db`.
+The SQLite database that holds the inbox, followups, alarms, watches, schedules, sessions, and MCP logins. Default `noctiluca.db`.
 
-To see followups from a terminal, run `noctiluca followup list` with the same config as `run`. It reads the database without changing it, even while the agent runs, and prints `<id>: <request>` followed by `  next: <next>` on the next line, in ID order.
+To see the agent's open work from a terminal, run these commands with the same config as `run`. They open the database read-only, so you can run them while the agent runs.
+
+| Command | Lists |
+|---|---|
+| `noctiluca alarm list` | [Alarms](schedules.md#alarms), soonest first. `REPEATS` shows the cron fields of a repeating alarm. |
+| `noctiluca watch list` | Unfinished commands that the agent [watches](reference/tools.md#core-watch-create), soonest deadline first. |
+| `noctiluca followup list` | Followups in ID order, as `<id>: <request>` followed by `  next: <next>` on the next line. |
+
+`alarm list` and `watch list` cut each prompt or command to 80 characters. To read one in full, add its ID, such as `noctiluca alarm list 64`. A repeating alarm shows its next run in its own time zone. All other times are local.
 
 ### log.level
 

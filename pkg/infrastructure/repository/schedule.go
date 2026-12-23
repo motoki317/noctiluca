@@ -49,7 +49,7 @@ func (r *scheduleRepository) CreateAlarm(ctx context.Context, a domain.Alarm) (i
 }
 
 func (r *scheduleRepository) ListAlarms(ctx context.Context) ([]domain.Alarm, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,prompt,cron,tz,next_run FROM alarms ORDER BY id`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,prompt,cron,tz,next_run FROM alarms ORDER BY next_run, id`)
 	if err != nil {
 		return nil, err
 	}
