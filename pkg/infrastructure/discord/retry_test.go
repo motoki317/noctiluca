@@ -118,6 +118,10 @@ func (*retryHistory) ListConversations(context.Context, string) ([]domain.Conver
 	return nil, nil
 }
 
+func (*retryHistory) ListThreads(context.Context, string, time.Time) ([]domain.ConversationRef, error) {
+	return nil, nil
+}
+
 func (*retryHistory) GetInbound(context.Context, domain.ConversationRef) (domain.InboundEvent, error) {
 	return domain.InboundEvent{Conversation: "chat:400:", MessageRef: "chat:400:600"}, nil
 }

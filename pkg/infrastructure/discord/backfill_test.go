@@ -118,6 +118,64 @@ func (emptyHistory) ListConversations(context.Context, string) ([]domain.Convers
 	return nil, nil
 }
 
+func (emptyHistory) ListThreads(context.Context, string, time.Time) ([]domain.ConversationRef, error) {
+	return nil, nil
+}
+
 func (emptyHistory) LatestMessageTime(context.Context, domain.ConversationRef) (time.Time, error) {
 	return time.Time{}, nil
+}
+
+func TestBackfillThreads(t *testing.T) {
+	now := time.Now().UTC()
+	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes-60) * time.Minute) }
+	for _, tc := range []struct {
+		name     string
+		inbound  []int
+		outbound []int
+		want     []string
+	}{
+		{"no stored reply", nil, []int{10, 30}, []string{"chat:m:20", "chat:m:40"}},
+		{"reply before the last send", []int{5}, []int{10, 30}, []string{"chat:m:5", "chat:m:20", "chat:m:40"}},
+		{"no recent send", []int{5}, []int{-24 * 60}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+				switch r.URL.Path {
+				case "/channels/300":
+					writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400", "owner_id": "100"})
+				case "/channels/300/messages":
+					var page []sdk.Message
+					for _, minute := range []int{40, 30, 20, 10, 5, 1} {
+						m := message(snowflake.ID(minute), 300)
+						m.CreatedAt = at(minute)
+						if minute == 10 || minute == 30 {
+							m.Author.ID = 100
+						}
+						page = append(page, m)
+					}
+					writeJSON(t, w, page)
+				default:
+					return false
+				}
+				return true
+			})
+			for _, minute := range tc.inbound {
+				require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+					Kind: domain.InboundEventMessage, Conversation: "chat:400:300", Parent: "chat:400:", Sender: domain.Sender{ID: "200", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
+				}))
+			}
+			for _, minute := range tc.outbound {
+				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{ID: "1", Conversation: "chat:400:300", SentAt: at(minute)}))
+			}
+			var got []string
+			require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
+				require.Equal(t, domain.ConversationRef("chat:400:300"), event.Conversation)
+				require.Equal(t, domain.ConversationRef("chat:400:"), event.Parent)
+				got = append(got, event.SourceKey)
+				return nil
+			}))
+			require.Equal(t, tc.want, got)
+		})
+	}
 }
