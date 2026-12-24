@@ -51,7 +51,7 @@ func TestPortsAndShutdown(t *testing.T) {
 			require.NoError(t, h.Shutdown(t.Context()))
 			_, err = h.OpenSession("closed")
 			require.Error(t, err)
-			require.Error(t, h.AddSource("closed", nil))
+			require.Error(t, h.SetSource("closed", nil))
 		})
 	}
 }

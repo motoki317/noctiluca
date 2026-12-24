@@ -63,7 +63,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	for _, instance := range router.instances {
 		tools := instance.config.Adapter.Tools()
 		builtins = append(builtins, tools...)
-		if err := hub.AddSource("messaging:"+instance.config.Name, tools); err != nil {
+		if err := hub.SetSource("messaging:"+instance.config.Name, tools); err != nil {
 			return nil, err
 		}
 		if filter, ok := instance.config.Adapter.(domain.ConversationFilter); ok {
@@ -85,7 +85,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	c.watcher = watch.New(watches, hub, c.reconciler.Notify)
 	tools := c.reconciler.Tools()
 	tools = append(tools, c.watcher.Tools()...)
-	if err := hub.AddSource("core", tools); err != nil {
+	if err := hub.SetSource("core", tools); err != nil {
 		return nil, err
 	}
 	c.toolGuide = toolGuide(binary, builtins, tools)

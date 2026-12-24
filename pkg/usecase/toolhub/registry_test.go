@@ -10,14 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestReplaceSourceAndTextResults(t *testing.T) {
+func TestSetSourceAndTextResults(t *testing.T) {
 	h := startHub(t)
-	require.NoError(t, h.AddSource("core", []domain.Tool{echo("reserved")}))
-	require.NoError(t, h.AddSource("remote", []domain.Tool{echo("old"), echo("kept")}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{echo("reserved")}))
+	require.NoError(t, h.SetSource("remote", []domain.Tool{echo("old"), echo("kept")}))
 	endpoint, err := h.OpenSession("member")
 	require.NoError(t, err)
 	c := client(t, endpoint)
-	require.Error(t, h.ReplaceSource("remote", []domain.Tool{echo("reserved")}))
+	require.Error(t, h.SetSource("remote", []domain.Tool{echo("reserved")}))
 	require.False(t, call(t, c, "old", nil).IsError)
 	kept := echo("kept")
 	text := echo("text")
@@ -25,7 +25,7 @@ func TestReplaceSourceAndTextResults(t *testing.T) {
 	text.Handler = func(context.Context, json.RawMessage) (json.RawMessage, error) {
 		return json.RawMessage(`  "unwrapped"`), nil
 	}
-	require.NoError(t, h.ReplaceSource("remote", []domain.Tool{kept, text}))
+	require.NoError(t, h.SetSource("remote", []domain.Tool{kept, text}))
 	require.False(t, call(t, c, "kept", nil).IsError)
 	require.Equal(t, "unwrapped", call(t, c, "text", nil).Content[0].(*mcp.TextContent).Text)
 	listed, err := c.ListTools(t.Context(), nil)
@@ -36,9 +36,9 @@ func TestReplaceSourceAndTextResults(t *testing.T) {
 	}
 	require.ElementsMatch(t, []string{"reserved", "kept", "text"}, names)
 	text.Handler = func(context.Context, json.RawMessage) (json.RawMessage, error) { return json.RawMessage(`null`), nil }
-	require.NoError(t, h.ReplaceSource("remote", []domain.Tool{text}))
+	require.NoError(t, h.SetSource("remote", []domain.Tool{text}))
 	require.True(t, call(t, c, "text", nil).IsError)
-	require.NoError(t, h.ReplaceSource("remote", nil))
+	require.NoError(t, h.SetSource("remote", nil))
 	listed, err = c.ListTools(t.Context(), nil)
 	require.NoError(t, err)
 	require.Len(t, listed.Tools, 1)

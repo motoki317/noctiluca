@@ -24,7 +24,7 @@ type catalog struct {
 	paths []string
 }
 
-func (c *catalog) AddSource(source string, tools []domain.Tool) error {
+func (c *catalog) SetSource(source string, tools []domain.Tool) error {
 	provider := strings.TrimPrefix(source, "messaging:")
 	for _, tool := range tools {
 		name := tool.Name

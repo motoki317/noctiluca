@@ -203,7 +203,6 @@ func TestRuntime401RefreshAndRetry(t *testing.T) {
 	hub, err := toolhub.New()
 	require.NoError(t, err)
 	defer hub.Shutdown(t.Context())
-	require.NoError(t, hub.AddSource("external:wiki", nil))
 	r := &remote{config: config, tokens: tokens, hub: hub, client: mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil), logger: slog.New(slog.DiscardHandler)}
 	require.NoError(t, r.connect(t.Context()))
 	defer r.close()
