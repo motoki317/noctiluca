@@ -439,8 +439,8 @@ func TestHandover(t *testing.T) {
 			p.input(2)
 			b := p.prompt("2")
 			p.input(3)
-			p.update("agent_message_chunk", object{"content": object{"type": "text", "text": "still A"}})
-			require.Equal(t, "still A", p.event(domain.ModelEventText, 0).Text)
+			p.update("tool_call", object{"toolCallId": "still A"})
+			p.event(domain.ModelEventToolCall, 0)
 			p.end(a)
 			for _, kind := range []string{"config_option_update", "available_commands_update", "session_info_update", "usage_update"} {
 				p.update(kind, nil)
@@ -504,7 +504,8 @@ func TestPermissionAttachmentsAndTools(t *testing.T) {
 	require.ErrorContains(t, p.event(domain.ModelEventError, 0).Err, "cancelled")
 	p.event(domain.ModelEventTurnFinished, 0)
 	p.update("agent_message_chunk", object{"content": object{"type": "text", "text": "daemon"}})
-	require.Equal(t, "daemon", p.event(domain.ModelEventText, 0).Text)
+	p.barrier()
+	require.Empty(t, p.session.Events())
 	require.True(t, p.session.Idle())
 }
 

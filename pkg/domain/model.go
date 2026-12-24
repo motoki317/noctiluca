@@ -58,7 +58,6 @@ const (
 	ModelEventInputStarted   ModelEventKind = "input_started"
 	ModelEventInputRefused   ModelEventKind = "input_refused"
 	ModelEventTurnStarted    ModelEventKind = "turn_started"
-	ModelEventText           ModelEventKind = "text"
 	ModelEventToolCall       ModelEventKind = "tool_call"
 	ModelEventToolResult     ModelEventKind = "tool_result"
 	ModelEventBackgroundDone ModelEventKind = "background_done"

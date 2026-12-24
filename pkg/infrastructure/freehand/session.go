@@ -256,14 +256,13 @@ func (r *runStream) handle(line string) error {
 		return errors.New("invalid freehand JSON event")
 	}
 	switch header.Type {
-	case "session", "model_call", "text", "tool_start", "tool_end", "result":
+	case "session", "model_call", "tool_start", "tool_end", "result":
 	default:
 		return nil
 	}
 	var event struct {
 		Schema  int             `json:"schema"`
 		ID      string          `json:"id"`
-		Delta   string          `json:"delta"`
 		Args    json.RawMessage `json:"args"`
 		Result  string          `json:"result"`
 		Status  string          `json:"status"`
@@ -297,8 +296,6 @@ func (r *runStream) handle(line string) error {
 				s.emit(domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: input.id})
 			}
 		}
-	case "text":
-		s.emit(domain.ModelEvent{Kind: domain.ModelEventText, Text: event.Delta})
 	case "tool_start":
 		r.toolCount++
 		r.activeTool = strconv.Itoa(r.toolCount)

@@ -20,7 +20,7 @@ func TestProtocol(t *testing.T) {
 		{`{"type":"user","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}`, nil},
 		{`{"type":"command_lifecycle","state":"started"}`, []domain.ModelEventKind{domain.ModelEventTurnStarted}},
 		{`{"type":"stream_event","event":{"type":"message_start"}}`, nil},
-		{`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hello"}}}`, []domain.ModelEventKind{domain.ModelEventText}},
+		{`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"hello"}}}`, nil},
 		{`{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}`, nil},
 		{`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"reply","input":{"text":"hello"}}]}}`, []domain.ModelEventKind{domain.ModelEventToolCall}},
 		{`{"type":"stream_event","event":{"type":"message_stop"}}`, nil},
@@ -38,8 +38,6 @@ func TestProtocol(t *testing.T) {
 		for _, event := range events {
 			kinds = append(kinds, event.Kind)
 			switch event.Kind {
-			case domain.ModelEventText:
-				require.Equal(t, "hello", event.Text)
 			case domain.ModelEventToolCall:
 				require.Equal(t, "reply", event.ToolCall.Name)
 				require.JSONEq(t, `{"text":"hello"}`, string(event.ToolCall.Input))

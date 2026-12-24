@@ -234,8 +234,7 @@ func TestConversationFlow(t *testing.T) {
 		t.Fatal("opened another model")
 	default:
 	}
-	s.events <- domain.ModelEvent{Kind: domain.ModelEventText, Text: "never post this"}
-	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished, Text: "never post this"}
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventBackgroundDone, Text: "background done"}
 	f.messaging.in <- message("test:room", "denied", "still recorded")
 	f.messaging.in <- message("test:dm", "owner", "private")
