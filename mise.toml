@@ -2,7 +2,7 @@
 # Copyright and license: THIRD_PARTY_NOTICES.md.
 
 [tools]
-go = "1.26.12"
+go = "1.27.5"
 golangci-lint = "2.16.0"
 
 [env]

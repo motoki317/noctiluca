@@ -2,6 +2,8 @@ module github.com/motoki317/noctiluca
 
 go 1.26.12
 
+toolchain go1.27.5
+
 require (
 	github.com/cli/browser v1.3.0
 	github.com/disgoorg/disgo v0.21.0
