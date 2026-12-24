@@ -119,8 +119,15 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 				if !ok {
 					return nil
 				}
-				if e.Type == socketmode.EventTypeInteractive {
+				switch e.Type {
+				case socketmode.EventTypeInteractive:
 					a.acknowledge(ctx, e.Request)
+				case socketmode.EventTypeConnectionError:
+					// The SDK doubles its backoff up to 5 minutes, so these warnings cannot flood the log.
+					if failure, ok := e.Data.(*sdk.ConnectionErrorEvent); ok && ctx.Err() == nil {
+						slog.WarnContext(ctx, "Slack connection failed; retrying", "messaging", a.name, "attempt", failure.Attempt,
+							"retry_in", failure.Backoff, "error", slackError("connect to Slack", failure.ErrorObj))
+					}
 				}
 				select {
 				case events <- e:
@@ -211,7 +218,7 @@ func (a *adapter) UserGroups(ctx context.Context, ids []string) (map[string][]st
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			return nil, fmt.Errorf("read Slack user group %q failed", id)
+			return nil, slackError(fmt.Sprintf("read Slack user group %q failed", id), err)
 		}
 		groups[id] = members
 	}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -169,10 +170,27 @@ func (a *adapter) messagesView(ctx context.Context, messages []sdk.Message) []me
 	return result
 }
 
+// slackError passes on only causes that cannot carry a token or a secret URL. A *url.Error does carry its URL.
 func slackError(operation string, err error) error {
-	var response sdk.SlackErrorResponse
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[sdk.SlackErrorResponse](err); ok {
 		return fmt.Errorf("%s: %s", operation, response.Err)
+	}
+	if limited, ok := errors.AsType[*sdk.RateLimitedError](err); ok {
+		return fmt.Errorf("%s: %w", operation, limited)
+	}
+	if status, ok := errors.AsType[sdk.StatusCodeError](err); ok {
+		return fmt.Errorf("%s: %w", operation, status)
+	}
+	if connection, ok := errors.AsType[*net.OpError](err); ok {
+		return fmt.Errorf("%s: %w", operation, connection)
+	}
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		if errors.Is(err, cause) {
+			return fmt.Errorf("%s: %w", operation, cause)
+		}
+	}
+	if network, ok := errors.AsType[net.Error](err); ok && network.Timeout() {
+		return fmt.Errorf("%s: network timeout", operation)
 	}
 	return errors.New(operation)
 }
