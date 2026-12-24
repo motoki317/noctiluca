@@ -149,7 +149,7 @@ func TestBackfillMatchesLiveChannelDelivery(t *testing.T) {
 					w.WriteHeader(http.StatusNotFound)
 				}
 			})
-			target := backfillTarget{channel: "room", direct: tc.direct, since: at.Add(-time.Hour), until: time.Now()}
+			target := backfillTarget{channel: "room", direct: tc.direct, since: at.Add(-time.Hour)}
 			var ids []string
 			require.NoError(t, a.backfill(t.Context(), []backfillTarget{target}, func(_ context.Context, event domain.InboundEvent) error {
 				_, _, id, ok := domain.ParseConversationRef(event.MessageRef)
@@ -202,10 +202,43 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 			return w.Result(), nil
 		})
 		var got []string
-		require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "room", since: at.Add(-time.Hour), until: time.Now()}}, func(_ context.Context, event domain.InboundEvent) error {
+		require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "room", since: at.Add(-time.Hour)}}, func(_ context.Context, event domain.InboundEvent) error {
 			got = append(got, event.SourceKey)
 			return nil
 		}))
 		require.Equal(t, []string{"team:m:missed"}, got)
 	})
+}
+
+func TestBackfillIncludesMessagesAheadOfLocalClock(t *testing.T) {
+	ahead := time.Now().Add(time.Minute)
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/channels/room/bots":
+			respond(t, w, []sdk.BotUser{{Id: "agent", BotUserId: "bot"}})
+		case "/api/v3/channels/room/messages":
+			messages := []sdk.Message{}
+			until, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("until"))
+			if err != nil || !ahead.After(until) {
+				messages = append(messages, restMessage("ahead", "room", "text", ahead))
+			}
+			respond(t, w, messages)
+		case "/api/v3/users/human":
+			respond(t, w, sdk.UserDetail{Id: "human"})
+		default:
+			t.Errorf("unexpected backfill request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	seedConversations(t, a, "room")
+	var got []domain.InboundEvent
+	require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
+		got = append(got, event)
+		return nil
+	}))
+	require.Len(t, got, 1)
+	require.NoError(t, a.dispatch(t.Context(), frame(t, "MESSAGE_CREATED", messagePayload("ahead", "room", "human", "text", ahead)), func(_ context.Context, live domain.InboundEvent) error {
+		require.Equal(t, live.SourceKey, got[0].SourceKey)
+		return nil
+	}))
 }

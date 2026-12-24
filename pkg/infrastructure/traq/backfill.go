@@ -22,7 +22,6 @@ type backfillTarget struct {
 	channel string
 	direct  bool
 	since   time.Time
-	until   time.Time
 }
 
 func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
@@ -38,8 +37,7 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 			conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
 		}
 	}
-	now := time.Now()
-	oldest := now.Add(-backfillWindow)
+	oldest := time.Now().Add(-backfillWindow)
 	targets := make([]backfillTarget, 0, len(conversations))
 	seen := make(map[domain.ConversationRef]bool)
 	for _, conversation := range conversations {
@@ -65,7 +63,7 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 		if last.After(since) {
 			since = last
 		}
-		targets = append(targets, backfillTarget{channel: channel, direct: conversation.Direct, since: since, until: now})
+		targets = append(targets, backfillTarget{channel: channel, direct: conversation.Direct, since: since})
 	}
 	return targets
 }
@@ -103,7 +101,7 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 		}
 		var messages []sdk.Message
 		err := retries.Do(ctx, transient, func() error {
-			result, response, err := a.api.MessageAPI.GetMessages(ctx, target.channel).Since(target.since).Until(target.until).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
+			result, response, err := a.api.MessageAPI.GetMessages(ctx, target.channel).Since(target.since).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
 			if err != nil {
 				return apiError("backfill traQ messages", response, err)
 			}
@@ -130,7 +128,7 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 			if ctx.Err() != nil {
 				return errReconnect
 			}
-			if message.UserId == a.self || !validID(message.UserId) || !validID(message.Id) || message.ChannelId != target.channel || message.CreatedAt.Before(target.since) || message.CreatedAt.After(target.until) {
+			if message.UserId == a.self || !validID(message.UserId) || !validID(message.Id) || message.ChannelId != target.channel || message.CreatedAt.Before(target.since) {
 				continue
 			}
 			mentions := a.mentions(message.Content, nil)
