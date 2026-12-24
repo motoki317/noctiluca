@@ -332,7 +332,9 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 	}
 	if thread != 0 {
 		channel = thread
-	} else if _, err := a.location(ctx, channel); err != nil {
+	}
+	// A lookup that fails here is retried. Below, it would skip the message.
+	if _, err := a.location(ctx, channel); err != nil {
 		return nil, err
 	}
 	oldest := time.Now().Add(-backfillWindow)
