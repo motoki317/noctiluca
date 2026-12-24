@@ -342,7 +342,8 @@ func (a *adapter) joinedThread(ctx context.Context, channel, thread string) (boo
 	}
 	ctx, cancel := context.WithTimeout(ctx, threadLookupTimeout)
 	defer cancel()
-	params := &sdk.GetConversationRepliesParameters{ChannelID: channel, Timestamp: thread, Limit: 100}
+	// Slack paginates only below its maximum of 1000. Smaller pages use up the timeout in long threads.
+	params := &sdk.GetConversationRepliesParameters{ChannelID: channel, Timestamp: thread, Limit: 999}
 	reader := a.bot
 	for {
 		messages, _, cursor, err := reader.GetConversationRepliesContext(ctx, params)

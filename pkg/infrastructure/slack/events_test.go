@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -410,5 +411,27 @@ func TestThreadLookupTimeoutFailsOpen(t *testing.T) {
 		_, accepted := a.inbound(ctx, &slackevents.MessageEvent{Channel: "CTEST", User: "UMEMBER", TimeStamp: "2", ThreadTimeStamp: "1"})
 		require.True(t, accepted)
 		require.NoError(t, ctx.Err())
+	})
+}
+
+func TestLongThreadLookupFinishes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const replies = 900
+		bot := sdk.New("xoxb-test", sdk.OptionAPIURL("https://example.test/"),
+			sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(func(w http.ResponseWriter, r *http.Request) {
+				time.Sleep(500 * time.Millisecond)
+				limit, err := strconv.Atoi(r.FormValue("limit"))
+				require.NoError(t, err)
+				offset, _ := strconv.Atoi(r.FormValue("cursor"))
+				end := min(offset+limit, replies)
+				cursor := ""
+				if end < replies {
+					cursor = strconv.Itoa(end)
+				}
+				backfillPage(t, w, make([]sdk.Message, end-offset), cursor != "", cursor)
+			})}))
+		a := &adapter{name: "slack", selfUser: "USELF", bot: bot, reader: bot}
+		_, accepted := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: "CTEST", User: "UMEMBER", TimeStamp: "2", ThreadTimeStamp: "1"})
+		require.False(t, accepted)
 	})
 }
