@@ -79,7 +79,6 @@ type ModelEvent struct {
 	Err      error
 }
 
-// SendModelEvent sends an event of a session that ends with ctx.
 func SendModelEvent(ctx context.Context, events chan<- ModelEvent, event ModelEvent) {
 	// The core sends an input again unless it learns that the input started.
 	// So after a close, the buffer takes this event and no others.
@@ -114,8 +113,7 @@ type ModelSession interface {
 	// ContextTokens returns the main session's context size, excluding subagents, or 0 if unknown.
 	// It returns 0 from a Compact call until the requested compaction finishes.
 	ContextTokens() int
-	// Compact requests compaction between turns and returns immediately.
-	// The caller calls Compact only when the adapter's CanCompact returns true.
+	// Compact requests compaction between turns and returns immediately. Call it only when CanCompact returns true.
 	Compact()
 	// Idle excludes queued inputs, running turns, and pending background tasks.
 	Idle() bool

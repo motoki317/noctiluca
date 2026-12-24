@@ -82,7 +82,7 @@ func skillMarker(dir, rules string) (string, string, error) {
 	return "", "", errors.New("config/skills needs a */SKILL.md with a frontmatter description and a name absent from the rules")
 }
 
-// The observer forwards frames through pipes. Only the numeric /compact request ID and its outcome reach disk.
+// Do not keep the frames: write only the /compact request ID and its outcome to disk.
 func observeCompact(in io.Reader, out io.Writer, dir, direction string) error {
 	scan := bufio.NewScanner(in)
 	scan.Buffer(make([]byte, 64<<10), 16<<20)

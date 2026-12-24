@@ -17,7 +17,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-// pipeAdapter keeps the adapter's own HTTP client and replaces only its connections.
+// newAdapter clones http.DefaultTransport, so replacing that keeps the timeouts under test.
 func pipeAdapter(t *testing.T, serve func(net.Conn, *http.Request)) *adapter {
 	t.Helper()
 	previous := http.DefaultTransport

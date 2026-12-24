@@ -17,7 +17,7 @@ import (
 	"github.com/motoki317/noctiluca/prompts"
 )
 
-type watcher struct {
+type Watcher struct {
 	life     lifecycle.Group
 	repo     domain.WatchRepository
 	hub      domain.ToolHub
@@ -29,11 +29,11 @@ type watcher struct {
 	failures chan error
 }
 
-func New(repo domain.WatchRepository, hub domain.ToolHub, notify func()) domain.Background {
-	return &watcher{stop: make(map[int64]func()), repo: repo, hub: hub, notify: notify, failures: make(chan error, 1)}
+func New(repo domain.WatchRepository, hub domain.ToolHub, notify func()) *Watcher {
+	return &Watcher{stop: make(map[int64]func()), repo: repo, hub: hub, notify: notify, failures: make(chan error, 1)}
 }
 
-func (w *watcher) Start(ctx context.Context) error {
+func (w *Watcher) Start(ctx context.Context) error {
 	ctx, finish, err := w.life.Begin(ctx)
 	if err != nil {
 		return err
@@ -68,7 +68,7 @@ func (w *watcher) Start(ctx context.Context) error {
 	}
 }
 
-func (w *watcher) complete(ctx context.Context, id int64, outcome string) error {
+func (w *Watcher) complete(ctx context.Context, id int64, outcome string) error {
 	err := w.repo.Complete(ctx, id, outcome, time.Now())
 	if err != nil {
 		select {
@@ -81,7 +81,7 @@ func (w *watcher) complete(ctx context.Context, id int64, outcome string) error 
 	return nil
 }
 
-func (w *watcher) Tools() []domain.Tool {
+func (w *Watcher) Tools() []domain.Tool {
 	return []domain.Tool{
 		domain.Builtin("core", "watch_create", w.create),
 		domain.Builtin("core", "watch_list", w.list),
@@ -89,7 +89,7 @@ func (w *watcher) Tools() []domain.Tool {
 	}
 }
 
-func (w *watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+func (w *Watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	session, ok := domain.ToolSessionFromContext(ctx)
 	if !ok {
 		return nil, errors.New("tool session is required")
@@ -126,7 +126,7 @@ func (w *watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMess
 	return w.run(w.ctx, pending)
 }
 
-func (w *watcher) run(lifetime context.Context, pending domain.Watch) (json.RawMessage, error) {
+func (w *Watcher) run(lifetime context.Context, pending domain.Watch) (json.RawMessage, error) {
 	result := prompts.Watch{Command: pending.Command, ID: pending.ID}
 	// The watch can outlive the session that created it, so it has its own access to the tools.
 	key := domain.SessionKey(fmt.Sprintf("watch:%d", pending.ID))
@@ -196,9 +196,9 @@ func watchOutput(t *output.Tail) string {
 	return t.String()
 }
 
-func (w *watcher) Shutdown(ctx context.Context) error { return w.life.Shutdown(ctx) }
+func (w *Watcher) Shutdown(ctx context.Context) error { return w.life.Shutdown(ctx) }
 
-func (w *watcher) list(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
+func (w *Watcher) list(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 	running, err := w.repo.Unfinished(ctx)
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (w *watcher) list(ctx context.Context, _ json.RawMessage) (json.RawMessage,
 	return json.Marshal(running)
 }
 
-func (w *watcher) remove(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
+func (w *Watcher) remove(ctx context.Context, raw json.RawMessage) (json.RawMessage, error) {
 	var in struct{ ID int64 }
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil, err

@@ -38,7 +38,6 @@ func TestStoppedBackgroundWorkWakesOnce(t *testing.T) {
 					}
 					synctest.Wait()
 				}
-				// The first wake starts new background work, and the second wake starts none.
 				synctest.Wait()
 				for range 2 {
 					s.background.Store(true)
@@ -52,7 +51,7 @@ func TestStoppedBackgroundWorkWakesOnce(t *testing.T) {
 				}
 				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 				interrupt()
-				require.Empty(t, f.model.opened)
+				require.Empty(t, f.model.opened, "a wake that starts no background work must not cause another wake")
 			})
 		})
 	}

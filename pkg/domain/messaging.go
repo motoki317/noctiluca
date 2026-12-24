@@ -33,9 +33,8 @@ type OutboundMessage struct {
 
 type MessagingAdapter interface {
 	Shutdown(context.Context) error
-	// Outside DMs, Start must consume thread posts only from threads that the bot takes part in or that
-	// mention the bot, and reactions only to the bot's posts. The core's require_mention relies on this.
-	// A post whose participation lookup fails still passes, so that no reply in a joined thread is lost.
+	// Outside DMs, require_mention relies on Start to pass thread posts only if the bot takes part in the thread or is
+	// mentioned, and reactions only to the bot's posts. If the participation lookup fails, pass the post, or a reply is lost.
 	Start(ctx context.Context, consume func(context.Context, InboundEvent) error) error
 	Send(ctx context.Context, conversation ConversationRef, message OutboundMessage) (string, error)
 	Tools() []Tool

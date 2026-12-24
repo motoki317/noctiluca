@@ -88,7 +88,7 @@ func (h *hub) Shutdown(ctx context.Context) error {
 		delete(h.sessions, key)
 	}
 	h.mu.Unlock()
-	// net/http.Server.Shutdown only closes listeners registered by Serve. Close ours if Start never ran.
+	// Shutdown closes only listeners that Serve registered, and Start may never have run.
 	defer h.listener.Close()
 	if err := h.http.Shutdown(ctx); err != nil {
 		_ = h.http.Close()

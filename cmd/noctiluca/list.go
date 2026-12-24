@@ -16,7 +16,6 @@ import (
 
 const listTimeLayout = "2006-01-02 15:04 MST"
 
-// Tabs separate the table cells in row and detail.
 type listItem struct {
 	id                int64
 	row, detail, text string

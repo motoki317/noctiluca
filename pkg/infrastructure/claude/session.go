@@ -1,6 +1,3 @@
-// Claude CLI protocol reference: OpenClaw (MIT), https://github.com/openclaw/openclaw.
-// Go reimplementation. Provenance and license notice: THIRD_PARTY_NOTICES.md.
-
 package claude
 
 import (

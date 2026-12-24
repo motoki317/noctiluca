@@ -27,7 +27,6 @@ export default defineConfig({
   },
   themeConfig: {
     logo: { light: '/logo.svg', dark: '/logo-dark.svg' },
-    // Each parent page holds what its children share, and each child holds one variant.
     sidebar: [
       { text: 'Quickstart', link: '/quickstart' },
       {

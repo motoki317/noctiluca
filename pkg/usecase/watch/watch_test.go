@@ -31,14 +31,14 @@ func take[T any](t *testing.T, ch <-chan T) T {
 		return zero
 	}
 }
-func setup(t *testing.T) (domain.WatchRepository, domain.InboxRepository, func() domain.Background) {
+func setup(t *testing.T) (domain.WatchRepository, domain.InboxRepository, func() *Watcher) {
 	t.Helper()
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	watches, inbox := repository.NewWatchRepository(db), repository.NewInboxRepository(db)
 	hub := startHub(t)
-	return watches, inbox, func() domain.Background {
+	return watches, inbox, func() *Watcher {
 		return New(watches, hub, func() {})
 	}
 }
@@ -64,13 +64,12 @@ func nextNote(t *testing.T, inbox domain.InboxRepository, count int) string {
 	}, 3*time.Second, time.Millisecond)
 	return items[count-1].Payload.Input.Text
 }
-func start(t *testing.T, w domain.Background) (context.CancelFunc, chan error) {
+func start(t *testing.T, w *Watcher) (context.CancelFunc, chan error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- w.Start(ctx) }()
-	impl := w.(*watcher)
-	require.Eventually(t, func() bool { impl.mu.Lock(); defer impl.mu.Unlock(); return impl.ctx != nil }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.ctx != nil }, time.Second, time.Millisecond)
 	return cancel, done
 }
 func toolContext(t *testing.T) context.Context {

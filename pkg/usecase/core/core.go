@@ -36,7 +36,7 @@ type core struct {
 	inbox            domain.InboxRepository
 	hub              domain.ToolHub
 	reconciler       *reconcile.Reconciler
-	watcher          domain.Background
+	watcher          *watch.Watcher
 	webhook          *webhook.Server
 	external         domain.ExternalTools
 	toolGuide        string

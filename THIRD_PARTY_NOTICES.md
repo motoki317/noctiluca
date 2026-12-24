@@ -54,7 +54,7 @@ The adapter in `pkg/infrastructure/agy/` is an independent Go implementation of 
 
 Source: [traPtitech/NeoShowcase](https://github.com/traPtitech/NeoShowcase/tree/06fa2e6c52e74f760f09a84ac36cab12b3f4e947), commit `06fa2e6c52e74f760f09a84ac36cab12b3f4e947`. License: MIT.
 
-- `.golangci.yml` copies the upstream file verbatim, apart from the attribution header.
+- `.golangci.yml` adds the live build tag and the `forbidigo` rules to the upstream file.
 - `mise.toml` adapts the task-file style and reuses the `APP_VERSION` and `APP_REVISION` entries.
 - The package layout, domain interfaces, constructors, and CLI conventions follow NeoShowcase (`pkg/domain`, `pkg/usecase`, `pkg/infrastructure`, constructors that return domain interfaces).
 

@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     turn_json TEXT NOT NULL DEFAULT 'null' CHECK (json_valid(turn_json))
 );
 
--- sessions.context_json, schedules.prompt, schedules.workdir, schedules.actor, inbox.actor, and inbox.deadline are unused, but dropping them causes existing databases to fail the schema check.
+-- sessions.context_json, schedules.prompt, schedules.workdir, schedules.actor,
+-- inbox.actor, and inbox.deadline are unused, but existing databases fail the schema check without them.
 CREATE TABLE IF NOT EXISTS schedules (
     name TEXT PRIMARY KEY NOT NULL,
     cron TEXT NOT NULL,
