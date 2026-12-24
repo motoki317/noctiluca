@@ -94,7 +94,7 @@ func TestPromptHasBoundBeforeModelOpens(t *testing.T) {
 	})
 }
 
-func TestOwnerNoticeTimeoutKeepsRetryBudget(t *testing.T) {
+func TestOwnerNoticeTimeoutIsRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan time.Time, 2)
 		notes := make(chan string, 2)
@@ -122,7 +122,7 @@ func TestOwnerNoticeTimeoutKeepsRetryBudget(t *testing.T) {
 		for attempt := 1; attempt <= 2; attempt++ {
 			require.WithinDuration(t, at.Add(operationTimeout), take(t, started), 0)
 			time.Sleep(operationTimeout)
-			f.status(t, id, map[bool]domain.InboxStatus{false: domain.InboxPending, true: domain.InboxDead}[attempt == 2])
+			f.status(t, id, domain.InboxPending)
 			if attempt == 1 {
 				require.NoError(t, f.db.QueryRow("SELECT retry_at FROM inbox WHERE id=?", id).Scan(&at))
 				time.Sleep(time.Until(at))
@@ -141,7 +141,8 @@ func TestOwnerNoticeTimeoutKeepsRetryBudget(t *testing.T) {
 		synctest.Wait()
 		active, err := f.inbox.Active(t.Context())
 		require.NoError(t, err)
-		require.Empty(t, active)
+		require.Len(t, active, 1)
+		require.Equal(t, id, active[0].ID)
 		require.Empty(t, f.model.opened)
 		require.Empty(t, notes)
 	})

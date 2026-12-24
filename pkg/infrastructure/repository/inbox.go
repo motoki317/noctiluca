@@ -96,14 +96,15 @@ func (r *inboxRepository) Fail(ctx context.Context, id int64, failure string, ma
 	var status domain.InboxStatus
 	var key domain.SessionKey
 	var attempts int
-	err = tx.QueryRowContext(ctx, `UPDATE inbox SET attempts=attempts+1,status=CASE WHEN attempts+1>=? THEN 'dead' ELSE 'pending' END,retry_at=?,last_error=? WHERE id=? AND status='dispatched' RETURNING status,session_key,attempts`, maxAttempts, retryAt.UTC(), failure, id).Scan(&status, &key, &attempts)
+	// Nothing else reports a lost owner notice, so a notice never becomes dead.
+	err = tx.QueryRowContext(ctx, `UPDATE inbox SET attempts=attempts+1,status=CASE WHEN attempts+1>=? AND session_key NOT LIKE ? THEN 'dead' ELSE 'pending' END,retry_at=?,last_error=? WHERE id=? AND status='dispatched' RETURNING status,session_key,attempts`, maxAttempts, domain.NoticeSessionPrefix+"%", retryAt.UTC(), failure, id).Scan(&status, &key, &attempts)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if status == domain.InboxDead && !key.IsNotice() {
+	if status == domain.InboxDead {
 		if err := insertOwnerNotice(ctx, tx, fmt.Sprintf("failure:%d", id), fmt.Sprintf("Work item %d for %s failed after %d attempts: %s", id, key, attempts, failure)); err != nil {
 			return false, err
 		}

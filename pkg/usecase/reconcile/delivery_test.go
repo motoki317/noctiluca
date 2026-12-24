@@ -276,7 +276,7 @@ func TestDeliveryFailuresKeepBackoff(t *testing.T) {
 					if attempt > 1 {
 						require.True(t, retry.Equal(at))
 					}
-					f.status(t, id, map[bool]domain.InboxStatus{false: domain.InboxPending, true: domain.InboxDead}[attempt == cfg.MaxAttempts])
+					f.status(t, id, map[bool]domain.InboxStatus{false: domain.InboxPending, true: domain.InboxDead}[attempt == cfg.MaxAttempts && !notice])
 					var attempts int
 					require.NoError(t, f.db.QueryRow("SELECT attempts,retry_at FROM inbox WHERE id=?", id).Scan(&attempts, &retry))
 					require.Equal(t, attempt, attempts)
@@ -292,9 +292,40 @@ func TestDeliveryFailuresKeepBackoff(t *testing.T) {
 				stop()
 				active, err := f.inbox.Active(t.Context())
 				require.NoError(t, err)
-				require.Empty(t, active)
+				if notice {
+					require.Len(t, active, 1)
+				} else {
+					require.Empty(t, active)
+				}
 				require.Empty(t, notes)
 			})
 		})
 	}
+}
+
+func TestOwnerNoticesArriveOnceAfterLongOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const outage = time.Hour
+		recovery := time.Now().Add(outage)
+		notes := make(chan string, 4)
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error {
+			if time.Now().Before(recovery) {
+				return errors.New("network down")
+			}
+			notes <- text
+			return nil
+		}})
+		for _, text := range []string{"first", "second"} {
+			_, err := f.inbox.Enqueue(t.Context(), domain.NewOwnerNotice(text, text))
+			require.NoError(t, err)
+		}
+		f.start(t)
+		time.Sleep(outage + 5*time.Minute)
+		synctest.Wait()
+		require.Len(t, notes, 2)
+		require.ElementsMatch(t, []string{"first", "second"}, []string{<-notes, <-notes})
+		active, err := f.inbox.Active(t.Context())
+		require.NoError(t, err)
+		require.Empty(t, active)
+	})
 }

@@ -150,7 +150,7 @@ func TestInboxFailureRollsBackWithoutNotice(t *testing.T) {
 	require.Empty(t, lastError)
 }
 
-func TestDeadNoticeClassificationUsesSessionKey(t *testing.T) {
+func TestOnlyOwnerNoticeSessionsNeverDie(t *testing.T) {
 	r := repository.NewInboxRepository(openDB(t))
 	for _, item := range []domain.InboxItem{
 		domain.NewOwnerNotice("empty", ""),
@@ -161,12 +161,14 @@ func TestDeadNoticeClassificationUsesSessionKey(t *testing.T) {
 		require.NoError(t, err)
 		dead, err := r.Fail(t.Context(), id, "failed", 1, time.Now())
 		require.NoError(t, err)
-		require.True(t, dead)
+		require.Equal(t, item.SessionKey == "room", dead)
 	}
 	active, err := r.Active(t.Context())
 	require.NoError(t, err)
-	require.Len(t, active, 1)
-	require.Contains(t, active[0].Payload.Notice, "for room failed after 1 attempts")
+	require.Len(t, active, 2)
+	require.Equal(t, "empty", active[0].SourceKey)
+	require.Equal(t, 1, active[0].Attempts)
+	require.Contains(t, active[1].Payload.Notice, "for room failed after 1 attempts")
 }
 
 func TestWatchDeadlineReopen(t *testing.T) {
