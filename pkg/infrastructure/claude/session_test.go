@@ -29,7 +29,7 @@ type invocation struct {
 	Args                               []string
 	HasHub                             bool
 	Prompt                             string
-	FileMode, DirMode                  uint32
+	FileMode                           uint32
 	HasAPIKey, HasAuthToken, HasSimple bool
 	ChildPID                           int
 }
@@ -97,8 +97,6 @@ func TestCLIHelper(t *testing.T) {
 	inv.HasHub = os.Getenv(domain.HubURLEnv) == "http://127.0.0.1:1234/mcp" && os.Getenv(domain.HubBearerEnv) == "test-bearer"
 	stat, _ := os.Stat(get("--append-system-prompt-file"))
 	inv.FileMode = uint32(stat.Mode().Perm())
-	stat, _ = os.Stat(filepath.Dir(get("--append-system-prompt-file")))
-	inv.DirMode = uint32(stat.Mode().Perm())
 	if p := get("--append-system-prompt-file"); p != "" {
 		b, _ := os.ReadFile(p)
 		inv.Prompt = string(b)
@@ -357,7 +355,7 @@ func TestSessionReportsIdleWhenBackgroundTasksClear(t *testing.T) {
 		events: make(chan domain.ModelEvent, 1), done: make(chan struct{}), processDone: closed, shutdownDone: closed,
 	}
 	reader, writer := io.Pipe()
-	go s.read(reader, t.TempDir(), "")
+	go s.read(reader, "")
 	t.Cleanup(func() {
 		cancel()
 		require.NoError(t, writer.Close())
@@ -391,7 +389,7 @@ func TestSessionReportsStartedInputsAfterClose(t *testing.T) {
 		want = append(want, id)
 		fmt.Fprintf(&stdout, `{"type":"command_lifecycle","command_uuid":%q,"state":"started"}`+"\n", uuid)
 	}
-	s.read(io.NopCloser(strings.NewReader(stdout.String())), t.TempDir(), "")
+	s.read(io.NopCloser(strings.NewReader(stdout.String())), "")
 	var started []int64
 	for event := range s.events {
 		if event.Kind == domain.ModelEventInputStarted {
@@ -713,6 +711,8 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "fake-secret")
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "fake-token")
 	t.Setenv("CLAUDE_CODE_SIMPLE", "1")
+	tempDir := t.TempDir()
+	t.Setenv("TMPDIR", tempDir)
 	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, SystemPrompt: "Owner instructions", ToolHub: domain.MCPEndpoint{URL: "http://127.0.0.1:1234/mcp", BearerToken: "test-bearer"}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
@@ -721,8 +721,10 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.False(t, inv.HasAuthToken)
 	require.False(t, inv.HasSimple)
 	require.EqualValues(t, 0o600, inv.FileMode)
-	require.EqualValues(t, 0o700, inv.DirMode)
 	require.Equal(t, "Owner instructions", inv.Prompt)
+	leftovers, err := os.ReadDir(tempDir)
+	require.NoError(t, err)
+	require.Empty(t, leftovers, "a killed noctiluca cannot clean up, so a running session must have no temporary files")
 	require.Contains(t, inv.Args, "--append-subagent-system-prompt")
 	require.True(t, inv.HasHub)
 	joined := strings.Join(inv.Args, " ")
@@ -731,6 +733,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	}
 	require.NotContains(t, joined, "--bare", "bare mode skips the subscription login and ~/.claude")
 	require.NotContains(t, joined, "test-bearer")
+	require.NotContains(t, joined, "Owner instructions")
 	require.True(t, s.Idle())
 	require.Contains(t, joined, "--resume "+savedSessionID)
 	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 1, Text: "first"}))
@@ -756,12 +759,6 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.NoError(t, s.Close())
 	require.NoError(t, s.Close())
 	require.Error(t, s.Send(t.Context(), domain.UserInput{Text: "closed"}))
-	for i, a := range inv.Args {
-		if a == "--append-system-prompt-file" {
-			_, err := os.Stat(filepath.Dir(inv.Args[i+1]))
-			require.True(t, os.IsNotExist(err))
-		}
-	}
 }
 
 func readInvocations(t *testing.T, dir string) []invocation {
@@ -815,14 +812,6 @@ func TestMissingResumeStartsFresh(t *testing.T) {
 			for _, inv := range invocations {
 				require.Equal(t, config.SystemPrompt, inv.Prompt)
 				require.True(t, inv.HasHub)
-			}
-			require.NoError(t, s.Close())
-			for _, inv := range invocations {
-				for i, arg := range inv.Args {
-					if arg == "--append-system-prompt-file" {
-						require.NoDirExists(t, filepath.Dir(inv.Args[i+1]))
-					}
-				}
 			}
 			require.NotContains(t, logs.String(), "private stderr")
 			require.NotContains(t, logs.String(), "test-bearer")

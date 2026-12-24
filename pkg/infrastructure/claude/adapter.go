@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -75,16 +74,6 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	if err := checkVersion(ctx, string(output)); err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "noctiluca-claude-")
-	if err != nil {
-		return nil, fmt.Errorf("create claude config directory: %w", err)
-	}
-	opened := false
-	defer func() {
-		if !opened {
-			_ = os.RemoveAll(dir)
-		}
-	}()
 	args := []string{"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio"}
 	if config.ResumeToken != "" {
@@ -95,12 +84,8 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 			args = append(args, "--resume", config.ResumeToken)
 		}
 	}
-	promptPath := filepath.Join(dir, "prompt.txt")
-	if err := os.WriteFile(promptPath, []byte(config.SystemPrompt), 0o600); err != nil {
-		return nil, fmt.Errorf("write claude prompt: %w", err)
-	}
-	args = append(args, "--append-system-prompt-file", promptPath, "--append-subagent-system-prompt", subagentNotes)
-	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config, dir)
+	args = append(args, "--append-subagent-system-prompt", subagentNotes)
+	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config)
 	if err != nil {
 		var exited *initializationExit
 		if config.ResumeToken != "" && errors.As(err, &exited) && slices.Contains(exited.messages, "No conversation found with session ID: "+config.ResumeToken) {
@@ -110,7 +95,6 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		}
 		return nil, err
 	}
-	opened = true
 	return s, nil
 }
 
