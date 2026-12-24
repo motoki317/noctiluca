@@ -59,17 +59,21 @@ func (a *adapter) fetchUser(ctx context.Context, id string) (userIdentity, error
 	return u, nil
 }
 
-func (a *adapter) lookupName(ctx context.Context, id string) string {
-	if id == "" {
-		return ""
-	}
+func (a *adapter) lookupUser(ctx context.Context, id string) (userIdentity, error) {
 	a.usersMu.RLock()
 	u, ok := a.users[id]
 	a.usersMu.RUnlock()
 	if ok {
-		return u.name()
+		return u, nil
 	}
-	u, _ = a.fetchUser(ctx, id)
+	return a.fetchUser(ctx, id)
+}
+
+func (a *adapter) lookupName(ctx context.Context, id string) string {
+	if id == "" {
+		return ""
+	}
+	u, _ := a.lookupUser(ctx, id)
 	return u.name()
 }
 
