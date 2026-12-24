@@ -59,16 +59,43 @@ type session struct {
 	compactFailed    bool
 	contextTokens    int
 
-	closeErr error
-	initErr  *initializationExit
+	initErr *initializationExit
 }
 
-func startSession(ctx context.Context, executable string, args []string, config domain.ModelSessionConfig, dir string) (*session, error) {
+// openPrompt returns a file without a path, so that nothing stays behind when noctiluca is killed.
+func openPrompt(text string) (*os.File, error) {
+	file, err := os.CreateTemp("", "noctiluca-claude-")
+	if err != nil {
+		return nil, err
+	}
+	err = os.Remove(file.Name())
+	if err == nil {
+		_, err = file.WriteString(text)
+	}
+	if err == nil {
+		// On macOS, /dev/fd shares the offset of the inherited descriptor.
+		_, err = file.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
+}
+
+func startSession(ctx context.Context, executable string, args []string, config domain.ModelSessionConfig) (*session, error) {
+	prompt, err := openPrompt(config.SystemPrompt)
+	if err != nil {
+		return nil, fmt.Errorf("write claude prompt: %w", err)
+	}
+	defer prompt.Close()
 	sessionCtx, cancel := context.WithCancel(ctx)
 	s := &session{ctx: sessionCtx, cancel: cancel, writeLock: make(chan struct{}, 1), events: make(chan domain.ModelEvent, 64), done: make(chan struct{}), processDone: make(chan struct{}), shutdownDone: make(chan struct{}), ready: make(chan error, 1), token: config.ResumeToken}
 	s.compactWake, s.compactDone = make(chan struct{}, 1), make(chan struct{})
 	s.onCompactionDone = config.OnCompactionDone
-	cmd := exec.Command(executable, args...)
+	// The child gets ExtraFiles[0] as descriptor 3.
+	cmd := exec.Command(executable, append(args, "--append-system-prompt-file", "/dev/fd/3")...)
+	cmd.ExtraFiles = []*os.File{prompt}
 	cmd.Dir, cmd.Env = config.Workdir, childEnv(config.ToolHub)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	s.cmd = cmd
@@ -106,7 +133,7 @@ func startSession(ctx context.Context, executable string, args []string, config 
 	}()
 	go s.runCompaction()
 	go s.shutdown()
-	go s.read(stdout, dir, config.ToolHub.BearerToken)
+	go s.read(stdout, config.ToolHub.BearerToken)
 	initCtx, initCancel := context.WithTimeout(ctx, 10*time.Second)
 	defer initCancel()
 	err = s.write(initCtx, map[string]any{"type": "control_request", "request_id": "initialize", "request": map[string]string{"subtype": "initialize"}})
@@ -149,7 +176,7 @@ func (s *session) shutdown() {
 	}
 }
 
-func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
+func (s *session) read(stdout io.ReadCloser, bearer string) {
 	defer close(s.done)
 	defer close(s.events)
 	defer stdout.Close()
@@ -248,7 +275,6 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 	s.cancel()
 	<-s.processDone
 	<-s.shutdownDone
-	s.closeErr = os.RemoveAll(dir)
 }
 
 func (s *session) warnCompactionFailure() {
@@ -427,4 +453,4 @@ func (s *session) canCompact() bool {
 
 func (s *session) compactionInFlight() bool { return s.parser.compactUUID != "" }
 
-func (s *session) Close() error { s.cancel(); <-s.done; return s.closeErr }
+func (s *session) Close() error { s.cancel(); <-s.done; return nil }

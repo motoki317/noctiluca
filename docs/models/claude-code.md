@@ -29,10 +29,10 @@ The agent shares the settings, rules, and skills in your `~/.claude`. For other 
     --input-format stream-json --output-format stream-json \
     --include-partial-messages --replay-user-messages \
     --permission-prompt-tool stdio \
-    --append-system-prompt-file … \
-    --append-subagent-system-prompt …
+    --append-subagent-system-prompt … \
+    --append-system-prompt-file /dev/fd/3
   ```
 
 - noctiluca approves every permission request from Claude Code.
 - noctiluca removes `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `ANTHROPIC_BASE_URL` from the environment, so that turns use your subscription. For the same reason, do not add `--bare`, which skips the login.
-- noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.
+- noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent, and the system prompt as file descriptor 3. A wrapper in `command` must keep them.
