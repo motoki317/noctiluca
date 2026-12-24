@@ -76,7 +76,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, errors.New("invalid Discord attachment URL")
 	}
-	client := *a.client.HTTPClient()
+	client := *a.files.HTTPClient()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 || !cdnURL(req.URL.String()) {
 			return errors.New("invalid Discord attachment redirect")

@@ -150,7 +150,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+a.config.AccessToken)
-	response, err := a.http.Do(request)
+	response, err := a.files.GetConfig().HTTPClient.Do(request)
 	if err != nil {
 		return nil, apiError("download traQ file", response, err)
 	}
@@ -192,7 +192,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
 	if !stat.Mode().IsRegular() || stat.Size() == 0 {
 		return nil, errors.New("upload requires a nonempty regular file")
 	}
-	result, response, err := a.api.FileAPI.PostFile(ctx).File(file).ChannelId(in.Channel).Execute()
+	result, response, err := a.files.FileAPI.PostFile(ctx).File(file).ChannelId(in.Channel).Execute()
 	if err != nil {
 		return nil, apiError("upload traQ file", response, err)
 	}

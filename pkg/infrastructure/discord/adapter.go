@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,6 +40,7 @@ type adapter struct {
 	history            domain.EventRepository
 	client             rest.Client
 	api                rest.Rest
+	files              rest.Rest
 	life               lifecycle.Group
 	started            atomic.Bool
 	failures           atomic.Int32
@@ -66,7 +68,11 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	logger := disgoLogger()
 	options = append(options, rest.WithLogger(logger), rest.WithRateLimiterConfigOpts(rest.WithRateLimiterLogger(logger)))
 	client := rest.NewClient(config.Token, options...)
-	return &adapter{ownerID: ownerID, name: name, config: config, history: history, client: client, api: rest.New(client), createGateway: gateway.New,
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The wait starts while the kernel can still hold unsent bytes of an upload on a slow link.
+	transport.ResponseHeaderTimeout = 2 * time.Minute
+	files := rest.NewClient(config.Token, append(options, rest.WithHTTPClient(&http.Client{Transport: transport}), rest.WithRateLimiter(client.RateLimiter()))...)
+	return &adapter{ownerID: ownerID, name: name, config: config, history: history, client: client, api: rest.New(client), files: rest.New(files), createGateway: gateway.New,
 		locations: make(map[snowflake.ID]channelLocation), joinedThreads: make(map[snowflake.ID]bool)}, nil
 }
 

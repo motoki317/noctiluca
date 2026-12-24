@@ -42,11 +42,12 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text str
 	}
 	var created *sdk.Message
 	for i, chunk := range chunks {
+		api := a.api
 		var attachments []*sdk.File
-		if i == len(chunks)-1 {
-			attachments = files
+		if i == len(chunks)-1 && len(files) > 0 {
+			api, attachments = a.files, files
 		}
-		created, err = a.api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
+		created, err = api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
 		if err != nil {
 			return nil, fmt.Errorf("%w (%d chunks already sent)", discordError("send Discord message failed", err), i)
 		}
