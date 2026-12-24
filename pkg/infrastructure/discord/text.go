@@ -2,6 +2,7 @@ package discord
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -178,4 +179,38 @@ func splitText(text string) ([]string, error) {
 
 func splitsCodeFence(fence codeFence, line string, at int) bool {
 	return fenceAfter(fence, line[:at]) != fence || fenceAfter(fence, line[at:]) != fence
+}
+
+func messageText(m sdk.Message) string {
+	parts := append([]string{m.Content}, embedText(m.Embeds)...)
+	for _, snapshot := range m.MessageSnapshots {
+		parts = append(parts, snapshot.Message.Content)
+		parts = append(parts, embedText(snapshot.Message.Embeds)...)
+	}
+	return joinNonempty(parts, "\n")
+}
+
+func embedText(embeds []sdk.Embed) []string {
+	var parts []string
+	for _, embed := range embeds {
+		// Embeds that apps write are always rich. Most other types are link previews.
+		if embed.Type != sdk.EmbedTypeRich {
+			continue
+		}
+		if embed.Author != nil {
+			parts = append(parts, embed.Author.Name)
+		}
+		parts = append(parts, embed.Title, embed.Description)
+		for _, field := range embed.Fields {
+			parts = append(parts, joinNonempty([]string{field.Name, field.Value}, ": "))
+		}
+		if embed.Footer != nil {
+			parts = append(parts, embed.Footer.Text)
+		}
+	}
+	return parts
+}
+
+func joinNonempty(parts []string, separator string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return part == "" }), separator)
 }

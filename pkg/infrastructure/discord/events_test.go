@@ -378,3 +378,58 @@ func TestBackfillOrdersEditsByReceivedAt(t *testing.T) {
 	assert.Equal(t, domain.InboundEventMessageEdited, events[2].Kind)
 	assert.True(t, events[2].ReceivedAt.Equal(editedAt))
 }
+
+func TestEmbedsAndForwardsAsText(t *testing.T) {
+	alert := sdk.Embed{
+		Type: sdk.EmbedTypeRich, Author: &sdk.EmbedAuthor{Name: "Monitor"}, Title: "High error rate", Description: "5% of requests fail",
+		Fields: []sdk.EmbedField{{Name: "service", Value: "web"}}, Footer: &sdk.EmbedFooter{Text: "rule 7"},
+	}
+	const alertText = "Monitor\nHigh error rate\n5% of requests fail\nservice: web\nrule 7"
+	for _, tc := range []struct {
+		name, want string
+		edit       func(*sdk.Message)
+	}{
+		{"alert", alertText, func(m *sdk.Message) { m.Content, m.Embeds = "", []sdk.Embed{alert} }},
+		{"content and alert", "hello\n" + alertText, func(m *sdk.Message) { m.Embeds = []sdk.Embed{alert} }},
+		{"forward", "original\n" + alertText, func(m *sdk.Message) {
+			m.Content = ""
+			m.MessageSnapshots = []sdk.MessageSnapshot{{Message: sdk.PartialMessage{Content: "original", Embeds: []sdk.Embed{alert}}}}
+		}},
+		{"link preview", "hello", func(m *sdk.Message) {
+			m.Embeds = []sdk.Embed{{Type: sdk.EmbedTypeArticle, Title: "Page", Description: "Summary"}}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := message(600, 400)
+			tc.edit(&m)
+			a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+				switch r.URL.Path {
+				case "/channels/400/messages":
+					writeJSON(t, w, []sdk.Message{m})
+				case "/channels/400/messages/600":
+					writeJSON(t, w, m)
+				case "/guilds/500/messages/search":
+					writeJSON(t, w, map[string]any{"total_results": 1, "messages": [][]sdk.Message{{m}}})
+				default:
+					return false
+				}
+				return true
+			})
+			var got []string
+			require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageCreate{Message: m}, func(_ context.Context, e domain.InboundEvent) error {
+				got = append(got, e.Text)
+				return nil
+			}))
+			for tool, args := range map[string]map[string]any{"read": {"channel": "400"}, "search": {"channel": "400", "query": "error"}} {
+				raw, err := callTool(t, a, tool, args)
+				require.NoError(t, err)
+				var result struct{ Messages []messageView }
+				require.NoError(t, json.Unmarshal(raw, &result))
+				require.Len(t, result.Messages, 1)
+				got = append(got, result.Messages[0].Text)
+			}
+			got = append(got, a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: "chat:400:600"}, true).ThreadText)
+			assert.Equal(t, []string{tc.want, tc.want, tc.want, tc.want}, got)
+		})
+	}
+}

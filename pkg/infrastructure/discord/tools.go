@@ -150,7 +150,7 @@ type messageView struct {
 func (a *adapter) views(messages []sdk.Message) []messageView {
 	views := make([]messageView, 0, len(messages))
 	for _, m := range messages {
-		views = append(views, messageView{ID: m.ID.String(), Channel: m.ChannelID.String(), User: m.Author.ID.String(), Text: m.Content, Attachments: a.attachments(m)})
+		views = append(views, messageView{ID: m.ID.String(), Channel: m.ChannelID.String(), User: m.Author.ID.String(), Text: messageText(m), Attachments: a.attachments(m)})
 	}
 	return views
 }
