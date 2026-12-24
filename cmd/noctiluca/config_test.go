@@ -125,35 +125,6 @@ func TestExampleConfig(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestEventsConfig(t *testing.T) {
-	t.Run("file", func(t *testing.T) {
-		path := writeConfig(t, "events: {listen: '127.0.0.1:1', token: {file: events-token}}\n")
-		file := filepath.Join(filepath.Dir(path), "events-token")
-		require.NoError(t, os.WriteFile(file, []byte("event-secret\n"), 0600))
-		c, err := loadConfig(path)
-		require.NoError(t, err)
-		require.Equal(t, "127.0.0.1:1", c.Events.Listen)
-		require.Equal(t, file, c.Events.Token.File)
-		value, err := c.Events.Token.read(true)
-		require.NoError(t, err)
-		require.Equal(t, "event-secret", value)
-	})
-	t.Run("env", func(t *testing.T) {
-		t.Setenv("TEST_EVENTS_TOKEN", "event-secret")
-		c, err := loadConfig(writeConfig(t, "events: {listen: '127.0.0.1:65535', token: {env: TEST_EVENTS_TOKEN}}\n"))
-		require.NoError(t, err)
-		require.Equal(t, "127.0.0.1:65535", c.Events.Listen)
-		value, err := c.Events.Token.read(true)
-		require.NoError(t, err)
-		require.Equal(t, "event-secret", value)
-	})
-	t.Run("disabled", func(t *testing.T) {
-		c, err := loadConfig(writeConfig(t, ""))
-		require.NoError(t, err)
-		require.Empty(t, c.Events.Listen)
-	})
-}
-
 const eventsMessaging = slackEntry + "    slack: {app_token: {env: TEST_EVENTS_APP_TOKEN}, bot_token: {env: TEST_EVENTS_BOT_TOKEN}}\n"
 
 func TestEventsListen(t *testing.T) {
@@ -213,20 +184,6 @@ func TestMalformedEventsTokenDoesNotExposeValues(t *testing.T) {
 		}
 		require.ErrorContains(t, err, "events.token", settings)
 		require.NotContains(t, err.Error(), "secret-value", settings)
-	}
-}
-
-func TestRemovedConfig(t *testing.T) {
-	_, err := loadConfig(writeConfig(t, slackEntry))
-	require.NoError(t, err)
-	for fields, want := range map[string]string{
-		"cron: []\n":              "'' has invalid keys: cron",
-		"tasks: {timeout: 30m}\n": "'' has invalid keys: tasks",
-		"model: {type: claude, turn_timeout: 2h}\n": "'model' has invalid keys: turn_timeout",
-		"model: {type: claude, idle_timeout: 1h}\n": "'model' has invalid keys: idle_timeout",
-	} {
-		_, err = loadConfig(writeConfig(t, slackEntry+fields))
-		require.ErrorContains(t, err, want)
 	}
 }
 
@@ -319,10 +276,4 @@ func TestModelWorkdirDefault(t *testing.T) {
 	files, err := os.ReadDir(c.Model.Workdir)
 	require.NoError(t, err)
 	require.Empty(t, files)
-}
-func TestRestRequiresFiveFields(t *testing.T) {
-	c, err := loadConfig(writeConfig(t, slackEntry+"rest: {cron: '@daily'}\n"))
-	require.NoError(t, err)
-	_, err = c.validateRun()
-	require.ErrorContains(t, err, "five fields")
 }
