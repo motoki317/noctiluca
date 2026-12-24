@@ -4,15 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/pkg/usecase/toolhub"
 	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/stretchr/testify/require"
 )
@@ -34,9 +37,22 @@ func setup(t *testing.T) (domain.WatchRepository, domain.InboxRepository, func()
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
 	watches, inbox := repository.NewWatchRepository(db), repository.NewInboxRepository(db)
+	hub := startHub(t)
 	return watches, inbox, func() domain.Background {
-		return New(watches, func() {})
+		return New(watches, hub, func() {})
 	}
+}
+func startHub(t *testing.T) domain.ToolHub {
+	t.Helper()
+	hub, err := toolhub.New()
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() { done <- hub.Start(context.Background()) }()
+	t.Cleanup(func() {
+		require.NoError(t, hub.Shutdown(context.Background()))
+		require.NoError(t, take(t, done))
+	})
+	return hub
 }
 func nextNote(t *testing.T, inbox domain.InboxRepository, count int) string {
 	t.Helper()
@@ -150,8 +166,46 @@ func TestWatchHubEnvironment(t *testing.T) {
 	command := `printf '%s %s' "$` + domain.HubURLEnv + `" "$` + domain.HubBearerEnv + `"`
 	require.NoError(t, run(command))
 	note := nextNote(t, inbox, 1)
-	require.NotContains(t, note, hub.BearerToken)
-	require.Contains(t, note, hub.URL+" [redacted]")
+	require.Regexp(t, `http://127\.0\.0\.1:\d+/mcp \[redacted\]$`, note)
+	cancel()
+	require.NoError(t, take(t, done))
+}
+
+func TestWatchKeepsToolAccessAfterItsCreatorCloses(t *testing.T) {
+	watches, inbox, _ := setup(t)
+	hub := startHub(t)
+	w := New(watches, hub, func() {})
+	cancel, done := start(t, w)
+	defer cancel()
+	creator, err := hub.OpenSession(domain.MainSessionKey)
+	require.NoError(t, err)
+	dir := t.TempDir()
+	env, finish := filepath.Join(dir, "env"), filepath.Join(dir, "finish")
+	require.NoError(t, syscall.Mkfifo(env, 0600))
+	require.NoError(t, syscall.Mkfifo(finish, 0600))
+	raw, err := json.Marshal(map[string]string{"timeout": "1m", "cwd": dir, "command": `printf '%s %s' "$` + domain.HubURLEnv + `" "$` + domain.HubBearerEnv + `" > env; read -r _ < finish`})
+	require.NoError(t, err)
+	_, err = w.Tools()[0].Handler(domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey, Hub: creator}), raw)
+	require.NoError(t, err)
+	hub.CloseSession(domain.MainSessionKey)
+	data, err := os.ReadFile(env)
+	require.NoError(t, err)
+	url, token, _ := strings.Cut(string(data), " ")
+	listTools := func() int {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}`))
+		require.NoError(t, err)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		return resp.StatusCode
+	}
+	require.Equal(t, http.StatusOK, listTools())
+	require.NoError(t, os.WriteFile(finish, []byte("\n"), 0600))
+	require.Contains(t, nextNote(t, inbox, 1), "code 0")
+	require.Equal(t, http.StatusUnauthorized, listTools())
 	cancel()
 	require.NoError(t, take(t, done))
 }

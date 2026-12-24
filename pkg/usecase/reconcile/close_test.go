@@ -1,7 +1,6 @@
 package reconcile
 
 import (
-	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -201,8 +200,22 @@ func TestRestRequiresAnActiveSession(t *testing.T) {
 	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
 	tool := r.Tools()[3]
 	require.Equal(t, "session_rest", tool.Name)
-	_, err := tool.Handler(context.Background(), nil)
-	require.ErrorContains(t, err, "session context")
-	_, err = tool.Handler(domain.WithToolSession(t.Context(), domain.ToolSession{Key: "missing"}), nil)
+	_, err := tool.Handler(t.Context(), nil)
 	require.ErrorContains(t, err, "no longer active")
+}
+
+func TestWatchCanCompactAndRestTheMainSession(t *testing.T) {
+	f := newDeliveryRig(t, Config{})
+	f.start(t)
+	f.enqueue(t, "room", "work")
+	s := take(t, f.model.opened)
+	take(t, s.inputs)
+	f.turn(t, true)
+	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: "watch:1"})
+	_, err := f.runner.compact(ctx, nil)
+	require.NoError(t, err)
+	require.Equal(t, int32(1), s.compacts.Load())
+	_, err = f.runner.rest(ctx, nil)
+	require.NoError(t, err)
+	require.Empty(t, f.turn(t, true).ResumeToken)
 }

@@ -455,12 +455,9 @@ func TestCompactRequiresAnActiveSession(t *testing.T) {
 	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
 	tool := r.Tools()[4]
 	_, err := tool.Handler(t.Context(), nil)
-	require.ErrorContains(t, err, "session context")
-	ctx := domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey})
-	_, err = tool.Handler(ctx, nil)
 	require.ErrorIs(t, err, errInactiveSession)
 	r.live[domain.MainSessionKey] = &process{key: domain.MainSessionKey, closing: true}
-	_, err = tool.Handler(ctx, nil)
+	_, err = tool.Handler(t.Context(), nil)
 	require.ErrorIs(t, err, errInactiveSession)
 }
 
