@@ -9,9 +9,11 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -143,6 +145,8 @@ func (m *manager) Connect(ctx context.Context) error {
 			m.logger.WarnContext(ctx, "MCP login expires without a refresh token", "server", config.Name, "expiry", expiry.UTC().Format(time.RFC3339), "command", "noctiluca mcp-login "+config.Name)
 		}
 		r.client = mcp.NewClient(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, &mcp.ClientOptions{
+			// The SDK reports why a keepalive closed the session only to this logger.
+			Logger:    m.logger.With("server", config.Name),
 			KeepAlive: time.Minute,
 			Capabilities: &mcp.ClientCapabilities{
 				Elicitation: &mcp.ElicitationCapabilities{Form: &mcp.FormElicitationCapabilities{}},
@@ -254,6 +258,8 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 			if err != nil {
 				return nil, err
 			}
+			var reached atomic.Bool
+			ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { reached.Store(true) }})
 			result, err := session.CallTool(ctx, params)
 			// A call can have side effects, so the handler never retries a failed call.
 			if err != nil {
@@ -261,6 +267,10 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 					return nil, authErr
 				}
 				r.logger.WarnContext(ctx, "MCP tool call failed", "server", r.config.Name, "tool", name, "error", err)
+				// The SDK returns the same errors for unsent calls and for sent calls that lost their reply.
+				if !reached.Load() {
+					return nil, errors.New(prompts.Render("mcp-unreachable", name))
+				}
 				var rpcErr *jsonrpc.Error
 				// The SDK uses its private ErrRejected sentinel when no JSON-RPC reply arrives.
 				if errors.As(err, &rpcErr) && (rpcErr.Code != -32005 || rpcErr.Message != "rejected by transport") {
@@ -390,18 +400,21 @@ func (r *remote) run(ctx context.Context, notify func()) error {
 				if r.tokens.err() != nil {
 					return r.disable(ctx, notify)
 				}
-				r.logger.WarnContext(ctx, "MCP server connection failed; will retry", "server", r.config.Name, "error", err)
+				if delay == time.Second {
+					r.logger.WarnContext(ctx, "MCP server connection failed; will retry", "server", r.config.Name, "error", err)
+				}
 				if !retryAfter(ctx, delay) {
 					break
 				}
 				delay = min(delay*2, 30*time.Second)
 				continue
 			}
+			r.logger.InfoContext(ctx, "MCP server connected", "server", r.config.Name)
 		}
 		delay = time.Second
-		closed := make(chan struct{})
+		closed := make(chan error, 1)
 		session := r.session
-		go func() { _ = session.Wait(); close(closed) }()
+		go func() { closed <- session.Wait() }()
 		connected := true
 		for connected {
 			select {
@@ -412,7 +425,10 @@ func (r *remote) run(ctx context.Context, notify func()) error {
 			case <-expiry:
 				r.tokens.fail("access token expired without a refresh token")
 				return r.disable(ctx, notify)
-			case <-closed:
+			case err := <-closed:
+				if ctx.Err() == nil {
+					r.logger.WarnContext(ctx, "MCP server connection lost; will reconnect", "server", r.config.Name, "error", err)
+				}
 				connected = false
 			case <-r.changed:
 				listCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -424,12 +440,6 @@ func (r *remote) run(ctx context.Context, notify func()) error {
 			}
 		}
 		_ = r.close()
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err := r.hub.ReplaceSource("external:"+r.config.Name, nil); err != nil {
-			return err
-		}
 	}
 	return nil
 }

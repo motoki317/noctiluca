@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -121,6 +123,91 @@ func TestMissingLoginSkipsAndDefaults(t *testing.T) {
 	assert.Zero(t, f.initializations.Load())
 	cancel()
 	require.NoError(t, m.Start(ctx, nil))
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.Buffer.String()
+}
+
+func TestToolsDuringOutage(t *testing.T) {
+	f := newOAuthFixture(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	f.mcp.AddTool(&mcp.Tool{Name: "send", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		started <- struct{}{}
+		<-release
+		return &mcp.CallToolResult{}, nil
+	})
+	repo := loginRepo(t)
+	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
+	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	hub, err := toolhub.New()
+	require.NoError(t, err)
+	hubDone := make(chan error, 1)
+	go func() { hubDone <- hub.Start(t.Context()) }()
+	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
+	var logs syncBuffer
+	m, err := New([]ServerConfig{config}, repo, &unusedInbox{}, hub, slog.New(slog.NewTextHandler(&logs, nil)))
+	require.NoError(t, err)
+	require.NoError(t, m.Connect(t.Context()))
+	session := m.(*manager).remotes[0].session
+	done := make(chan error, 1)
+	go func() { done <- m.Start(t.Context(), nil) }()
+	defer func() { require.NoError(t, m.Shutdown(t.Context())); require.NoError(t, <-done) }()
+	client := hubClient(t, hub, "owner")
+
+	inFlight := make(chan *mcp.CallToolResult, 1)
+	go func() {
+		result, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "tracker_send"})
+		assert.NoError(t, err)
+		inFlight <- result
+	}()
+	<-started
+	require.NoError(t, f.server.Listener.Close())
+	f.server.CloseClientConnections()
+	result := <-inFlight
+	close(release)
+	require.NotNil(t, result)
+	assert.Contains(t, result.Content[0].(*mcp.TextContent).Text, "may have run")
+
+	assert.Contains(t, elicitationCall(t, client, "tracker_send", `{}`, true), "did not run")
+	_ = session.Close()
+	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "will retry") }, 5*time.Second, 10*time.Millisecond)
+	assert.Contains(t, logs.String(), "connection lost")
+	listed, err := client.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	require.Len(t, listed.Tools, 1)
+	assert.Contains(t, elicitationCall(t, client, "tracker_send", `{}`, true), "did not run")
+}
+
+func TestLongOutageLogsOneFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var logs syncBuffer
+		token := &oauth2.Token{AccessToken: "access"}
+		// The HTTP client rejects this URL without using the network.
+		r := &remote{
+			config: ServerConfig{Name: "tracker", URL: "http://remote.example/mcp"},
+			tokens: &tokenSource{ctx: t.Context(), saved: token, source: oauth2.StaticTokenSource(token)},
+			client: mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil),
+			logger: slog.New(slog.NewTextHandler(&logs, nil)),
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+		defer cancel()
+		require.NoError(t, r.run(ctx, nil))
+		assert.Equal(t, 1, strings.Count(logs.String(), "will retry"))
+	})
 }
 
 type failingTokens struct{ domain.OAuthTokenRepository }
