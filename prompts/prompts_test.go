@@ -110,6 +110,7 @@ func TestTemplateFields(t *testing.T) {
 		"continuation":         {false, true},
 		"retry":                {"reason"},
 		"mcp-busy":             {"tool"},
+		"mcp-omitted":          {"image image/png"},
 		"mcp-unreachable":      {"tool"},
 		"mcp-unsupported":      {"tool"},
 		"mcp-form-unavailable": {"tool"},

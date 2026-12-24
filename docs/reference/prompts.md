@@ -60,6 +60,6 @@ The model reads these in the results and errors of [tools](tools.md).
 
 ### External MCP tools
 
-These handle MCP servers that ask the user a question during a tool call ([form](#mcp-form)), calls that end [without a result](#mcp-no-result), and calls that [never reach the server](#mcp-unreachable).
+These handle MCP servers that ask the user a question during a tool call ([form](#mcp-form)), calls that end [without a result](#mcp-no-result), calls that [never reach the server](#mcp-unreachable), and results with [content that noctiluca leaves out](#mcp-omitted).
 
-<!-- prompts: results/mcp-retry results/mcp-form results/mcp-no-result results/mcp-unreachable results/mcp-busy results/mcp-unsupported results/mcp-form-unavailable results/mcp-form-encoding -->
+<!-- prompts: results/mcp-retry results/mcp-form results/mcp-no-result results/mcp-unreachable results/mcp-omitted results/mcp-busy results/mcp-unsupported results/mcp-form-unavailable results/mcp-form-encoding -->

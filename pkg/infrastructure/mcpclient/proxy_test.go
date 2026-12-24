@@ -379,3 +379,26 @@ func TestProxyCallErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestResultNamesNonTextContent(t *testing.T) {
+	server := mcp.NewServer(&mcp.Implementation{Name: "workspace", Version: "1"}, nil)
+	for name, isError := range map[string]bool{"render": false, "fail": true} {
+		server.AddTool(&mcp.Tool{Name: name, InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			return &mcp.CallToolResult{IsError: isError, Content: []mcp.Content{
+				&mcp.ImageContent{MIMEType: "image/png"},
+				&mcp.TextContent{Text: "caption"},
+				&mcp.AudioContent{MIMEType: "audio/wav"},
+				&mcp.EmbeddedResource{Resource: &mcp.ResourceContents{URI: "file:///report.pdf", Blob: []byte("data")}},
+				&mcp.ResourceLink{URI: "https://remote.example/log", Name: "log"},
+				&mcp.EmbeddedResource{},
+			}}, nil
+		})
+	}
+	client := elicitationProxyClient(t, server, true)
+	for name, isError := range map[string]bool{"workspace_render": false, "workspace_fail": true} {
+		text := elicitationCall(t, client, name, `{}`, isError)
+		for _, want := range []string{"caption\n", "image/png", "audio/wav", "file:///report.pdf", "https://remote.example/log"} {
+			assert.Contains(t, text, want)
+		}
+	}
+}
