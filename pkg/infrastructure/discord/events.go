@@ -33,7 +33,8 @@ func (a *adapter) dispatch(ctx context.Context, data gateway.EventData, consume 
 		event, err = a.message(ctx, e.Message, false)
 	case gateway.EventMessageUpdate:
 		channel, messageID = e.ChannelID, e.ID
-		if e.EditedTimestamp == nil {
+		// An update that is no edit repeats the old edit time, and the inbox recognizes it only within the retention.
+		if e.EditedTimestamp == nil || e.EditedTimestamp.Before(time.Now().Add(-domain.Retention)) {
 			return nil
 		}
 		// An update can omit the author, mentions, and attachments, so the adapter fetches the complete message.

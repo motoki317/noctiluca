@@ -311,8 +311,10 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 	if !validID(body.MessageID) {
 		return nil
 	}
+	// traQ repeats every stamp of the message, and the inbox recognizes a repeated one only within the retention.
+	oldest := time.Now().Add(-domain.Retention)
 	for _, stamp := range body.Stamps {
-		if stamp.UserId == a.self || !validID(stamp.UserId) || !validID(stamp.StampId) || stamp.Count <= 0 || !stamp.UpdatedAt.After(a.started) {
+		if stamp.UserId == a.self || !validID(stamp.UserId) || !validID(stamp.StampId) || stamp.Count <= 0 || !stamp.UpdatedAt.After(a.started) || stamp.UpdatedAt.Before(oldest) {
 			continue
 		}
 		channel, direct, err := a.reactionChannel(ctx, body.MessageID)

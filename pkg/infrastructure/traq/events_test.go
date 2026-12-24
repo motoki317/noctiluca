@@ -151,6 +151,23 @@ func TestStampSnapshots(t *testing.T) {
 	require.EqualValues(t, 1, messageReads.Load())
 }
 
+func TestStampOlderThanRetentionIsNotRepeated(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected API %s", r.URL.Path) })
+	a.started = time.Now().Add(-2 * domain.Retention)
+	a.self = "bot"
+	a.posted.Store("posted", "channel")
+	a.direct.Store("channel", "")
+	a.stamps.Store("stamp", "eyes")
+	a.users.Store("human", domain.Sender{ID: "human", Kind: domain.SenderHuman})
+	stamp := func(age time.Duration) sdk.MessageStamp {
+		return sdk.MessageStamp{StampId: "stamp", UserId: "human", Count: 1, UpdatedAt: time.Now().Add(-age)}
+	}
+	var events int
+	require.NoError(t, a.reactions(t.Context(), payload{MessageID: "posted", Stamps: []sdk.MessageStamp{stamp(domain.Retention + time.Minute), stamp(domain.Retention - time.Minute)}},
+		func(context.Context, domain.InboundEvent) error { events++; return nil }))
+	require.Equal(t, 1, events, "the inbox no longer recognizes a stamp that is older than the retention")
+}
+
 func TestDeniedStampsSkipSenderAndStampLookup(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected API %s", r.URL.Path) })
 	a.started = time.Now().Add(-time.Hour)
