@@ -554,3 +554,18 @@ func TestAlarmsWakeAndAdvance(t *testing.T) {
 		require.Equal(t, "repeat", take(t, s.inputs).Text)
 	})
 }
+
+// An alarm written without Notify stands in for one that came due while the host slept, because synctest cannot stop only the timers.
+func TestDueAlarmRunsWithinAMinuteWithoutWake(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{})
+		f.start(t)
+		synctest.Wait()
+		_, err := repository.NewScheduleRepository(f.db).CreateAlarm(t.Context(), domain.Alarm{Prompt: "due", NextRun: time.Now()})
+		require.NoError(t, err)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		require.Len(t, f.model.opened, 1)
+		require.Equal(t, "due", take(t, (<-f.model.opened).inputs).Text)
+	})
+}
