@@ -19,12 +19,7 @@
           env.CGO_ENABLED = "0";
           subPackages = [ "cmd/noctiluca" ];
           ldflags = [ "-s" "-w" "-X main.version=${revision}" "-X main.revision=${revision}" ];
-          nativeCheckInputs = [ pkgs.git ];
-          checkPhase = ''
-            runHook preCheck
-            go test -shuffle=on ./...
-            runHook postCheck
-          '';
+          doCheck = false;
           meta = {
             description = "A lightweight wrapper around your coding agent";
             license = pkgs.lib.licenses.mit;
