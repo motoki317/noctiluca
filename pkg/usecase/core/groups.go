@@ -135,9 +135,16 @@ func (c *core) groupsPending(instance *messagingInstance) bool {
 	return instance.groupsPending
 }
 
-// awaitGroups holds back messages that would be dropped for good while group members are unknown.
+// awaitGroups holds back an event that would be dropped for good while group members are unknown.
 // It gives up after a minute, because a load that lacks a permission never succeeds and must not cut off the owner.
-func (c *core) awaitGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider) {
+// An event proves that the platform is reachable, so an outage does not use up the minute.
+func (c *core) awaitGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider, event domain.InboundEvent) (gaveUp bool) {
+	c.mu.Lock()
+	accepted := c.accepted(event)
+	c.mu.Unlock()
+	if accepted {
+		return false
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	for delay := time.Second; c.groupsPending(instance); delay = min(2*delay, 10*time.Second) {
@@ -145,14 +152,16 @@ func (c *core) awaitGroups(ctx context.Context, instance *messagingInstance, pro
 		select {
 		case <-waitCtx.Done():
 			timer.Stop()
-			if ctx.Err() == nil {
-				slog.WarnContext(ctx, "User groups are still unknown; ignoring messages from their members until a load succeeds", "messaging_entry", instance.config.Name)
+			if ctx.Err() != nil {
+				return false
 			}
-			return
+			slog.WarnContext(ctx, "User groups are still unknown; ignoring messages from their members until a load succeeds", "messaging_entry", instance.config.Name)
+			return true
 		case <-timer.C:
 			c.loadGroups(waitCtx, instance, provider)
 		}
 	}
+	return false
 }
 
 func (c *core) refreshGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider) error {
