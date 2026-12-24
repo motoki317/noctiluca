@@ -5,12 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/ncruces/go-sqlite3/driver"
 	"github.com/ncruces/go-sqlite3/ext/fts5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
 
@@ -154,4 +156,20 @@ INSERT INTO model_events(session_key, kind, text, tool_call, error, recorded_at)
 		(SELECT count(*) FROM model_events WHERE kind='text')`).Scan(&indexes, &rows))
 	require.Zero(t, indexes)
 	require.Equal(t, 1, rows)
+}
+
+func TestWriteWaitsForSlowReader(t *testing.T) {
+	t.Parallel()
+	config := repository.Config{Path: filepath.Join(t.TempDir(), "test.db")}
+	db, err := repository.New(t.Context(), config)
+	require.NoError(t, err)
+	defer db.Close()
+	reader, err := repository.OpenReadOnly(config)
+	require.NoError(t, err)
+	defer reader.Close()
+	rows, err := reader.QueryContext(t.Context(), "SELECT name FROM sqlite_schema")
+	require.NoError(t, err)
+	require.True(t, rows.Next())
+	time.AfterFunc(6*time.Second, func() { rows.Close() })
+	require.NoError(t, repository.NewSessionRepository(db).Save(t.Context(), domain.Session{Key: "main"}))
 }

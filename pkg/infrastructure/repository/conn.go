@@ -84,7 +84,8 @@ func New(ctx context.Context, config Config) (*sql.DB, error) {
 
 func openSQLite(path string, query url.Values) (*sql.DB, error) {
 	dsn := url.URL{Scheme: "file", Path: path}
-	query.Set("_pragma", "busy_timeout(5000)")
+	// A failed write stops the daemon, so wait for another process that reads the file, such as a backup.
+	query.Set("_pragma", "busy_timeout(60000)")
 	// Fixed-width UTC timestamps keep lexical ordering precise to the nanosecond.
 	query.Set("_timefmt", "2006-01-02T15:04:05.000000000Z07:00")
 	dsn.RawQuery = strings.ReplaceAll(query.Encode(), "+", "%20")
