@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,7 +21,6 @@ import (
 	sdk "github.com/traPtitech/go-traq"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
-	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
 
 func messagePayload(id, channel, user, text string, at time.Time) payload {
@@ -223,16 +221,8 @@ func TestBackfillCursorAndCap(t *testing.T) {
 	})
 	a.self = "bot"
 	a.config.Owner = "owner"
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	a.history = repository.NewEventRepository(db)
 	a.direct.Store("channel", "")
-	accepted := true
-	require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
-		Kind: domain.InboundEventMessage, ReceivedAt: now.Add(-time.Hour), Conversation: Conversation("team", "channel", ""),
-		Accepted: &accepted, Sender: sender("human", "Human", false),
-	}))
+	storeMessages(t, a, map[string]time.Time{"channel": now.Add(-time.Hour)})
 	targets := a.backfillTargets(t.Context())
 	require.Len(t, targets, 2)
 	var events []domain.InboundEvent

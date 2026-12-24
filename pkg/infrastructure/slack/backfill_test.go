@@ -53,10 +53,10 @@ func TestBackfillTargets(t *testing.T) {
 		{"slack:COLD:", now.Add(-25 * time.Hour)},
 		{"slack:COLD:1.000001", now.Add(-3 * time.Hour)},
 	} {
-		require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+		save(t, a, domain.InboundEvent{
 			Kind: domain.InboundEventMessage, Conversation: entry.ref, ReceivedAt: entry.at, Accepted: &accepted,
 			Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman},
-		}))
+		})
 	}
 	require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: "slack:CSENT:2.000001", SentAt: now}))
 	require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: "slack:COLD:1.000001", SentAt: now.Add(-2 * time.Hour)}))
@@ -575,9 +575,9 @@ func TestBackfillThreadCursor(t *testing.T) {
 			a.SetConversationFilter(func(domain.ConversationRef) bool { return false })
 			ref := Conversation(a.name, "CTEST", root)
 			for _, minute := range tc.inbound {
-				require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+				save(t, a, domain.InboundEvent{
 					Kind: domain.InboundEventMessage, Conversation: ref, Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
-				}))
+				})
 			}
 			for _, minute := range []int{10, 30} {
 				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: ref, SentAt: at(minute)}))

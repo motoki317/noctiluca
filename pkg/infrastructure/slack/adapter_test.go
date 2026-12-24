@@ -1,6 +1,8 @@
 package slack
 
 import (
+	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,17 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
+
+type storedHistory struct {
+	domain.EventRepository
+	domain.InboxRepository
+}
+
+func save(t *testing.T, a *adapter, event domain.InboundEvent) {
+	t.Helper()
+	_, err := a.history.(storedHistory).Receive(t.Context(), event, domain.InboxItem{SourceKey: cmp.Or(event.SourceKey, rand.Text()), Lane: domain.LaneConversation})
+	require.NoError(t, err)
+}
 
 func apiAdapter(t *testing.T, handler http.HandlerFunc, user bool) *adapter {
 	t.Helper()
@@ -31,7 +44,7 @@ func apiInstance(t *testing.T, name string, handler http.HandlerFunc, user bool)
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	a, err := newAdapter(name, config, repository.NewEventRepository(db), sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
+	a, err := newAdapter(name, config, storedHistory{repository.NewEventRepository(db), repository.NewInboxRepository(db)}, sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
 	require.NoError(t, err)
 	return a
 }

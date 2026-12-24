@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,6 +18,22 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
+
+func storeMessages(t *testing.T, a *adapter, receivedAt map[string]time.Time) {
+	t.Helper()
+	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	a.history = repository.NewEventRepository(db)
+	for channel, at := range receivedAt {
+		accepted := true
+		_, err := repository.NewInboxRepository(db).Receive(t.Context(), domain.InboundEvent{
+			Kind: domain.InboundEventMessage, Conversation: Conversation(a.name, channel, ""), Direct: strings.HasSuffix(channel, "dm"), Accepted: &accepted,
+			Sender: sender("human", "Human", false), Text: "stored message", ReceivedAt: at,
+		}, domain.InboxItem{SourceKey: channel, Lane: domain.LaneConversation})
+		require.NoError(t, err)
+	}
+}
 
 func TestBackfillStoredConversations(t *testing.T) {
 	reads := make(map[string]int)
@@ -43,19 +60,9 @@ func TestBackfillStoredConversations(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 		}
 	})
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	a.history = repository.NewEventRepository(db)
 	a.config.Owner = "owner"
-	accepted := true
-	for _, channel := range []string{"room", "owner_dm", "peer_dm"} {
-		ref := Conversation(a.name, channel, "")
-		require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
-			Kind: domain.InboundEventMessage, Conversation: ref, Direct: channel != "room", Accepted: &accepted,
-			Sender: sender("human", "Human", false), Text: "stored message", ReceivedAt: time.Now().Add(-25 * time.Hour),
-		}))
-	}
+	old := time.Now().Add(-25 * time.Hour)
+	storeMessages(t, a, map[string]time.Time{"room": old, "owner_dm": old, "peer_dm": old})
 	got := make(map[domain.ConversationRef]bool)
 	var order []domain.ConversationRef
 	targets := a.backfillTargets(t.Context())

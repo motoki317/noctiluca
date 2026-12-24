@@ -138,18 +138,20 @@ func TestBackfillRetryDoesNotSkipMessagesBeforeAnEdit(t *testing.T) {
 	})
 	seedConversations(t, a, "400")
 	calls := 0
-	err := a.backfill(t.Context(), func(ctx context.Context, e domain.InboundEvent) error {
+	err := a.backfill(t.Context(), func(_ context.Context, e domain.InboundEvent) error {
 		calls++
 		if calls == 2 {
 			return context.Canceled
 		}
-		return a.history.SaveInbound(ctx, e)
+		save(t, a, e)
+		return nil
 	})
 	require.ErrorIs(t, err, context.Canceled)
 	var keys []string
-	require.NoError(t, a.backfill(t.Context(), func(ctx context.Context, e domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, e domain.InboundEvent) error {
 		keys = append(keys, e.SourceKey)
-		return a.history.SaveInbound(ctx, e)
+		save(t, a, e)
+		return nil
 	}))
 	assert.Equal(t, []string{"chat:m:600", "chat:m:601", "chat:e:600:" + edit.Format(time.RFC3339Nano)}, keys)
 }

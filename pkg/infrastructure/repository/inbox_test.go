@@ -1,6 +1,8 @@
 package repository_test
 
 import (
+	"crypto/rand"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -11,6 +13,12 @@ import (
 
 func inboxItem(source string) domain.InboxItem {
 	return domain.InboxItem{SourceKey: source, SessionKey: "room", Lane: domain.LaneConversation, ReadyAt: time.Now().UTC(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: "hello"}}}
+}
+func receive(t *testing.T, db *sql.DB, event domain.InboundEvent) {
+	t.Helper()
+	inserted, err := repository.NewInboxRepository(db).Receive(t.Context(), event, inboxItem(rand.Text()))
+	require.NoError(t, err)
+	require.True(t, inserted)
 }
 func TestInboxAtomicReceiveAndRetry(t *testing.T) {
 	db := openDB(t)

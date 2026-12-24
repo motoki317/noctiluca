@@ -14,10 +14,6 @@ type eventRepository struct{ db *sql.DB }
 
 func NewEventRepository(db *sql.DB) domain.EventRepository { return &eventRepository{db: db} }
 
-func (r *eventRepository) SaveInbound(ctx context.Context, event domain.InboundEvent) error {
-	return saveInbound(ctx, r.db, event)
-}
-
 type executor interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
 }
