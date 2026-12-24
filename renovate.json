@@ -6,5 +6,11 @@
     "github>motoki317/manifest//.github/renovate/minimum-release-age.json5",
     "github>motoki317/manifest//.github/renovate/semantic-commits.json5",
     "github>motoki317/manifest//.github/renovate/commit-message.json5"
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["go", "golang"],
+      "groupName": "Go"
+    }
   ]
 }
