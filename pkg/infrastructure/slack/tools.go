@@ -308,7 +308,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	defer out.Close()
-	if err := a.reader.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
+	if err := a.downloads.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
 		_ = out.Close()
 		_ = os.Remove(in.Path)
 		return nil, slackError("download Slack file failed", err)
@@ -372,7 +372,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput, choices *sdk.ActionB
 		if err != nil {
 			return nil, slackError("get Slack upload URL failed", err)
 		}
-		err = a.bot.UploadToURL(ctx, sdk.UploadToURLParameters{UploadURL: ticket.UploadURL, Reader: u.file, Filename: u.params.FileName})
+		err = a.uploads.UploadToURL(ctx, sdk.UploadToURLParameters{UploadURL: ticket.UploadURL, Reader: u.file, Filename: u.params.FileName})
 		if err != nil {
 			return nil, slackError("upload Slack file failed", err)
 		}
