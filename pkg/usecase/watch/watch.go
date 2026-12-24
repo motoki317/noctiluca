@@ -164,16 +164,12 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant doma
 		defer w.wg.Done()
 		defer func() { w.mu.Lock(); delete(w.stop, pending.ID); w.mu.Unlock(); close(done) }()
 		defer cancel()
-		err := cmd.Wait()
+		_ = cmd.Wait()
 		_ = kill()
 		if lifetime.Err() != nil {
 			return
 		}
-		code := cmd.ProcessState.ExitCode()
-		if err != nil && code == 0 {
-			code = -1
-		}
-		result.Code = code
+		result.Code = cmd.ProcessState.ExitCode()
 		result.Output = watchOutput(tail)
 		if ctx.Err() == context.DeadlineExceeded {
 			result.TimedOut = pending.Deadline.Local().Format(prompts.ClockLayout)
