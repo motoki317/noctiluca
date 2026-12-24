@@ -133,6 +133,20 @@ func TestWatchTailAndShutdownGroup(t *testing.T) {
 	require.Contains(t, pending[0].Command, "sleep 30")
 }
 
+func TestWatchReportsExitCodeWhileChildHoldsOutput(t *testing.T) {
+	_, inbox, factory := setup(t)
+	w := factory()
+	cancel, done := start(t, w)
+	defer cancel()
+	_, err := w.Tools()[0].Handler(toolContext(t), []byte(`{"command":"echo finished; sleep 30 & exit 0","cwd":"/","timeout":"1m"}`))
+	require.NoError(t, err)
+	note := nextNote(t, inbox, 1)
+	require.Contains(t, note, "exited with code 0")
+	require.Contains(t, note, "\nfinished")
+	cancel()
+	require.NoError(t, take(t, done))
+}
+
 func TestFailedSpawnIsDurable(t *testing.T) {
 	watches, inbox, factory := setup(t)
 	w := factory()
@@ -263,12 +277,12 @@ func TestWatchInterruptedAfterRestart(t *testing.T) {
 	cancel, done := start(t, w)
 	defer cancel()
 	dir := t.TempDir()
-	raw, err := json.Marshal(map[string]string{"command": "echo run >> runs; sleep 30", "cwd": dir, "timeout": "1s"})
+	raw, err := json.Marshal(map[string]string{"command": "echo run >> runs; sleep 30", "cwd": dir, "timeout": "1m"})
 	require.NoError(t, err)
 	_, err = w.Tools()[0].Handler(toolContext(t), raw)
 	require.NoError(t, err)
 	path := filepath.Join(dir, "runs")
-	require.Eventually(t, func() bool { _, err := os.Stat(path); return err == nil }, time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { data, err := os.ReadFile(path); return err == nil && string(data) == "run\n" }, time.Second, time.Millisecond)
 	cancel()
 	require.NoError(t, take(t, done))
 	pending, err := watches.Unfinished(t.Context())
