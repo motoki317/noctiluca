@@ -376,6 +376,37 @@ func TestSessionReportsIdleWhenBackgroundTasksClear(t *testing.T) {
 	require.True(t, s.Idle())
 }
 
+func TestSessionReportsStartedInputsAfterClose(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	closed := make(chan struct{})
+	close(closed)
+	s := &session{
+		ctx: ctx, cancel: cancel, pending: map[string]int64{},
+		events: make(chan domain.ModelEvent, 64), done: make(chan struct{}), processDone: closed, shutdownDone: closed,
+	}
+	var stdout strings.Builder
+	for range cap(s.events) {
+		stdout.WriteString(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}}}` + "\n")
+	}
+	stdout.WriteString(`{"type":"control_request","request_id":"permission","request":{"subtype":"can_use_tool","input":{}}}` + "\n")
+	var want []int64
+	for id := range int64(10) {
+		uuid := strconv.FormatInt(id, 10)
+		s.pending[uuid] = id
+		want = append(want, id)
+		fmt.Fprintf(&stdout, `{"type":"command_lifecycle","command_uuid":%q,"state":"started"}`+"\n", uuid)
+	}
+	s.read(io.NopCloser(strings.NewReader(stdout.String())), t.TempDir(), "")
+	var started []int64
+	for event := range s.events {
+		if event.Kind == domain.ModelEventInputStarted {
+			started = append(started, event.InputID)
+		}
+	}
+	require.Equal(t, want, started, "the core sends an input again unless it learns that the input started")
+}
+
 func compactSession(t *testing.T, mode string) (*session, string) {
 	t.Helper()
 	path, dir := fakeCLI(t, mode)

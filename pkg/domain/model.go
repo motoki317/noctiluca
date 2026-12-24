@@ -80,6 +80,26 @@ type ModelEvent struct {
 	Err      error
 }
 
+// SendModelEvent sends an event of a session that ends with ctx.
+func SendModelEvent(ctx context.Context, events chan<- ModelEvent, event ModelEvent) {
+	// The core sends an input again unless it learns that the input started.
+	// So after a close, the buffer takes this event and no others.
+	if event.Kind == ModelEventInputStarted {
+		select {
+		case events <- event:
+			return
+		default:
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	select {
+	case events <- event:
+	case <-ctx.Done():
+	}
+}
+
 type ModelAdapter interface {
 	CanCompact() bool
 	Open(ctx context.Context, config ModelSessionConfig) (ModelSession, error)
