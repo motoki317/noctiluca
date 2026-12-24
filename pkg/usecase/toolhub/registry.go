@@ -17,18 +17,7 @@ type preparedTool struct {
 	schema *jsonschema.Resolved
 }
 
-func (h *hub) AddSource(name string, tools []domain.Tool) error {
-	return h.setSource(name, tools, false)
-}
-
-func (h *hub) ReplaceSource(name string, tools []domain.Tool) error {
-	return h.setSource(name, tools, true)
-}
-
-func (h *hub) setSource(name string, tools []domain.Tool, replace bool) error {
-	if strings.TrimSpace(name) == "" {
-		return errors.New("tool source name is required")
-	}
+func (h *hub) SetSource(name string, tools []domain.Tool) error {
 	prepared := make([]preparedTool, 0, len(tools))
 	names := make(map[string]struct{}, len(tools))
 	for _, tool := range tools {
@@ -58,9 +47,6 @@ func (h *hub) setSource(name string, tools []domain.Tool, replace bool) error {
 	if h.closed {
 		return errors.New("tool hub is closed")
 	}
-	if _, ok := h.sources[name]; ok && !replace {
-		return errors.New("tool source already registered")
-	}
 	for tool := range names {
 		if registered, ok := h.tools[tool]; ok && registered != name {
 			return fmt.Errorf("tool %s already registered", tool)
@@ -78,7 +64,6 @@ func (h *hub) setSource(name string, tools []domain.Tool, replace bool) error {
 		h.server.AddTool(tool, p.call)
 		h.tools[p.tool.Name] = name
 	}
-	h.sources[name] = struct{}{}
 	return nil
 }
 
@@ -110,9 +95,6 @@ func (p preparedTool) call(ctx context.Context, req *mcp.CallToolRequest) (*mcp.
 	stop := context.AfterFunc(g.ctx, cancel)
 	defer stop()
 	defer cancel()
-	if g.ctx.Err() != nil {
-		return toolError("Session is closed"), nil
-	}
 	output, err := p.tool.Handler(callCtx, input)
 	if err != nil {
 		return toolError(err.Error()), nil

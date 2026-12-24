@@ -29,7 +29,6 @@ type hub struct {
 	server          *mcp.Server
 	http            *http.Server
 	listener        net.Listener
-	sources         map[string]struct{}
 	tools           map[string]string
 	sessions        map[domain.SessionKey]*grant
 	tokens          map[string]*grant
@@ -41,7 +40,7 @@ func New() (domain.ToolHub, error) {
 	if err != nil {
 		return nil, fmt.Errorf("listen for tool hub: %w", err)
 	}
-	h := &hub{listener: listener, server: mcp.NewServer(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, nil), sources: make(map[string]struct{}), tools: make(map[string]string), sessions: make(map[domain.SessionKey]*grant), tokens: make(map[string]*grant)}
+	h := &hub{listener: listener, server: mcp.NewServer(&mcp.Implementation{Name: "noctiluca", Version: "0.1.0"}, nil), tools: make(map[string]string), sessions: make(map[domain.SessionKey]*grant), tokens: make(map[string]*grant)}
 	transport := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return h.server }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, PropagateRequestCancellation: true})
 	h.http = &http.Server{Handler: h.authorize(http.NewCrossOriginProtection().Handler(transport)), ReadHeaderTimeout: 10 * time.Second}
 	return h, nil
@@ -152,7 +151,7 @@ func (h *hub) authorize(next http.Handler) http.Handler {
 		h.mu.Lock()
 		g := h.tokens[token]
 		h.mu.Unlock()
-		if g == nil || g.ctx.Err() != nil {
+		if g == nil {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="noctiluca"`)
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return

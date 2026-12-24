@@ -78,8 +78,8 @@ func TestSourcesAndSessionContext(t *testing.T) {
 		return json.Marshal(session)
 	}
 	owner := echo("owner_echo")
-	require.NoError(t, h.AddSource("core", []domain.Tool{identity}))
-	require.NoError(t, h.AddSource("adapter", []domain.Tool{owner}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{identity}))
+	require.NoError(t, h.SetSource("adapter", []domain.Tool{owner}))
 	memberEndpoint, err := h.OpenSession("member-session")
 	require.NoError(t, err)
 	ownerEndpoint, err := h.OpenSession("owner-session")
@@ -87,7 +87,7 @@ func TestSourcesAndSessionContext(t *testing.T) {
 	require.NotEqual(t, ownerEndpoint.BearerToken, memberEndpoint.BearerToken)
 	memberClient := client(t, memberEndpoint)
 	ownerClient := client(t, ownerEndpoint)
-	require.NoError(t, h.AddSource("external", []domain.Tool{echo("external_echo")}))
+	require.NoError(t, h.SetSource("external", []domain.Tool{echo("external_echo")}))
 	listed, err := memberClient.ListTools(t.Context(), nil)
 	require.NoError(t, err)
 	var names []string
@@ -107,7 +107,7 @@ func TestSourcesAndSessionContext(t *testing.T) {
 
 func TestSessionLifetime(t *testing.T) {
 	h := startHub(t)
-	require.NoError(t, h.AddSource("core", []domain.Tool{echo("echo")}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{echo("echo")}))
 	endpoint, err := h.OpenSession("session")
 	require.NoError(t, err)
 	first := client(t, endpoint)
@@ -152,28 +152,26 @@ func TestInvalidTokensAndRegistry(t *testing.T) {
 	for _, auth := range []string{"", "Bearer wrong", "Basic " + endpoint.BearerToken, "Bearer " + endpoint.BearerToken + " extra"} {
 		require.Equal(t, http.StatusUnauthorized, requestStatus(t, endpoint, auth))
 	}
-	require.NoError(t, h.AddSource("core", []domain.Tool{echo("echo")}))
-	require.Error(t, h.AddSource("core", []domain.Tool{echo("other")}))
-	require.Error(t, h.AddSource("collision", []domain.Tool{echo("new"), echo("echo")}))
-	require.Error(t, h.AddSource("duplicate", []domain.Tool{echo("dup"), echo("dup")}))
-	require.Error(t, h.AddSource("", nil))
+	require.NoError(t, h.SetSource("core", []domain.Tool{echo("echo")}))
+	require.Error(t, h.SetSource("collision", []domain.Tool{echo("new"), echo("echo")}))
+	require.Error(t, h.SetSource("duplicate", []domain.Tool{echo("dup"), echo("dup")}))
 	for _, schema := range []string{`{"type":"string"}`, `{"type":"object","$ref":"#/$defs/missing"}`} {
 		invalid := echo("invalid")
 		invalid.InputSchema = json.RawMessage(schema)
-		require.Error(t, h.AddSource("invalid", []domain.Tool{invalid}))
+		require.Error(t, h.SetSource("invalid", []domain.Tool{invalid}))
 	}
 	invalid := echo("no handler")
-	require.Error(t, h.AddSource("invalid", []domain.Tool{invalid}))
+	require.Error(t, h.SetSource("invalid", []domain.Tool{invalid}))
 	invalid = echo("nil_handler")
 	invalid.Handler = nil
-	require.Error(t, h.AddSource("invalid", []domain.Tool{invalid}))
+	require.Error(t, h.SetSource("invalid", []domain.Tool{invalid}))
 	c := client(t, endpoint)
 	list, err := c.ListTools(t.Context(), nil)
 	require.NoError(t, err)
 	require.Len(t, list.Tools, 1)
 	strict := echo("strict")
 	strict.InputSchema = json.RawMessage(`{"type":"object","description":"Use plain text.","required":["text"],"properties":{"text":{"type":"string"}},"additionalProperties":false}`)
-	require.NoError(t, h.AddSource("strict", []domain.Tool{strict}))
+	require.NoError(t, h.SetSource("strict", []domain.Tool{strict}))
 	invalidArgs := call(t, c, "strict", map[string]any{"text": 5})
 	require.True(t, invalidArgs.IsError)
 	message := invalidArgs.Content[0].(*mcp.TextContent).Text
@@ -189,7 +187,7 @@ func TestInvalidTokensAndRegistry(t *testing.T) {
 	}
 	badJSON := echo("bad_json")
 	badJSON.Handler = func(context.Context, json.RawMessage) (json.RawMessage, error) { return json.RawMessage("broken"), nil }
-	require.NoError(t, h.AddSource("errors", []domain.Tool{failed, badJSON}))
+	require.NoError(t, h.SetSource("errors", []domain.Tool{failed, badJSON}))
 	require.Equal(t, "test failure", call(t, c, "failed", nil).Content[0].(*mcp.TextContent).Text)
 	require.True(t, call(t, c, "bad_json", nil).IsError)
 	_, err = h.OpenSession("")
@@ -207,7 +205,7 @@ func TestCloseCancelsActiveCall(t *testing.T) {
 		close(canceled)
 		return nil, ctx.Err()
 	}
-	require.NoError(t, h.AddSource("core", []domain.Tool{waiting}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{waiting}))
 	endpoint, err := h.OpenSession("session")
 	require.NoError(t, err)
 	c := client(t, endpoint)
@@ -229,7 +227,7 @@ func TestCloseCancelsActiveCall(t *testing.T) {
 
 func TestConcurrentSessions(t *testing.T) {
 	h := startHub(t)
-	require.NoError(t, h.AddSource("core", []domain.Tool{echo("echo")}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{echo("echo")}))
 	var wg sync.WaitGroup
 	for i := range 12 {
 		key := domain.SessionKey(fmt.Sprintf("session-%d", i))
@@ -267,7 +265,7 @@ func TestStartCancellationDrainsHandlers(t *testing.T) {
 		<-release
 		return json.RawMessage(`{}`), nil
 	}
-	require.NoError(t, h.AddSource("core", []domain.Tool{tool}))
+	require.NoError(t, h.SetSource("core", []domain.Tool{tool}))
 	ep, err := h.OpenSession("session")
 	require.NoError(t, err)
 	c := client(t, ep)

@@ -37,8 +37,8 @@ func ToolSessionFromContext(ctx context.Context) (ToolSession, bool) {
 type ToolHub interface {
 	Start(ctx context.Context) error
 	Shutdown(ctx context.Context) error
-	AddSource(name string, tools []Tool) error
-	ReplaceSource(name string, tools []Tool) error
+	// SetSource replaces all tools that the named source registered before.
+	SetSource(name string, tools []Tool) error
 	OpenSession(key SessionKey) (MCPEndpoint, error)
 	CloseSession(key SessionKey)
 }

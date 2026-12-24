@@ -70,6 +70,7 @@ func TestCheckConfig(t *testing.T) {
 		{"invalid YAML", "log: [", "invalid config: expected a YAML mapping"},
 		{"missing model type", "model: {}", "model.type must be claude, freehand, or agy"},
 		{"missing messaging", "", "messaging requires at least one entry"},
+		{"empty memory path", eventsMessaging + "memory: {dir: ''}", "memory.dir and database.path are required"},
 		{"missing events token", eventsMessaging + "events: {listen: '127.0.0.1:1234', token: {file: missing}}", "events.token: cannot read token file"},
 		{"invalid owner", "messaging: [{name: chat, type: discord, owner: abc, discord: {token: {env: TEST_EVENTS_APP_TOKEN}}}]", "messaging.chat: invalid Discord owner ID"},
 		{"empty user", eventsMessaging + "    trust: {users: ['']}", `messaging entry "slack": accepted user ID must not be empty`},

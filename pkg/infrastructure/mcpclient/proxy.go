@@ -168,9 +168,6 @@ func (m *manager) Connect(ctx context.Context) error {
 				return next(ctx, method, request)
 			}
 		})
-		if err := m.hub.AddSource("external:"+config.Name, nil); err != nil {
-			return err
-		}
 		m.remotes = append(m.remotes, r)
 		if err := r.connect(ctx); err != nil {
 			if r.tokens.err() != nil {
@@ -295,7 +292,7 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 			return json.Marshal(text)
 		}})
 	}
-	return r.hub.ReplaceSource("external:"+r.config.Name, tools)
+	return r.hub.SetSource("external:"+r.config.Name, tools)
 }
 
 func supportsInputRequired(session *mcp.ClientSession) bool {
@@ -459,7 +456,7 @@ func (r *remote) close() error {
 }
 
 func (r *remote) disable(ctx context.Context, notify func()) error {
-	if err := r.hub.ReplaceSource("external:"+r.config.Name, nil); err != nil {
+	if err := r.hub.SetSource("external:"+r.config.Name, nil); err != nil {
 		return err
 	}
 	reason := r.tokens.err().Error()

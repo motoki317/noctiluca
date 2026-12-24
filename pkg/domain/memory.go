@@ -1,10 +1,14 @@
 package domain
 
-import "context"
+import (
+	"context"
+
+	"github.com/motoki317/noctiluca/prompts"
+)
 
 type MemoryStore interface {
 	Dir() string
 	HasRemote(ctx context.Context) (bool, error)
-	List(ctx context.Context, prefix string) ([]string, error)
-	Read(ctx context.Context, path string) (string, error)
+	// PromptFiles returns the non-empty files that every session's prompt contains: those in owner/, then core.md.
+	PromptFiles() ([]prompts.File, error)
 }

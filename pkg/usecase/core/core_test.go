@@ -111,10 +111,7 @@ type fakeHub struct {
 
 func (*fakeHub) Start(ctx context.Context) error { <-ctx.Done(); return nil }
 func (*fakeHub) Shutdown(context.Context) error  { return nil }
-func (f *fakeHub) ReplaceSource(name string, tools []domain.Tool) error {
-	return f.AddSource(name, tools)
-}
-func (f *fakeHub) AddSource(name string, tools []domain.Tool) error {
+func (f *fakeHub) SetSource(name string, tools []domain.Tool) error {
 	if f.sources == nil {
 		f.sources = make(map[string][]domain.Tool)
 	}

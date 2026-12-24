@@ -44,7 +44,7 @@ func TestTool(t *testing.T) {
 		tool.Name, tool.Description = name, description
 		tools = append(tools, tool)
 	}
-	require.NoError(t, h.AddSource("fixture", tools))
+	require.NoError(t, h.SetSource("fixture", tools))
 	endpoint, err := h.OpenSession("test")
 	require.NoError(t, err)
 	done := make(chan error, 1)
@@ -115,7 +115,7 @@ func TestToolSignal(t *testing.T) {
 			h, err := toolhub.New()
 			require.NoError(t, err)
 			started, stopped := make(chan struct{}), make(chan struct{})
-			require.NoError(t, h.AddSource("test", []domain.Tool{{Name: "block", InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
+			require.NoError(t, h.SetSource("test", []domain.Tool{{Name: "block", InputSchema: json.RawMessage(`{"type":"object"}`), Handler: func(ctx context.Context, _ json.RawMessage) (json.RawMessage, error) {
 				close(started)
 				<-ctx.Done()
 				close(stopped)

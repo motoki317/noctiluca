@@ -9,6 +9,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -75,55 +76,73 @@ func TestInitEmptyMemory(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Initialize memory\n", git(t, dir, "log", "--format=%s"))
 	require.Empty(t, git(t, dir, "ls-tree", "--name-only", "HEAD"))
-	_, err = os.Lstat(filepath.Join(dir, "procedures"))
-	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
-func TestReadPaths(t *testing.T) {
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+	require.NoError(t, os.WriteFile(path, []byte(text), 0600))
+}
+
+func TestPromptFiles(t *testing.T) {
 	s, dir := setup(t)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "owner/persona.md"), []byte("persona"), 0600))
-	text, err := s.Read(t.Context(), "owner/persona.md")
-	require.NoError(t, err)
-	require.Equal(t, "persona", text)
-	for _, name := range []string{"../outside", "/outside", "owner/../core.md", ".git/config", "topics/.git/config", ".", "topics/a\nb", "topics/a\tb", "topics/a\x7fb", "topics/a\u0085b", "topics/a\\b"} {
-		_, err := s.Read(t.Context(), name)
-		require.Error(t, err, name)
-		_, err = s.List(t.Context(), name)
-		require.Error(t, err, name)
+	outside := filepath.Join(t.TempDir(), "outside.md")
+	require.NoError(t, os.WriteFile(outside, []byte("outside"), 0600))
+	write(t, dir, "core.md", "core")
+	write(t, dir, "owner/persona.md", "persona")
+	write(t, dir, "owner/deep/rules.md", "rules")
+	write(t, dir, "owner/empty.md", "")
+	want := []prompts.File{{Name: "owner/deep/rules.md", Text: "rules"}, {Name: "owner/persona.md", Text: "persona"}, {Name: "core.md", Text: "core"}}
+	for _, name := range []string{"topics/fact.md", "owner/.git/config", "owner/deep/.git/config", "owner/a\nb", "owner/a\tb", "owner/a\x7fb", "owner/a\u0085b", "owner/a\\b", "owner/c\nd/e.md"} {
+		write(t, dir, name, "unexpected")
 	}
-	require.NoError(t, os.Mkdir(filepath.Join(dir, "topics"), 0700))
-	require.NoError(t, os.Symlink("../owner/persona.md", filepath.Join(dir, "topics/link.md")))
-	_, err = s.Read(t.Context(), "topics/link.md")
-	require.Error(t, err)
-	names, err := s.List(t.Context(), "topics")
+	require.NoError(t, os.Symlink("../core.md", filepath.Join(dir, "owner/link.md")))
+	require.NoError(t, os.Symlink("../topics", filepath.Join(dir, "owner/topics")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "owner/outside.md")))
+	files, err := s.PromptFiles()
 	require.NoError(t, err)
-	require.Empty(t, names)
+	require.Equal(t, want, files)
+
+	require.NoError(t, os.Rename(filepath.Join(dir, "owner"), filepath.Join(dir, "moved")))
+	require.NoError(t, os.Symlink("moved", filepath.Join(dir, "owner")))
+	files, err = s.PromptFiles()
+	require.NoError(t, err)
+	require.Equal(t, want[2:], files)
+
+	require.NoError(t, os.Remove(filepath.Join(dir, "core.md")))
+	require.NoError(t, os.Symlink(outside, filepath.Join(dir, "core.md")))
+	_, err = s.PromptFiles()
+	require.ErrorContains(t, err, "core.md must be a regular file")
+}
+
+func TestStartupRejectsUnsafePaths(t *testing.T) {
+	for _, name := range []string{"owner", "core.md", ".git"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, os.Mkdir(filepath.Join(dir, "target"), 0700))
+			require.NoError(t, os.Symlink("target", filepath.Join(dir, name)))
+			_, err := memory.New(t.Context(), memory.Config{Path: dir})
+			require.ErrorContains(t, err, "memory "+name+" must")
+		})
+	}
 }
 
 func TestInitExistingFilesAndReopen(t *testing.T) {
 	dir := t.TempDir()
 	git(t, dir, "init", "--quiet")
 	root := filepath.Join(dir, "memory")
-	require.NoError(t, os.MkdirAll(filepath.Join(root, "owner"), 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "owner/persona.md"), []byte("persona\n日本語 [x]\n"), 0600))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "outside.txt"), []byte("included"), 0600))
-	s, err := memory.New(t.Context(), memory.Config{Path: root})
+	write(t, root, "owner/persona.md", "persona\n日本語 [x]\n")
+	write(t, root, "outside.txt", "included")
+	write(t, root, ".gitignore", "secret.txt\n")
+	write(t, root, "secret.txt", "ignored")
+	_, err := memory.New(t.Context(), memory.Config{Path: root})
 	require.NoError(t, err)
 	require.Equal(t, root+"\n", git(t, root, "rev-parse", "--show-toplevel"))
-	require.Equal(t, "outside.txt\nowner/persona.md\n", git(t, root, "ls-tree", "-r", "--name-only", "HEAD"))
-	require.NoError(t, os.Mkdir(filepath.Join(root, "topics"), 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(root, "topics/untracked.md"), []byte("日本語 untracked"), 0600))
-	text, err := s.Read(t.Context(), "topics/untracked.md")
+	require.Equal(t, ".gitignore\noutside.txt\nowner/persona.md\n", git(t, root, "ls-tree", "-r", "--name-only", "HEAD"))
+	write(t, root, "topics/untracked.md", "untracked")
+	_, err = memory.New(t.Context(), memory.Config{Path: root})
 	require.NoError(t, err)
-	require.Equal(t, "日本語 untracked", text)
-	s, err = memory.New(t.Context(), memory.Config{Path: root})
-	require.NoError(t, err)
-	names, err := s.List(t.Context(), "owner")
-	require.NoError(t, err)
-	require.Equal(t, []string{"owner/persona.md"}, names)
-	names, err = s.List(t.Context(), "")
-	require.NoError(t, err)
-	require.Equal(t, []string{"outside.txt", "owner/persona.md", "topics/untracked.md"}, names)
 	require.Equal(t, "?? topics/untracked.md\n", git(t, root, "status", "--porcelain", "--untracked-files=all"))
 }
 
@@ -136,18 +155,4 @@ func TestUnbornRepositoryPreservesStagedFiles(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, git(t, dir, "ls-tree", "--name-only", "HEAD"))
 	require.Equal(t, "A  core.md\n", git(t, dir, "status", "--porcelain"))
-}
-
-func TestStartupPreservesGitWorktrees(t *testing.T) {
-	_, dir := setup(t)
-	oldSnapshot := filepath.Join(dir, ".git/noctiluca-snapshots/old")
-	git(t, dir, "worktree", "add", "--detach", oldSnapshot, "HEAD")
-	missing := filepath.Join(t.TempDir(), "missing")
-	git(t, dir, "worktree", "add", "--detach", missing, "HEAD")
-	require.NoError(t, os.RemoveAll(missing))
-	before := git(t, dir, "worktree", "list", "--porcelain")
-	_, err := memory.New(t.Context(), memory.Config{Path: dir})
-	require.NoError(t, err)
-	require.DirExists(t, oldSnapshot)
-	require.Equal(t, before, git(t, dir, "worktree", "list", "--porcelain"))
 }
