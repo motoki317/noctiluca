@@ -275,6 +275,13 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 		conversations = append([]domain.Conversation{{Ref: Conversation(a.name, dm.ID().String(), ""), Direct: true}}, conversations...)
 	}
 	var retries retry.Budget
+	threads, err := a.history.ListThreads(ctx, a.name, time.Now().Add(-backfillWindow))
+	if err != nil {
+		a.warnLookup(ctx, 0, 0, &lookupError{"ListThreads", err})
+	}
+	for _, ref := range threads {
+		conversations = append(conversations, domain.Conversation{Ref: ref})
+	}
 	seen := make(map[domain.ConversationRef]bool)
 	for _, conversation := range conversations {
 		ref := conversation.Ref
@@ -291,8 +298,8 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 			return err
 		})
 		if err != nil {
-			channel, _, _ := a.destination(ref)
-			a.warnLookup(ctx, channel, 0, err)
+			channel, thread, _ := a.destination(ref)
+			a.warnLookup(ctx, channel, thread, err)
 			continue
 		}
 		for _, event := range events {
@@ -319,22 +326,36 @@ func httpStatus(err error) int {
 }
 
 func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRef) ([]domain.InboundEvent, error) {
-	channel, _, err := a.destination(ref)
+	channel, thread, err := a.destination(ref)
 	if err != nil {
 		return nil, err
 	}
-	location, err := a.location(ctx, channel)
-	if err != nil {
-		return nil, err
-	}
-	if location.thread != nil {
-		return nil, nil
+	if thread != 0 {
+		channel = thread
+	} else {
+		location, err := a.location(ctx, channel)
+		if err != nil {
+			return nil, err
+		}
+		if location.thread != nil {
+			return nil, nil
+		}
 	}
 	oldest := time.Now().Add(-backfillWindow)
 	since := oldest
 	last, err := a.history.LatestMessageTime(ctx, ref)
 	if err != nil {
 		return nil, &lookupError{"LatestMessageTime", err}
+	}
+	if thread != 0 && last.IsZero() {
+		// Posts from before the agent's first send were not for it. Replies between its sends were.
+		sent, err := a.history.ListOutbound(ctx, ref, backfillLimit)
+		if err != nil {
+			return nil, &lookupError{"ListOutbound", err}
+		}
+		if len(sent) > 0 {
+			last = sent[len(sent)-1].SentAt
+		}
 	}
 	if last.After(since) {
 		since = last
