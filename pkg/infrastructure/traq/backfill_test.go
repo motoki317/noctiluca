@@ -182,8 +182,7 @@ func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		a, err := newAdapter("team", Config{Origin: "https://example.org", AccessToken: "test-token"}, &historyFake{})
-		require.NoError(t, err)
+		a := newAdapter("team", Config{Origin: "https://example.org", AccessToken: "test-token"}, &historyFake{})
 		a.self = "bot"
 		at := time.Now().Add(-time.Minute)
 		calls := make(map[string]int)

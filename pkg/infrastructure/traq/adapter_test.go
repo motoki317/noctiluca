@@ -90,8 +90,7 @@ func apiAdapter(t *testing.T, handler http.HandlerFunc) *adapter {
 		handler(w, r)
 	}))
 	t.Cleanup(server.Close)
-	a, err := newAdapter("team", Config{Origin: server.URL, AccessToken: "test-token"}, &historyFake{})
-	require.NoError(t, err)
+	a := newAdapter("team", Config{Origin: server.URL, AccessToken: "test-token"}, &historyFake{})
 	a.self = "bot"
 	return a
 }
@@ -383,22 +382,6 @@ func TestHistoryFailureAfterPost(t *testing.T) {
 	a.history.(*historyFake).err = errors.New("storage failed")
 	_, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "hi"})
 	require.EqualError(t, err, "posted to traQ but history recording failed")
-}
-
-func TestConstructorValidation(t *testing.T) {
-	for _, origin := range []string{"", "ftp://example.org", "https://user:pass@example.org", "https://example.org/path", "https://example.org?query", "https://example.org#fragment"} {
-		_, err := newAdapter("team", Config{Origin: origin, AccessToken: "token"}, &historyFake{})
-		require.Error(t, err)
-	}
-	for _, tc := range []struct {
-		name, token string
-		history     domain.EventRepository
-	}{
-		{"Bad", "token", &historyFake{}}, {"team", "", &historyFake{}}, {"team", "token", nil},
-	} {
-		_, err := newAdapter(tc.name, Config{Origin: "https://example.org", AccessToken: tc.token}, tc.history)
-		require.Error(t, err)
-	}
 }
 
 func TestToolPermissionsAndSendSchema(t *testing.T) {

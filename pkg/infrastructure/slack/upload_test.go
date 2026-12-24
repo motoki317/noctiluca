@@ -160,8 +160,7 @@ func TestBroadcastUpload(t *testing.T) {
 				require.NoError(t, err)
 				defer db.Close()
 				history := repository.NewEventRepository(db)
-				a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", UserToken: "xoxp-test"}, history, sdk.OptionAPIURL("https://example.test/"), sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(handler)}))
-				require.NoError(t, err)
+				a := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", UserToken: "xoxp-test"}, history, sdk.OptionAPIURL("https://example.test/"), sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(handler)}))
 				ctx := t.Context()
 				if tc.cancelAfter != 0 {
 					var cancel context.CancelFunc
@@ -266,8 +265,7 @@ func TestUploadWaitsForShare(t *testing.T) {
 				db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 				require.NoError(t, err)
 				defer db.Close()
-				a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test"}, repository.NewEventRepository(db), sdk.OptionAPIURL("https://example.test/"), sdk.OptionHTTPClient(&http.Client{Transport: handler}))
-				require.NoError(t, err)
+				a := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test"}, repository.NewEventRepository(db), sdk.OptionAPIURL("https://example.test/"), sdk.OptionHTTPClient(&http.Client{Transport: handler}))
 				_, err = a.sendTool(t.Context(), toolInput{Channel: "DTEST", Paths: []string{path}})
 				if name == "timeout" {
 					require.ErrorContains(t, err, "deadline exceeded")

@@ -3,7 +3,6 @@ package traq
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -51,19 +50,7 @@ type adapter struct {
 	snapshots          map[string]map[string]time.Time
 }
 
-func newAdapter(name string, config Config, history domain.EventRepository) (*adapter, error) {
-	if !domain.ValidMessagingName(name) {
-		return nil, errors.New("invalid messaging entry name")
-	}
-	if err := ValidateOrigin(config.Origin); err != nil {
-		return nil, fmt.Errorf("traQ origin %w", err)
-	}
-	if config.AccessToken == "" {
-		return nil, errors.New("access token is required for traQ")
-	}
-	if history == nil {
-		return nil, errors.New("history repository is required for traQ")
-	}
+func newAdapter(name string, config Config, history domain.EventRepository) *adapter {
 	config.Origin = strings.TrimRight(config.Origin, "/")
 	client := http.Client{Timeout: 30 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	settings := sdk.NewConfiguration()
@@ -77,7 +64,7 @@ func newAdapter(name string, config Config, history domain.EventRepository) (*ad
 	fileClient.Timeout, fileClient.Transport = 0, transport
 	fileSettings := *settings
 	fileSettings.HTTPClient = &fileClient
-	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), files: sdk.NewAPIClient(&fileSettings), history: history, snapshots: make(map[string]map[string]time.Time)}, nil
+	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), files: sdk.NewAPIClient(&fileSettings), history: history, snapshots: make(map[string]map[string]time.Time)}
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)

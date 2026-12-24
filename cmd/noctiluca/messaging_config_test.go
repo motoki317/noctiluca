@@ -89,6 +89,10 @@ func TestTraQOriginValidation(t *testing.T) {
 		{"https://chat.example.org", true},
 		{"https://user:password@chat.example.org", false},
 		{"https://chat.example.org?token=sensitive-token", false},
+		{"https://", false},
+		{"ftp://chat.example.org", false},
+		{"https://chat.example.org/path", false},
+		{"https://chat.example.org#fragment", false},
 	} {
 		t.Run(tc.origin, func(t *testing.T) {
 			c, err := loadConfig(writeConfig(t, fmt.Sprintf(`messaging:

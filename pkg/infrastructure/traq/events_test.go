@@ -265,8 +265,7 @@ func TestRevokedTokenBacksOff(t *testing.T) {
 	for _, refused := range []string{"/api/v3/users/me", "/api/v3/bots/ws"} {
 		t.Run(refused, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				a, err := newAdapter("team", Config{Origin: "http://traq.example", AccessToken: "test-token"}, &historyFake{})
-				require.NoError(t, err)
+				a := newAdapter("team", Config{Origin: "http://traq.example", AccessToken: "test-token"}, &historyFake{})
 				var attempts atomic.Int32
 				a.api.GetConfig().HTTPClient.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 					require.Equal(t, "/api/v3/users/me", r.URL.Path)

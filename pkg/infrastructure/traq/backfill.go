@@ -29,13 +29,11 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 	if err != nil {
 		a.warnLookup(ctx, "list traQ backfill conversations", err)
 	}
-	if a.config.Owner != "" {
-		ref, err := a.DirectMessage(ctx, a.config.Owner)
-		if err != nil {
-			a.warnLookup(ctx, "resolve traQ direct message", err, "user_id", a.config.Owner)
-		} else {
-			conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
-		}
+	ref, err := a.DirectMessage(ctx, a.config.Owner)
+	if err != nil {
+		a.warnLookup(ctx, "resolve traQ direct message", err, "user_id", a.config.Owner)
+	} else {
+		conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
 	}
 	oldest := time.Now().Add(-backfillWindow)
 	targets := make([]backfillTarget, 0, len(conversations))

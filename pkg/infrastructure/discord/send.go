@@ -13,8 +13,8 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-func New(name string, config Config, history domain.EventRepository, options ...rest.ClientConfigOpt) (domain.MessagingAdapter, error) {
-	return newAdapter(name, config, history, options...)
+func New(name string, config Config, history domain.EventRepository) (domain.MessagingAdapter, error) {
+	return newAdapter(name, config, history)
 }
 
 func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (string, error) {

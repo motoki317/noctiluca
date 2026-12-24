@@ -90,11 +90,11 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		case "slack":
 			slackConfig := run.tokens[i].Slack
 			slackConfig.Owner = instance.Owner
-			adapter, err = slack.New(instance.Name, slackConfig, events, slackOptions...)
+			adapter = slack.New(instance.Name, slackConfig, events, slackOptions...)
 		case "discord":
 			adapter, err = discord.New(instance.Name, discord.Config{Token: run.tokens[i].DiscordToken, Owner: instance.Owner, NeedGroups: needsGroups(trust, rules)}, events)
 		case "traq":
-			adapter, err = traq.New(instance.Name, traq.Config{Origin: instance.TraQ.Origin, AccessToken: run.tokens[i].TraQAccessToken, Owner: instance.Owner}, events)
+			adapter = traq.New(instance.Name, traq.Config{Origin: instance.TraQ.Origin, AccessToken: run.tokens[i].TraQAccessToken, Owner: instance.Owner}, events)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("messaging.%s: %w", instance.Name, err)

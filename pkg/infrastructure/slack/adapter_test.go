@@ -44,8 +44,7 @@ func apiInstance(t *testing.T, name string, handler http.HandlerFunc, user bool)
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	a, err := newAdapter(name, config, storedHistory{repository.NewEventRepository(db), repository.NewInboxRepository(db)}, sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
-	require.NoError(t, err)
+	a := newAdapter(name, config, storedHistory{repository.NewEventRepository(db), repository.NewInboxRepository(db)}, sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
 	return a
 }
 

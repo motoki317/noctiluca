@@ -54,7 +54,7 @@ type payload struct {
 
 var errReconnect = errors.New("traQ WebSocket disconnected")
 
-func New(name string, config Config, history domain.EventRepository) (domain.MessagingAdapter, error) {
+func New(name string, config Config, history domain.EventRepository) domain.MessagingAdapter {
 	return newAdapter(name, config, history)
 }
 

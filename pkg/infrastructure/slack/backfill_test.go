@@ -366,7 +366,7 @@ func TestConnectedBackfillPrecedesLive(t *testing.T) {
 		db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 		require.NoError(t, err)
 		defer db.Close()
-		a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", Owner: "UOWNER"}, repository.NewEventRepository(db),
+		a := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", Owner: "UOWNER"}, repository.NewEventRepository(db),
 			sdk.OptionAPIURL("https://example.test/"),
 			sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -386,7 +386,6 @@ func TestConnectedBackfillPrecedesLive(t *testing.T) {
 					t.Errorf("unexpected API %s", r.URL.Path)
 				}
 			})}))
-		require.NoError(t, err)
 		stream := make(chan socketmode.Event, 1)
 		acks := make(chan string, 1)
 		a.socketEvents = stream

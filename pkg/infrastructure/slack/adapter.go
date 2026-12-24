@@ -56,20 +56,11 @@ type adapter struct {
 	ack                func(context.Context, string, any) error
 }
 
-func New(name string, config Config, history domain.EventRepository, options ...sdk.Option) (domain.MessagingAdapter, error) {
+func New(name string, config Config, history domain.EventRepository, options ...sdk.Option) domain.MessagingAdapter {
 	return newAdapter(name, config, history, options...)
 }
 
-func newAdapter(name string, config Config, history domain.EventRepository, options ...sdk.Option) (*adapter, error) {
-	if !domain.ValidMessagingName(name) {
-		return nil, errors.New("invalid messaging entry name")
-	}
-	if config.AppToken == "" || config.BotToken == "" {
-		return nil, errors.New("app and bot tokens are required for Slack")
-	}
-	if history == nil {
-		return nil, errors.New("history repository is required for Slack")
-	}
+func newAdapter(name string, config Config, history domain.EventRepository, options ...sdk.Option) *adapter {
 	// A stalled response would hold the serial event loop. Unlike http.Client.Timeout, this leaves file transfers unlimited.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 30 * time.Second
@@ -81,7 +72,7 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 		reader = sdk.New(config.UserToken, options...)
 	}
 	socket := socketmode.New(bot)
-	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}, nil
+	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
 }
 
 func (a *adapter) Start(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {

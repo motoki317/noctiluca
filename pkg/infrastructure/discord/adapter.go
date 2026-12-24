@@ -55,12 +55,6 @@ type adapter struct {
 }
 
 func newAdapter(name string, config Config, history domain.EventRepository, options ...rest.ClientConfigOpt) (*adapter, error) {
-	if !domain.ValidMessagingName(name) {
-		return nil, errors.New("invalid messaging entry name")
-	}
-	if config.Token == "" || history == nil {
-		return nil, errors.New("token and history repository required for Discord")
-	}
 	ownerID, err := ParseOwnerID(config.Owner)
 	if err != nil {
 		return nil, err

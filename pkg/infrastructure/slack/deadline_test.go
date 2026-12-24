@@ -33,8 +33,7 @@ func pipeAdapter(t *testing.T, serve func(net.Conn, *http.Request)) *adapter {
 		}()
 		return client, nil
 	}}
-	a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", UserToken: "xoxp-test"}, struct{ domain.EventRepository }{}, sdk.OptionAPIURL("http://slack.test/"))
-	require.NoError(t, err)
+	a := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", UserToken: "xoxp-test"}, struct{ domain.EventRepository }{}, sdk.OptionAPIURL("http://slack.test/"))
 	return a
 }
 

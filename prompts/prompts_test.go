@@ -38,12 +38,10 @@ func (c *catalog) AddSource(source string, tools []domain.Tool) error {
 
 func TestRegisteredToolsMatchFiles(t *testing.T) {
 	events := repository.NewEventRepository(nil)
-	s, err := slack.New("slack", slack.Config{AppToken: "app", BotToken: "bot"}, events)
-	require.NoError(t, err)
+	s := slack.New("slack", slack.Config{AppToken: "app", BotToken: "bot"}, events)
 	d, err := discord.New("discord", discord.Config{Token: "bot", Owner: "1"}, events)
 	require.NoError(t, err)
-	q, err := traq.New("traq", traq.Config{Origin: "https://example.org", AccessToken: "bot"}, events)
-	require.NoError(t, err)
+	q := traq.New("traq", traq.Config{Origin: "https://example.org", AccessToken: "bot"}, events)
 	hub := &catalog{}
 	entries := []core.Messaging{
 		{Name: "slack", Adapter: s},

@@ -61,12 +61,7 @@ func (a *adapter) ownerChannel(ctx context.Context) string {
 			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
 			return ""
 		}
-		channel, _, err := a.destination(ref)
-		if err != nil {
-			slog.WarnContext(ctx, "Invalid owner DM for tool notes", "messaging", a.name, "error", err)
-			return ""
-		}
-		a.ownerDM = channel
+		_, a.ownerDM, _, _ = domain.ParseConversationRef(ref)
 	}
 	return a.ownerDM
 }
