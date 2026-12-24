@@ -2,7 +2,6 @@ package mcpclient
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,7 +63,7 @@ func (s *tokenSource) tokenLocked() (*oauth2.Token, error) {
 		return nil, errors.New("MCP token refresh failed; retry later")
 	}
 	scopes := grantedScopes(token, s.registration.OAuth.Scopes)
-	if s.saved == nil || token.AccessToken != s.saved.AccessToken || token.RefreshToken != s.saved.RefreshToken || !token.Expiry.Equal(s.saved.Expiry) || token.TokenType != s.saved.TokenType || !slices.Equal(scopes, s.registration.OAuth.Scopes) {
+	if token.AccessToken != s.saved.AccessToken || token.RefreshToken != s.saved.RefreshToken || !token.Expiry.Equal(s.saved.Expiry) || token.TokenType != s.saved.TokenType || !slices.Equal(scopes, s.registration.OAuth.Scopes) {
 		reg := s.registration
 		reg.OAuth.Scopes = scopes
 		stored, err := encodeToken(reg, token)
@@ -154,12 +153,6 @@ func restoreTokens(ctx context.Context, config ServerConfig, repository domain.O
 		return nil, domain.ErrNotFound
 	}
 	token := &oauth2.Token{AccessToken: stored.AccessToken, TokenType: stored.TokenType, RefreshToken: stored.RefreshToken, Expiry: stored.Expiry}
-	if reg.Audience == "" {
-		reg.Audience = reg.Resource
-	}
-	if reg.LoginID == "" {
-		reg.LoginID = fmt.Sprintf("%x", sha256.Sum256(stored.Registration))
-	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, oauthHTTPClient(config.URL))
 	return &tokenSource{ctx: ctx, repository: repository, server: config.Name, registration: reg, source: refreshSource(ctx, &reg.OAuth, token, reg.Audience), saved: token, stored: stored, failed: make(chan struct{})}, nil
 }
