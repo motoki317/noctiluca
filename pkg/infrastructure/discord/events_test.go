@@ -1,7 +1,9 @@
 package discord
 
 import (
+	"cmp"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +25,17 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
+
+type storedHistory struct {
+	domain.EventRepository
+	domain.InboxRepository
+}
+
+func save(t *testing.T, a *adapter, event domain.InboundEvent) {
+	t.Helper()
+	_, err := a.history.(storedHistory).Receive(t.Context(), event, domain.InboxItem{SourceKey: cmp.Or(event.SourceKey, rand.Text()), Lane: domain.LaneConversation})
+	require.NoError(t, err)
+}
 
 func testAdapter(t *testing.T, config Config, handle func(http.ResponseWriter, *http.Request) bool) *adapter {
 	t.Helper()
@@ -57,7 +70,7 @@ func testAdapter(t *testing.T, config Config, handle func(http.ResponseWriter, *
 	t.Cleanup(server.Close)
 	config.Token = "fake-token"
 	config.Owner = "200"
-	a, err := newAdapter("chat", config, repository.NewEventRepository(db), rest.WithURL(server.URL), rest.WithHTTPClient(server.Client()))
+	a, err := newAdapter("chat", config, storedHistory{repository.NewEventRepository(db), repository.NewInboxRepository(db)}, rest.WithURL(server.URL), rest.WithHTTPClient(server.Client()))
 	require.NoError(t, err)
 	a.self.Store(100)
 	t.Cleanup(func() { require.NoError(t, a.Shutdown(context.Background())) })
@@ -76,10 +89,10 @@ func seedConversations(t *testing.T, a *adapter, channels ...string) {
 	t.Helper()
 	for _, channel := range channels {
 		accepted := true
-		require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
-			Kind: domain.InboundEventMessage, Conversation: Conversation(a.name, channel, ""), Accepted: &accepted,
+		save(t, a, domain.InboundEvent{
+			Kind: domain.InboundEventMessage, Conversation: domain.NewConversationRef(a.name, channel, ""), Accepted: &accepted,
 			Sender: domain.Sender{ID: "200", Kind: domain.SenderHuman}, Text: "stored message", ReceivedAt: time.Now().Add(-25 * time.Hour),
-		}))
+		})
 	}
 }
 
@@ -121,7 +134,7 @@ func TestMessagesAndThreadParticipation(t *testing.T) {
 			}
 			require.NotNil(t, e)
 			assert.Equal(t, "chat:m:600", e.SourceKey)
-			assert.Equal(t, Conversation("chat", m.ChannelID.String(), "600"), e.MessageRef)
+			assert.Equal(t, domain.NewConversationRef("chat", m.ChannelID.String(), "600"), e.MessageRef)
 			assert.False(t, e.Direct)
 			assert.Equal(t, mode == "mention", e.MentionsMe)
 			if m.ChannelID == 300 {
@@ -146,9 +159,10 @@ func TestEditsDeletesAndReactions(t *testing.T) {
 		return false
 	})
 	var events []domain.InboundEvent
-	consume := func(ctx context.Context, e domain.InboundEvent) error {
+	consume := func(_ context.Context, e domain.InboundEvent) error {
 		events = append(events, e)
-		return a.history.SaveInbound(ctx, e)
+		save(t, a, e)
+		return nil
 	}
 	require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageUpdate{Message: sdk.Message{ID: 600, ChannelID: 400}}, consume))
 	require.Empty(t, events)
@@ -216,7 +230,7 @@ func TestBackfillCursorCapsAndKeys(t *testing.T) {
 	live, err := a.message(t.Context(), message(snowflake.New(now), 400), false)
 	require.NoError(t, err)
 	assert.Equal(t, live.SourceKey, got[199].SourceKey)
-	require.NoError(t, a.history.SaveInbound(t.Context(), got[198]))
+	save(t, a, got[198])
 	got = nil
 	pages = 0
 	require.NoError(t, a.backfill(t.Context(), consume))
@@ -287,7 +301,10 @@ func TestGatewayStartShutdown(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	a.gatewayOptions = []gateway.ConfigOpt{gateway.WithURL("ws" + strings.TrimPrefix(server.URL, "http")), gateway.WithCompression(gateway.CompressionNone)}
+	a.createGateway = func(token string, listener gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+		opts = append(opts, gateway.WithURL("ws"+strings.TrimPrefix(server.URL, "http")), gateway.WithCompression(gateway.CompressionNone))
+		return gateway.New(token, listener, closed, opts...)
+	}
 	consumed := make(chan struct{}, 1)
 	done := make(chan error, 1)
 	go func() {

@@ -25,16 +25,15 @@ func TestChoiceLimits(t *testing.T) {
 	require.Len(t, b.Elements.ElementSet, 5)
 	require.Equal(t, label, b.Elements.ElementSet[4].(*sdk.ButtonBlockElement).Text.Text)
 	a := apiAdapter(t, func(_ http.ResponseWriter, r *http.Request) { t.Errorf("invalid choice called %s", r.URL.Path) }, false)
-	_, err = a.sendTool(t.Context(), toolInput{Channel: "C", Text: strings.Repeat("界", 12001), Choices: labels{"A"}})
-	require.ErrorContains(t, err, "12000")
-	for _, tc := range []struct{ args, want string }{
-		{`"choices":null`, "list of strings"}, {`"choices":[1]`, "list of strings"},
-		{`"choices":[]`, "1 to 5"}, {`"choices":["1","2","3","4","5","6"]`, "1 to 5"},
-		{`"choices":["  "]`, "nonblank"}, {`"choices":["` + label + `x"]`, "75 characters"},
-		{`"choices":[" "],"paths":["file"]`, "nonblank"},
-	} {
-		_, err := namedTool(t, a, "slack_send").Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose @peer",`+tc.args+`}`))
-		require.ErrorContains(t, err, tc.want)
+	send := namedTool(t, a, "slack_send")
+	for _, args := range []string{`"choices":["  "]`, `"choices":[" "],"paths":["file"]`} {
+		_, err := send.Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose @peer",`+args+`}`))
+		require.ErrorContains(t, err, "nonblank")
+	}
+	schema := inputSchema(t, send)
+	require.NoError(t, schema.Validate(map[string]any{"channel": "C", "choices": []any{"1", "2", "3", "4", label}}))
+	for _, choices := range []any{nil, []any{1}, []any{}, []any{"1", "2", "3", "4", "5", "6"}, []any{label + "x"}} {
+		require.Error(t, schema.Validate(map[string]any{"channel": "C", "choices": choices}))
 	}
 }
 
@@ -124,8 +123,8 @@ func TestChoiceLifecycle(t *testing.T) {
 				assert.Equal(t, domain.SenderHuman, e.Sender.Kind)
 				assert.Equal(t, domain.InboundEventMessage, e.Kind)
 				assert.Equal(t, "slack:choice:"+tc.channel+":2.0", e.SourceKey)
-				assert.Equal(t, Conversation("slack", tc.channel, tc.wantThread), e.Conversation)
-				assert.Equal(t, Conversation("slack", tc.channel, ""), e.Parent)
+				assert.Equal(t, domain.NewConversationRef("slack", tc.channel, tc.wantThread), e.Conversation)
+				assert.Equal(t, domain.NewConversationRef("slack", tc.channel, ""), e.Parent)
 				assert.Equal(t, tc.channel == "D1", e.Direct)
 				assert.False(t, e.MentionsMe)
 				assert.NotEqual(t, e.MessageRef, e.Conversation)

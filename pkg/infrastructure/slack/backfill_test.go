@@ -53,10 +53,10 @@ func TestBackfillTargets(t *testing.T) {
 		{"slack:COLD:", now.Add(-25 * time.Hour)},
 		{"slack:COLD:1.000001", now.Add(-3 * time.Hour)},
 	} {
-		require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+		save(t, a, domain.InboundEvent{
 			Kind: domain.InboundEventMessage, Conversation: entry.ref, ReceivedAt: entry.at, Accepted: &accepted,
 			Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman},
-		}))
+		})
 	}
 	require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: "slack:CSENT:2.000001", SentAt: now}))
 	require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: "slack:COLD:1.000001", SentAt: now.Add(-2 * time.Hour)}))
@@ -71,7 +71,7 @@ func TestBackfillTargets(t *testing.T) {
 		"slack:COLD:1.000001": now.Add(-3 * time.Hour), "slack:CSENT:2.000001": now,
 	}
 	for _, target := range targets {
-		ref := Conversation(a.name, target.channel, target.thread)
+		ref := domain.NewConversationRef(a.name, target.channel, target.thread)
 		at, ok := want[ref]
 		require.True(t, ok, ref)
 		if at.IsZero() {
@@ -231,7 +231,7 @@ func TestBackfillThreadFilters(t *testing.T) {
 				}
 			}, false)
 			a.selfUser = "USELF"
-			ref := Conversation(a.name, "CTEST", root)
+			ref := domain.NewConversationRef(a.name, "CTEST", root)
 			require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: ref, SentAt: at}))
 			var got []domain.InboundEvent
 			require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
@@ -243,7 +243,7 @@ func TestBackfillThreadFilters(t *testing.T) {
 			if joined {
 				require.Len(t, got, 1)
 				require.Equal(t, ref, got[0].Conversation)
-				require.Equal(t, Conversation(a.name, "CTEST", message.Timestamp), got[0].MessageRef)
+				require.Equal(t, domain.NewConversationRef(a.name, "CTEST", message.Timestamp), got[0].MessageRef)
 				require.Equal(t, "slack:m:CTEST:"+message.Timestamp, got[0].SourceKey)
 			} else {
 				require.Empty(t, got)
@@ -366,7 +366,7 @@ func TestConnectedBackfillPrecedesLive(t *testing.T) {
 		db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "history.db")})
 		require.NoError(t, err)
 		defer db.Close()
-		a, err := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", Owner: "UOWNER"}, repository.NewEventRepository(db),
+		a := newAdapter("slack", Config{AppToken: "xapp-test", BotToken: "xoxb-test", Owner: "UOWNER"}, repository.NewEventRepository(db),
 			sdk.OptionAPIURL("https://example.test/"),
 			sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
@@ -386,7 +386,6 @@ func TestConnectedBackfillPrecedesLive(t *testing.T) {
 					t.Errorf("unexpected API %s", r.URL.Path)
 				}
 			})}))
-		require.NoError(t, err)
 		stream := make(chan socketmode.Event, 1)
 		acks := make(chan string, 1)
 		a.socketEvents = stream
@@ -472,7 +471,7 @@ func TestChannelJoinBackfill(t *testing.T) {
 			require.Len(t, got, 1)
 			require.Equal(t, 1, reads)
 			require.Equal(t, domain.InboundEventMessage, got[0].Kind)
-			require.Equal(t, Conversation(a.name, "CTEST", ""), got[0].Conversation)
+			require.Equal(t, domain.NewConversationRef(a.name, "CTEST", ""), got[0].Conversation)
 			require.Equal(t, mention.Text, got[0].Text)
 			require.True(t, got[0].MentionsMe)
 		})
@@ -573,11 +572,11 @@ func TestBackfillThreadCursor(t *testing.T) {
 				backfillPage(t, w, replies, false, "")
 			}, false)
 			a.SetConversationFilter(func(domain.ConversationRef) bool { return false })
-			ref := Conversation(a.name, "CTEST", root)
+			ref := domain.NewConversationRef(a.name, "CTEST", root)
 			for _, minute := range tc.inbound {
-				require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+				save(t, a, domain.InboundEvent{
 					Kind: domain.InboundEventMessage, Conversation: ref, Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
-				}))
+				})
 			}
 			for _, minute := range []int{10, 30} {
 				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: ref, SentAt: at(minute)}))

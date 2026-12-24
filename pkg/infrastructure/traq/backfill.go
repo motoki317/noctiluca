@@ -18,33 +18,25 @@ const (
 	backfillLimit  = 200
 )
 
-type backfillTarget struct {
-	channel string
-	direct  bool
-	since   time.Time
-}
-
-func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
+func (a *adapter) backfill(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
 	conversations, err := a.history.ListConversations(ctx, a.name)
 	if err != nil {
 		a.warnLookup(ctx, "list traQ backfill conversations", err)
 	}
-	if a.config.Owner != "" {
-		ref, err := a.DirectMessage(ctx, a.config.Owner)
-		if err != nil {
-			a.warnLookup(ctx, "resolve traQ direct message", err, "user_id", a.config.Owner)
-		} else {
-			conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
-		}
+	ref, err := a.DirectMessage(ctx, a.config.Owner)
+	if err != nil {
+		a.warnLookup(ctx, "resolve traQ direct message", err, "user_id", a.config.Owner)
+	} else {
+		conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
 	}
 	oldest := time.Now().Add(-backfillWindow)
-	targets := make([]backfillTarget, 0, len(conversations))
 	seen := make(map[domain.ConversationRef]bool)
+	var retries retry.Budget
 	for _, conversation := range conversations {
-		ref := conversation.Ref
 		if ctx.Err() != nil {
-			break
+			return errReconnect
 		}
+		ref := conversation.Ref
 		if seen[ref] {
 			continue
 		}
@@ -63,27 +55,11 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 		if last.After(since) {
 			since = last
 		}
-		targets = append(targets, backfillTarget{channel: channel, direct: conversation.Direct, since: since})
-	}
-	return targets
-}
-
-func transient(err error) bool {
-	failure, ok := errors.AsType[*lookupError](err)
-	return ok && retry.Transient(failure.status, err)
-}
-
-func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consume func(context.Context, domain.InboundEvent) error) error {
-	var retries retry.Budget
-	for _, target := range targets {
-		if ctx.Err() != nil {
-			return errReconnect
-		}
-		botInChannel := target.direct
-		if !target.direct {
+		botInChannel := conversation.Direct
+		if !conversation.Direct {
 			var bots []sdk.BotUser
 			err := retries.Do(ctx, transient, func() error {
-				result, response, err := a.api.ChannelAPI.GetChannelBots(ctx, target.channel).Execute()
+				result, response, err := a.api.ChannelAPI.GetChannelBots(ctx, channel).Execute()
 				if err != nil {
 					return apiError("read traQ channel bots", response, err)
 				}
@@ -94,14 +70,14 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 				if ctx.Err() != nil {
 					return errReconnect
 				}
-				a.warnLookup(ctx, "read traQ channel bots", err, "channel_id", target.channel)
+				a.warnLookup(ctx, "read traQ channel bots", err, "channel_id", channel)
 			} else {
 				botInChannel = slices.ContainsFunc(bots, func(bot sdk.BotUser) bool { return bot.BotUserId == a.self })
 			}
 		}
 		var messages []sdk.Message
-		err := retries.Do(ctx, transient, func() error {
-			result, response, err := a.api.MessageAPI.GetMessages(ctx, target.channel).Since(target.since).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
+		err = retries.Do(ctx, transient, func() error {
+			result, response, err := a.api.MessageAPI.GetMessages(ctx, channel).Since(since).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
 			if err != nil {
 				return apiError("backfill traQ messages", response, err)
 			}
@@ -112,11 +88,8 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 			if ctx.Err() != nil {
 				return errReconnect
 			}
-			a.warnLookup(ctx, "backfill traQ messages", err, "channel_id", target.channel)
+			a.warnLookup(ctx, "backfill traQ messages", err, "channel_id", channel)
 			continue
-		}
-		if len(messages) > backfillLimit {
-			messages = messages[:backfillLimit]
 		}
 		slices.SortFunc(messages, func(a, b sdk.Message) int {
 			if order := a.CreatedAt.Compare(b.CreatedAt); order != 0 {
@@ -128,7 +101,7 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 			if ctx.Err() != nil {
 				return errReconnect
 			}
-			if message.UserId == a.self || !validID(message.UserId) || !validID(message.Id) || message.ChannelId != target.channel || message.CreatedAt.Before(target.since) {
+			if message.UserId == a.self || !validID(message.UserId) || !validID(message.Id) {
 				continue
 			}
 			mentions := a.mentions(message.Content, nil)
@@ -144,10 +117,10 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 				if ctx.Err() != nil {
 					return errReconnect
 				}
-				a.warnLookup(ctx, "read traQ user", err, "channel_id", target.channel, "message_id", message.Id, "user_id", message.UserId)
+				a.warnLookup(ctx, "read traQ user", err, "channel_id", channel, "message_id", message.Id, "user_id", message.UserId)
 				continue
 			}
-			event := domain.InboundEvent{SourceKey: a.name + ":m:" + message.Id, Kind: domain.InboundEventMessage, Conversation: Conversation(a.name, target.channel, ""), MessageRef: Conversation(a.name, target.channel, message.Id), Direct: target.direct, Sender: user, Text: message.Content, MentionsMe: mentions, ReceivedAt: message.CreatedAt}
+			event := domain.InboundEvent{SourceKey: a.name + ":m:" + message.Id, Kind: domain.InboundEventMessage, Conversation: ref, MessageRef: domain.NewConversationRef(a.name, channel, message.Id), Direct: conversation.Direct, Sender: user, Text: message.Content, MentionsMe: mentions, ReceivedAt: message.CreatedAt}
 			if ctx.Err() != nil {
 				return errReconnect
 			}
@@ -157,4 +130,9 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 		}
 	}
 	return nil
+}
+
+func transient(err error) bool {
+	failure, ok := errors.AsType[*lookupError](err)
+	return ok && retry.Transient(failure.status, err)
 }

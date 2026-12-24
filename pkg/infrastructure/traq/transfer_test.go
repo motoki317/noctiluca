@@ -51,18 +51,17 @@ func TestSlowFileTransfer(t *testing.T) {
 					}()
 					return client, nil
 				}
-				a, err := newAdapter("team", Config{Origin: "http://traq.example", AccessToken: "test-token"}, &historyFake{})
-				require.NoError(t, err)
+				a := newAdapter("team", Config{Origin: "http://traq.example", AccessToken: "test-token"}, &historyFake{})
 				a.api.GetConfig().HTTPClient.Transport = &http.Transport{DialContext: dial}
 				a.files.GetConfig().HTTPClient.Transport.(*http.Transport).DialContext = dial
 				path := filepath.Join(t.TempDir(), "file.bin")
 				if mode == "upload" {
 					require.NoError(t, os.WriteFile(path, make([]byte, 1<<20), 0600))
-					_, err = callTool(t, a, "send", map[string]string{"channel": "channel", "path": path})
+					_, err := callTool(t, a, "send", map[string]string{"channel": "channel", "path": path})
 					require.NoError(t, err)
 					return
 				}
-				_, err = callTool(t, a, "download_file", map[string]string{"file_id": "file", "path": path})
+				_, err := callTool(t, a, "download_file", map[string]string{"file_id": "file", "path": path})
 				if mode == "no response" {
 					require.Error(t, err)
 					return

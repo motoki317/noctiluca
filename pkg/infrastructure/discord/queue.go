@@ -1,7 +1,6 @@
 package discord
 
 import (
-	"context"
 	"sync"
 
 	"github.com/disgoorg/disgo/gateway"
@@ -14,12 +13,9 @@ type eventQueue struct {
 	ready  chan struct{}
 }
 
-func (q *eventQueue) push(ctx context.Context, event gateway.EventData) {
+func (q *eventQueue) push(event gateway.EventData) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if ctx.Err() != nil {
-		return
-	}
 	q.events = append(q.events, event)
 	select {
 	case q.ready <- struct{}{}:

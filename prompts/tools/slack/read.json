@@ -10,7 +10,7 @@
         "type": "string"
       },
       "cursor": {
-        "description": "next_cursor of the previous result, to read the next page.",
+        "description": "next_cursor of the previous result, to read the next page. It works only with the same channel and thread_ts. Leave it out to start again.",
         "minLength": 1,
         "type": "string"
       },

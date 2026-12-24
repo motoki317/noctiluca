@@ -161,9 +161,9 @@ func TestBackfillThreads(t *testing.T) {
 				return true
 			})
 			for _, minute := range tc.inbound {
-				require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+				save(t, a, domain.InboundEvent{
 					Kind: domain.InboundEventMessage, Conversation: "chat:400:300", Parent: "chat:400:", Sender: domain.Sender{ID: "200", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
-				}))
+				})
 			}
 			for _, minute := range tc.outbound {
 				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{ID: "1", Conversation: "chat:400:300", SentAt: at(minute)}))

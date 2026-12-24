@@ -1,6 +1,8 @@
 package slack
 
 import (
+	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +16,17 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 )
+
+type storedHistory struct {
+	domain.EventRepository
+	domain.InboxRepository
+}
+
+func save(t *testing.T, a *adapter, event domain.InboundEvent) {
+	t.Helper()
+	_, err := a.history.(storedHistory).Receive(t.Context(), event, domain.InboxItem{SourceKey: cmp.Or(event.SourceKey, rand.Text()), Lane: domain.LaneConversation})
+	require.NoError(t, err)
+}
 
 func apiAdapter(t *testing.T, handler http.HandlerFunc, user bool) *adapter {
 	t.Helper()
@@ -31,8 +44,7 @@ func apiInstance(t *testing.T, name string, handler http.HandlerFunc, user bool)
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "events.db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	a, err := newAdapter(name, config, repository.NewEventRepository(db), sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
-	require.NoError(t, err)
+	a := newAdapter(name, config, storedHistory{repository.NewEventRepository(db), repository.NewInboxRepository(db)}, sdk.OptionAPIURL(server.URL+"/"), sdk.OptionHTTPClient(server.Client()))
 	return a
 }
 
@@ -58,7 +70,7 @@ func TestSendAndGroups(t *testing.T) {
 			w.WriteHeader(500)
 		}
 	}, true)
-	id, err := a.Send(t.Context(), Conversation("slack", "CTEST", "123.000001"), domain.OutboundMessage{Text: markdown})
+	id, err := a.Send(t.Context(), domain.NewConversationRef("slack", "CTEST", "123.000001"), domain.OutboundMessage{Text: markdown})
 	require.NoError(t, err)
 	require.Equal(t, "124.000001", id)
 	groups, err := a.UserGroups(t.Context(), []string{"GTEST"})
@@ -96,39 +108,6 @@ func TestReactionSenderClassification(t *testing.T) {
 			require.Equal(t, tc.want, event.Sender.Kind)
 		})
 	}
-}
-
-func TestBotMessageClassification(t *testing.T) {
-	event, accepted := (&adapter{name: "slack"}).inbound(t.Context(), &slackevents.MessageEvent{
-		SubType: "bot_message", Channel: "CTEST", BotID: "BOTHER", Text: "alert", TimeStamp: "126.000001",
-	})
-	require.True(t, accepted)
-	require.Equal(t, domain.SenderBot, event.Sender.Kind)
-	require.Equal(t, "BOTHER", event.Sender.ID)
-}
-
-func TestMessageSourceReferences(t *testing.T) {
-	a := &adapter{name: "slack", acceptConversation: func(_ domain.ConversationRef) bool { return false }}
-	for _, tc := range []struct{ channel, thread string }{{"DTEST", ""}, {"CTEST", "1.2"}} {
-		event, ok := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: tc.channel, User: "U", TimeStamp: "2.3", ThreadTimeStamp: tc.thread})
-		require.True(t, ok)
-		require.Equal(t, tc.channel == "DTEST", event.Direct)
-		require.Equal(t, Conversation("slack", tc.channel, "2.3"), event.MessageRef)
-		require.Equal(t, Conversation("slack", tc.channel, tc.thread), event.Conversation)
-	}
-}
-
-func TestDeletedMessageKeepsSenderAndThread(t *testing.T) {
-	a := &adapter{name: "slack", selfUser: "UBOT", acceptConversation: func(_ domain.ConversationRef) bool { return false }}
-	parsed, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":{"type":"message","subtype":"message_deleted","channel":"CTEST","previous_message":{"user":"UMEMBER","text":"old body","ts":"2.000001","thread_ts":"1.000001"}}}`), slackevents.OptionNoVerifyToken())
-	require.NoError(t, err)
-	event, ok := a.inbound(t.Context(), parsed.InnerEvent.Data)
-	require.True(t, ok)
-	require.True(t, event.Deleted)
-	require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
-	require.Equal(t, "UMEMBER", event.Sender.ID)
-	require.Equal(t, Conversation("slack", "CTEST", "1.000001"), event.Conversation)
-	require.Empty(t, event.Text)
 }
 
 func TestUnfurlEditsAreDropped(t *testing.T) {

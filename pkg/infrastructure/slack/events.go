@@ -50,7 +50,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 				thread = m.Timestamp
 			}
 			if channel != "" && thread != "" {
-				a.joinedThreads.Store(Conversation(a.name, channel, thread), struct{}{})
+				a.joinedThreads.Store(domain.NewConversationRef(a.name, channel, thread), struct{}{})
 			}
 			return event, false
 		}
@@ -72,7 +72,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		}
 		mentionsMe = a.selfUser != "" && strings.Contains(m.Text, "<@"+a.selfUser+">")
 		event = domain.InboundEvent{
-			MessageRef: Conversation(a.name, channel, m.Timestamp), Kind: kind, Deleted: deleted,
+			MessageRef: domain.NewConversationRef(a.name, channel, m.Timestamp), Kind: kind, Deleted: deleted,
 			AlsoInChannel: m.SubType == "thread_broadcast", Sender: sender, Text: messageText(m),
 			MentionsMe: mentionsMe, ReceivedAt: time.Now(),
 		}
@@ -106,7 +106,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		channel = e.Item.Channel
 		itemAuthor = e.ItemUser
 		sender := domain.Sender{ID: e.User, Kind: domain.SenderHuman}
-		event = domain.InboundEvent{MessageRef: Conversation(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: prompts.Render("slack-reaction", prompts.SlackReaction{Emoji: e.Reaction, Message: e.Item.Timestamp}), ReceivedAt: time.Now()}
+		event = domain.InboundEvent{MessageRef: domain.NewConversationRef(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: prompts.Render("slack-reaction", prompts.SlackReaction{Emoji: e.Reaction, Message: e.Item.Timestamp}), ReceivedAt: time.Now()}
 		if at := timestamp(e.EventTimestamp); !at.IsZero() {
 			event.ReceivedAt = at
 		}
@@ -117,11 +117,11 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		return event, false
 	}
 	event.Direct = strings.HasPrefix(channel, "D")
-	event.Conversation = Conversation(a.name, channel, thread)
+	event.Conversation = domain.NewConversationRef(a.name, channel, thread)
 	if thread != "" {
-		event.Parent = Conversation(a.name, channel, "")
+		event.Parent = domain.NewConversationRef(a.name, channel, "")
 	}
-	acceptsConversation := a.acceptConversation == nil || a.acceptConversation(Conversation(a.name, channel, ""))
+	acceptsConversation := a.acceptConversation == nil || a.acceptConversation(domain.NewConversationRef(a.name, channel, ""))
 	if !event.Direct {
 		switch {
 		case event.Kind == domain.InboundEventReaction:
@@ -337,7 +337,7 @@ func (a *adapter) reactedBySelf(reactions []sdk.ItemReaction) bool {
 const threadLookupTimeout = 2 * time.Second
 
 func (a *adapter) joinedThread(ctx context.Context, channel, thread string) (bool, error) {
-	ref := Conversation(a.name, channel, thread)
+	ref := domain.NewConversationRef(a.name, channel, thread)
 	if _, ok := a.joinedThreads.Load(ref); ok {
 		return true, nil
 	}

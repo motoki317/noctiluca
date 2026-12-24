@@ -54,7 +54,7 @@ type payload struct {
 
 var errReconnect = errors.New("traQ WebSocket disconnected")
 
-func New(name string, config Config, history domain.EventRepository) (domain.MessagingAdapter, error) {
+func New(name string, config Config, history domain.EventRepository) domain.MessagingAdapter {
 	return newAdapter(name, config, history)
 }
 
@@ -123,8 +123,6 @@ func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume f
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 	conn.SetReadLimit(4 << 20)
-	// Snapshot backfill cursors before any live event can advance LatestMessageTime.
-	targets := a.backfillTargets(ctx)
 	group, ctx := errgroup.WithContext(ctx)
 	stopGroup := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stopGroup()
@@ -154,7 +152,7 @@ func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume f
 		}
 	})
 	group.Go(func() error {
-		if err := a.backfill(backfillCtx, targets, consume); err != nil {
+		if err := a.backfill(backfillCtx, consume); err != nil {
 			return err
 		}
 		// Finish backfill before storing live events so an interrupted backfill cannot be skipped.
@@ -194,7 +192,7 @@ func (a *adapter) dispatch(ctx context.Context, frame envelope, consume func(con
 		return nil
 	}
 	direct := strings.HasPrefix(frame.Type, "DIRECT_")
-	event := domain.InboundEvent{Conversation: Conversation(a.name, m.Channel, ""), MessageRef: Conversation(a.name, m.Channel, m.ID), Direct: direct, Kind: domain.InboundEventMessage, Text: m.Text, ReceivedAt: m.CreatedAt, SourceKey: a.name + ":m:" + m.ID}
+	event := domain.InboundEvent{Conversation: domain.NewConversationRef(a.name, m.Channel, ""), MessageRef: domain.NewConversationRef(a.name, m.Channel, m.ID), Direct: direct, Kind: domain.InboundEventMessage, Text: m.Text, ReceivedAt: m.CreatedAt, SourceKey: a.name + ":m:" + m.ID}
 	switch {
 	case strings.HasSuffix(frame.Type, "_DELETED"):
 		if validID(m.UserID) {
@@ -313,14 +311,8 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 	if !validID(body.MessageID) {
 		return nil
 	}
-	previous := a.snapshots[body.MessageID]
-	if previous == nil {
-		previous = make(map[string]time.Time)
-		a.snapshots[body.MessageID] = previous
-	}
 	for _, stamp := range body.Stamps {
-		key := stamp.UserId + ":" + stamp.StampId
-		if stamp.UserId == a.self || !validID(stamp.UserId) || !validID(stamp.StampId) || stamp.Count <= 0 || !stamp.UpdatedAt.After(a.started) || !stamp.UpdatedAt.After(previous[key]) {
+		if stamp.UserId == a.self || !validID(stamp.UserId) || !validID(stamp.StampId) || stamp.Count <= 0 || !stamp.UpdatedAt.After(a.started) {
 			continue
 		}
 		channel, direct, err := a.reactionChannel(ctx, body.MessageID)
@@ -331,9 +323,8 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if channel == "" {
 			continue
 		}
-		ref := Conversation(a.name, channel, "")
+		ref := domain.NewConversationRef(a.name, channel, "")
 		if a.acceptConversation != nil && !a.acceptConversation(ref) {
-			previous[key] = stamp.UpdatedAt
 			continue
 		}
 		name, ok := a.stamps.Load(stamp.StampId)
@@ -354,12 +345,10 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if ctx.Err() != nil {
 			return nil
 		}
-		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + key, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: Conversation(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
+		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + stamp.UserId + ":" + stamp.StampId, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: domain.NewConversationRef(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
 		if err := consume(ctx, event); err != nil {
 			return err
 		}
-		// traQ sends stamp snapshots that may drop removed stamps or arrive out of order. Keep the high-water mark.
-		previous[key] = stamp.UpdatedAt
 	}
 	return nil
 }

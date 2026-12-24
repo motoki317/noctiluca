@@ -28,7 +28,6 @@ type Conversation struct {
 
 type EventRepository interface {
 	InputContext(context.Context, SessionKey, ConversationRef, time.Time) (InputContext, error)
-	SaveInbound(ctx context.Context, event InboundEvent) error
 	SaveOutbound(ctx context.Context, message SentMessage) error
 	GetInbound(ctx context.Context, messageRef ConversationRef) (InboundEvent, error)
 	ListConversations(ctx context.Context, name string) ([]Conversation, error)

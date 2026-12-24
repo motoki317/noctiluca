@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -207,7 +208,7 @@ func TestInboundNotifications(t *testing.T) {
 			}, false)
 			a.selfUser, a.selfBot = "USELF", "BSELF"
 			a.SetConversationFilter(func(ref domain.ConversationRef) bool {
-				return ref == Conversation("slack", "CTEST", "") || ref == Conversation("slack", "DTEST", "")
+				return ref == domain.NewConversationRef("slack", "CTEST", "") || ref == domain.NewConversationRef("slack", "DTEST", "")
 			})
 			parsed, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":`+tc.event+`}`), slackevents.OptionNoVerifyToken())
 			require.NoError(t, err)
@@ -220,12 +221,24 @@ func TestInboundNotifications(t *testing.T) {
 				require.Equal(t, tc.mentionsMe, event.MentionsMe)
 				require.Equal(t, tc.alsoInChannel, event.AlsoInChannel)
 			}
+			if accepted {
+				require.Equal(t, strings.HasPrefix(string(event.Conversation), "slack:D"), event.Direct)
+			}
+			if tc.name == "bot attachments" {
+				require.Equal(t, domain.Sender{ID: "BOTHER", Kind: domain.SenderBot}, event.Sender)
+			}
+			if tc.name == "deleted mention" {
+				require.True(t, event.Deleted)
+				require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
+				require.Equal(t, "UMEMBER", event.Sender.ID)
+				require.Equal(t, domain.ConversationRef("slack:CTEST:1"), event.Conversation)
+			}
 			if tc.name == "mentioned thread" {
 				require.Equal(t, []domain.Attachment{{Ref: "FTEST", Name: "a.png", MIMEType: "image/png"}}, event.Attachments)
 			}
 			if tc.name == "DM edit" {
 				require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
-				require.Equal(t, Conversation("slack", "DTEST", ""), event.Conversation)
+				require.Equal(t, domain.NewConversationRef("slack", "DTEST", ""), event.Conversation)
 			}
 			if tc.name == "reaction on agent" {
 				require.Equal(t, domain.SenderHuman, event.Sender.Kind)

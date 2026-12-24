@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"crypto/rand"
 	"sync"
 	"testing"
 	"time"
@@ -19,17 +20,17 @@ func TestEventHistory(t *testing.T) {
 	event := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "thread", Parent: "room", MessageRef: "message", Direct: true,
 		Sender: domain.Sender{ID: "user", DisplayName: "Member", Kind: domain.SenderHuman}, Text: "first",
 		Attachments: []domain.Attachment{{Ref: "file", Name: "image.png", MIMEType: "image/png"}}, MentionsMe: true, ReceivedAt: at}
-	require.NoError(t, r.SaveInbound(t.Context(), event))
+	receive(t, db, event)
 	for _, kind := range []domain.InboundEventKind{domain.InboundEventMessageEdited, domain.InboundEventReaction} {
 		next := event
 		next.Kind, next.Text, next.Sender.Kind = kind, string(kind), domain.SenderBot
 		next.MessageRef = "later-message"
 		next.ReceivedAt = at.Add(time.Nanosecond).In(time.FixedZone("offset", 9*3600))
-		require.NoError(t, r.SaveInbound(t.Context(), next))
+		receive(t, db, next)
 	}
 	other := event
 	other.Conversation, other.MessageRef = "other", "other-message"
-	require.NoError(t, r.SaveInbound(t.Context(), other))
+	receive(t, db, other)
 	got, err := r.GetInbound(t.Context(), event.MessageRef)
 	require.NoError(t, err)
 	assert.Equal(t, event, got)
@@ -56,7 +57,8 @@ func TestEventHistory(t *testing.T) {
 }
 
 func TestListConversations(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	refs, err := r.ListConversations(t.Context(), "work_chat")
 	require.NoError(t, err)
 	require.Empty(t, refs)
@@ -81,7 +83,7 @@ func TestListConversations(t *testing.T) {
 	} {
 		event.Sender = domain.Sender{ID: "member", Kind: domain.SenderHuman}
 		event.ReceivedAt = at
-		require.NoError(t, r.SaveInbound(t.Context(), event))
+		receive(t, db, event)
 	}
 	require.NoError(t, r.SaveOutbound(t.Context(), domain.SentMessage{
 		ID: "reply", Conversation: "work_chat:outbound:", Message: domain.OutboundMessage{Text: "reply"}, SentAt: at,
@@ -95,14 +97,15 @@ func TestListConversations(t *testing.T) {
 }
 
 func TestListThreads(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	since := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("offset", 9*3600))
 	refs, err := r.ListThreads(t.Context(), "work_chat", since)
 	require.NoError(t, err)
 	require.Empty(t, refs)
 	accepted := true
-	require.NoError(t, r.SaveInbound(t.Context(), domain.InboundEvent{Kind: domain.InboundEventMessage,
-		Conversation: "work_chat:room:unlisted", Accepted: &accepted, Sender: domain.Sender{Kind: domain.SenderHuman}, ReceivedAt: since}))
+	receive(t, db, domain.InboundEvent{Kind: domain.InboundEventMessage,
+		Conversation: "work_chat:room:unlisted", Accepted: &accepted, Sender: domain.Sender{Kind: domain.SenderHuman}, ReceivedAt: since})
 	refs, err = r.ListThreads(t.Context(), "work_chat", since)
 	require.NoError(t, err)
 	require.Empty(t, refs)
@@ -129,7 +132,8 @@ func TestListThreads(t *testing.T) {
 }
 
 func TestLatestMessageTime(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	got, err := r.LatestMessageTime(t.Context(), "room")
 	require.NoError(t, err)
 	require.True(t, got.IsZero())
@@ -149,8 +153,8 @@ func TestLatestMessageTime(t *testing.T) {
 		{"deletion", domain.InboundEventMessageEdited, true, "room", 2 * time.Hour, time.Second},
 		{"other conversation", domain.InboundEventMessage, false, "other", 3 * time.Hour, time.Second},
 	} {
-		require.NoError(t, r.SaveInbound(t.Context(), domain.InboundEvent{Kind: tc.kind, Deleted: tc.deleted,
-			Conversation: tc.room, Sender: domain.Sender{Kind: domain.SenderHuman}, ReceivedAt: at.Add(tc.offset)}), tc.name)
+		receive(t, db, domain.InboundEvent{Kind: tc.kind, Deleted: tc.deleted,
+			Conversation: tc.room, Sender: domain.Sender{Kind: domain.SenderHuman}, ReceivedAt: at.Add(tc.offset)})
 		got, err := r.LatestMessageTime(t.Context(), "room")
 		require.NoError(t, err, tc.name)
 		require.Equal(t, at.Add(tc.want), got, tc.name)
@@ -158,39 +162,40 @@ func TestLatestMessageTime(t *testing.T) {
 }
 
 func TestGetInboundByMessageRef(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	accepted := false
 	event := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "chat:room:thread", Parent: "chat:room:",
 		MessageRef: "chat:room:message", Sender: domain.Sender{ID: "author", DisplayName: "Author", Kind: domain.SenderHuman},
 		Text: "original", ReceivedAt: at, Direct: true, MentionsMe: true, Accepted: &accepted,
 		Attachments: []domain.Attachment{{Ref: "file", Name: "photo.png", MIMEType: "image/png"}}}
-	require.NoError(t, r.SaveInbound(t.Context(), event))
+	receive(t, db, event)
 	got, err := r.GetInbound(t.Context(), event.MessageRef)
 	require.NoError(t, err)
 	require.Equal(t, event, got)
 
 	event.Kind, event.Text, event.ReceivedAt = domain.InboundEventMessageEdited, "edited", at.Add(time.Second)
-	require.NoError(t, r.SaveInbound(t.Context(), event))
+	receive(t, db, event)
 	event.Text = "last edit at the same timestamp"
-	require.NoError(t, r.SaveInbound(t.Context(), event))
+	receive(t, db, event)
 	older := event
 	older.ReceivedAt, older.Text = at, "older edit received late"
-	require.NoError(t, r.SaveInbound(t.Context(), older))
+	receive(t, db, older)
 	reaction := event
 	reaction.Kind, reaction.Sender.ID, reaction.ReceivedAt = domain.InboundEventReaction, "reactor", at.Add(time.Hour)
-	require.NoError(t, r.SaveInbound(t.Context(), reaction))
+	receive(t, db, reaction)
 	other := reaction
 	other.Kind, other.MessageRef = domain.InboundEventMessage, "other:room:message"
-	require.NoError(t, r.SaveInbound(t.Context(), other))
+	receive(t, db, other)
 	got, err = r.GetInbound(t.Context(), event.MessageRef)
 	require.NoError(t, err)
 	require.Equal(t, event, got)
 
 	reaction.MessageRef = "chat:room:reaction_only"
-	require.NoError(t, r.SaveInbound(t.Context(), reaction))
+	receive(t, db, reaction)
 	other.MessageRef = ""
-	require.NoError(t, r.SaveInbound(t.Context(), other))
+	receive(t, db, other)
 	for _, ref := range []domain.ConversationRef{"", "missing", reaction.MessageRef, "chat:room:message' OR 1=1 --"} {
 		_, err := r.GetInbound(t.Context(), ref)
 		require.ErrorIs(t, err, domain.ErrNotFound, ref)
@@ -199,13 +204,14 @@ func TestGetInboundByMessageRef(t *testing.T) {
 
 func TestConcurrentWrites(t *testing.T) {
 	db := openDB(t)
-	r := repository.NewEventRepository(db)
+	r := repository.NewInboxRepository(db)
 	var wg sync.WaitGroup
 	errors := make(chan error, 12)
 	for range 12 {
 		wg.Go(func() {
-			errors <- r.SaveInbound(t.Context(), domain.InboundEvent{Kind: domain.InboundEventMessage,
-				Conversation: "room", Sender: domain.Sender{Kind: domain.SenderHuman}, Text: "concurrent", ReceivedAt: time.Now()})
+			_, err := r.Receive(t.Context(), domain.InboundEvent{Kind: domain.InboundEventMessage,
+				Conversation: "room", Sender: domain.Sender{Kind: domain.SenderHuman}, Text: "concurrent", ReceivedAt: time.Now()}, inboxItem(rand.Text()))
+			errors <- err
 		})
 	}
 	wg.Wait()

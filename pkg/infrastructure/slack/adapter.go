@@ -56,20 +56,11 @@ type adapter struct {
 	ack                func(context.Context, string, any) error
 }
 
-func New(name string, config Config, history domain.EventRepository, options ...sdk.Option) (domain.MessagingAdapter, error) {
+func New(name string, config Config, history domain.EventRepository, options ...sdk.Option) domain.MessagingAdapter {
 	return newAdapter(name, config, history, options...)
 }
 
-func newAdapter(name string, config Config, history domain.EventRepository, options ...sdk.Option) (*adapter, error) {
-	if !domain.ValidMessagingName(name) {
-		return nil, errors.New("invalid messaging entry name")
-	}
-	if config.AppToken == "" || config.BotToken == "" {
-		return nil, errors.New("app and bot tokens are required for Slack")
-	}
-	if history == nil {
-		return nil, errors.New("history repository is required for Slack")
-	}
+func newAdapter(name string, config Config, history domain.EventRepository, options ...sdk.Option) *adapter {
 	// A stalled response would hold the serial event loop. Unlike http.Client.Timeout, this leaves file transfers unlimited.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = 30 * time.Second
@@ -81,7 +72,7 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 		reader = sdk.New(config.UserToken, options...)
 	}
 	socket := socketmode.New(bot)
-	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}, nil
+	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
 }
 
 func (a *adapter) Start(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
@@ -158,7 +149,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 				if payload, ok := e.Data.(slackevents.EventsAPIEvent); ok {
 					data := payload.InnerEvent.Data
 					if msg, ok := data.(*slackevents.MessageEvent); ok && msg.SubType == sdk.MsgSubTypeChannelJoin && a.isSelf(msg.User, "") {
-						ref := Conversation(a.name, msg.Channel, "")
+						ref := domain.NewConversationRef(a.name, msg.Channel, "")
 						if target, ok := a.backfillTarget(ctx, ref, time.Now()); ok {
 							consumeMention := func(ctx context.Context, event domain.InboundEvent) error {
 								if !event.MentionsMe {
@@ -171,13 +162,8 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 							}
 						}
 					} else if event, ok := a.inbound(ctx, data); ok {
-						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" {
+						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" && callback.EventID != "" {
 							event.SourceKey = a.name + ":" + callback.EventID
-						}
-						if event.SourceKey == "" || event.SourceKey == a.name+":" {
-							if e.Request != nil {
-								event.SourceKey = a.name + ":" + e.Request.EnvelopeID
-							}
 						}
 						if err := consume(ctx, event); err != nil {
 							return err
@@ -231,10 +217,6 @@ func (a *adapter) UserGroups(ctx context.Context, ids []string) (map[string][]st
 	return groups, nil
 }
 
-func Conversation(name, channel, thread string) domain.ConversationRef {
-	return domain.NewConversationRef(name, channel, thread)
-}
-
 func (a *adapter) destination(ref domain.ConversationRef) (string, string, error) {
 	name, channel, thread, ok := domain.ParseConversationRef(ref)
 	if !ok || name != a.name || channel == "" || strings.ContainsAny(channel, " \t\n\r") {
@@ -281,7 +263,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 	if err != nil {
 		return "", errors.New("open owner direct message failed")
 	}
-	return Conversation(a.name, channel.ID, ""), nil
+	return domain.NewConversationRef(a.name, channel.ID, ""), nil
 }
 
 func (a *adapter) SetConversationFilter(accept func(domain.ConversationRef) bool) {

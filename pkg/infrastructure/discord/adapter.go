@@ -42,7 +42,6 @@ type adapter struct {
 	api                rest.Rest
 	files              rest.Rest
 	life               lifecycle.Group
-	started            atomic.Bool
 	failures           atomic.Int32
 	locationsMu        sync.Mutex
 	locations          map[snowflake.ID]channelLocation
@@ -50,17 +49,10 @@ type adapter struct {
 	self               atomic.Uint64
 	closeOnce          sync.Once
 	createGateway      gateway.CreateFunc
-	gatewayOptions     []gateway.ConfigOpt
 	acceptConversation func(domain.ConversationRef) bool
 }
 
 func newAdapter(name string, config Config, history domain.EventRepository, options ...rest.ClientConfigOpt) (*adapter, error) {
-	if !domain.ValidMessagingName(name) {
-		return nil, errors.New("invalid messaging entry name")
-	}
-	if config.Token == "" || history == nil {
-		return nil, errors.New("token and history repository required for Discord")
-	}
 	ownerID, err := ParseOwnerID(config.Owner)
 	if err != nil {
 		return nil, err
@@ -82,10 +74,6 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		return err
 	}
 	defer finish()
-	if !a.started.CompareAndSwap(false, true) {
-		return errors.New("adapter already started for Discord")
-	}
-	defer a.started.Store(false)
 	lifetimeCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -116,7 +104,6 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	if a.config.NeedGroups {
 		options = append(options, gateway.WithIntents(gateway.IntentGuildMembers))
 	}
-	options = append(options, a.gatewayOptions...)
 	logger := disgoLogger()
 	options = append(options, gateway.WithLogger(logger), gateway.WithRateLimiterConfigOpts(gateway.WithRateLimiterLogger(logger)))
 	g := a.createGateway(a.config.Token, func(_ gateway.Gateway, _ gateway.EventType, _ int, event gateway.EventData) {
@@ -134,7 +121,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		}
 		switch event.(type) {
 		case gateway.EventReady, gateway.EventResumed, gateway.EventMessageCreate, gateway.EventMessageUpdate, gateway.EventMessageDelete, gateway.EventMessageDeleteBulk, gateway.EventMessageReactionAdd:
-			events.push(ctx, event)
+			events.push(event)
 		}
 	}, func(gateway.Gateway, error) {
 		select {
@@ -222,10 +209,6 @@ func (a *adapter) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-func Conversation(name, channel, thread string) domain.ConversationRef {
-	return domain.NewConversationRef(name, channel, thread)
-}
-
 func ParseOwnerID(value string) (snowflake.ID, error) {
 	id, err := parseID(value)
 	if err != nil {
@@ -282,7 +265,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 	if err != nil {
 		return "", discordError("open Discord DM failed", err)
 	}
-	return Conversation(a.name, channel.ID().String(), ""), nil
+	return domain.NewConversationRef(a.name, channel.ID().String(), ""), nil
 }
 
 func sender(user sdk.User, member *sdk.Member) domain.Sender {

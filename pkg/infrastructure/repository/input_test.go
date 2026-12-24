@@ -15,7 +15,7 @@ func TestInputContextUsesPostingOrder(t *testing.T) {
 	r := repository.NewEventRepository(db)
 	at := time.Date(2026, 11, 6, 7, 29, 1, 0, time.UTC)
 	root := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "room", MessageRef: "thread", Sender: domain.Sender{ID: "person", Kind: domain.SenderHuman}, Text: "Thread subject", ReceivedAt: at.Add(-time.Hour)}
-	require.NoError(t, r.SaveInbound(t.Context(), root))
+	receive(t, db, root)
 	for _, event := range []domain.ModelRecord{
 		{SessionKey: "room", Event: domain.ModelEvent{Kind: domain.ModelEventTurnStarted}, RecordedAt: at.Add(-time.Second)},
 		{SessionKey: "room", Event: domain.ModelEvent{Kind: domain.ModelEventTurnFinished}, RecordedAt: at.Add(2 * time.Second)},
@@ -35,19 +35,20 @@ func TestInputContextUsesPostingOrder(t *testing.T) {
 }
 
 func TestInputContextUsesCurrentRootText(t *testing.T) {
-	r := repository.NewEventRepository(openDB(t))
+	db := openDB(t)
+	r := repository.NewEventRepository(db)
 	root := domain.InboundEvent{Kind: domain.InboundEventMessage, Conversation: "room", MessageRef: "thread", Sender: domain.Sender{ID: "person", Kind: domain.SenderHuman}, Text: "Original", ReceivedAt: time.Now()}
-	require.NoError(t, r.SaveInbound(t.Context(), root))
+	receive(t, db, root)
 	for _, deleted := range []bool{false, true} {
 		root.Kind, root.Deleted, root.Text = domain.InboundEventMessageEdited, deleted, "Edited"
 		root.ReceivedAt = root.ReceivedAt.Add(time.Second)
 		if deleted {
 			root.Text = "[message deleted]"
 		}
-		require.NoError(t, r.SaveInbound(t.Context(), root))
+		receive(t, db, root)
 		reaction := root
 		reaction.Kind, reaction.Text, reaction.ReceivedAt = domain.InboundEventReaction, "reaction", root.ReceivedAt.Add(time.Second)
-		require.NoError(t, r.SaveInbound(t.Context(), reaction))
+		receive(t, db, reaction)
 		info, err := r.InputContext(t.Context(), "room", "thread", time.Now())
 		require.NoError(t, err)
 		require.Equal(t, root.Text, info.Root.Text)

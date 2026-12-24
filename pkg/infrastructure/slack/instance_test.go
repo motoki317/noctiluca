@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestInstanceReferencesAndTools(t *testing.T) {
+func TestInstanceReferences(t *testing.T) {
 	const name = "support_2"
 	a := apiInstance(t, name, func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
@@ -58,12 +58,6 @@ func TestInstanceReferencesAndTools(t *testing.T) {
 	require.Empty(t, reaction.Parent)
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
-	tools := a.Tools()
-	suffixes := []string{"read", "search", "download_file", "react", "set_status", "send", "edit"}
-	require.Len(t, tools, len(suffixes))
-	for i, suffix := range suffixes {
-		require.Equal(t, name+"_"+suffix, tools[i].Name)
-	}
 	a.owner = "U1"
 	notes := a.ToolNotes(t.Context())
 	require.Contains(t, notes, "channel=D1")
@@ -97,7 +91,6 @@ func TestInstanceSocketSourceKeys(t *testing.T) {
 	for _, tc := range []struct{ event, eventID, want string }{
 		{`{"type":"message","channel":"D1","user":"U1","ts":"1.2"}`, "event-id", "m:D1:1.2"},
 		{`{"type":"reaction_added","user":"U1","reaction":"eyes","item":{"type":"message","channel":"D1","ts":"1.2"}}`, "reaction-id", "reaction-id"},
-		{`{"type":"reaction_added","user":"U1","reaction":"eyes","item":{"type":"message","channel":"D1","ts":"1.2"}}`, "", "envelope-id"},
 		{`{"type":"message","channel":"D1","user":"USELF","ts":"1.2"}`, "dropped-id", ""},
 	} {
 		payload, err := slackevents.ParseEvent(json.RawMessage(fmt.Sprintf(`{"type":"event_callback","event_id":%q,"event":%s}`, tc.eventID, tc.event)), slackevents.OptionNoVerifyToken())

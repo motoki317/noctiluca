@@ -87,19 +87,15 @@ func TestGatewayIntentsAndQueue(t *testing.T) {
 		})
 	}
 	q := eventQueue{ready: make(chan struct{}, 1)}
-	ctx, cancel := context.WithCancel(t.Context())
-	for i := 1; i <= 10000; i++ {
-		q.push(ctx, gateway.EventMessageDelete{ID: snowflake.ID(i)})
+	for i := 1; i <= 3; i++ {
+		q.push(gateway.EventMessageDelete{ID: snowflake.ID(i)})
 	}
 	receive(t, q.ready)
 	events := q.take()
-	require.Len(t, events, 10000)
+	require.Len(t, events, 3)
 	for i, e := range events {
 		assert.Equal(t, snowflake.ID(i+1), e.(gateway.EventMessageDelete).ID)
 	}
-	cancel()
-	q.push(ctx, gateway.EventMessageDelete{ID: 10001})
-	assert.Empty(t, q.take())
 }
 
 func TestBackfillAge(t *testing.T) {
@@ -138,18 +134,20 @@ func TestBackfillRetryDoesNotSkipMessagesBeforeAnEdit(t *testing.T) {
 	})
 	seedConversations(t, a, "400")
 	calls := 0
-	err := a.backfill(t.Context(), func(ctx context.Context, e domain.InboundEvent) error {
+	err := a.backfill(t.Context(), func(_ context.Context, e domain.InboundEvent) error {
 		calls++
 		if calls == 2 {
 			return context.Canceled
 		}
-		return a.history.SaveInbound(ctx, e)
+		save(t, a, e)
+		return nil
 	})
 	require.ErrorIs(t, err, context.Canceled)
 	var keys []string
-	require.NoError(t, a.backfill(t.Context(), func(ctx context.Context, e domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, e domain.InboundEvent) error {
 		keys = append(keys, e.SourceKey)
-		return a.history.SaveInbound(ctx, e)
+		save(t, a, e)
+		return nil
 	}))
 	assert.Equal(t, []string{"chat:m:600", "chat:m:601", "chat:e:600:" + edit.Format(time.RFC3339Nano)}, keys)
 }

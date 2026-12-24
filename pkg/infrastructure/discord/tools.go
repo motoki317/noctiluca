@@ -37,9 +37,6 @@ func (a *adapter) ToolNotes(ctx context.Context) string {
 }
 
 func (a *adapter) ownerChannel(ctx context.Context) string {
-	if a.config.Owner == "" {
-		return ""
-	}
 	a.ownerDMMu.Lock()
 	defer a.ownerDMMu.Unlock()
 	if a.ownerDM == "" {
@@ -48,12 +45,7 @@ func (a *adapter) ownerChannel(ctx context.Context) string {
 			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
 			return ""
 		}
-		channel, _, err := a.destination(ref)
-		if err != nil {
-			slog.WarnContext(ctx, "Invalid owner DM for tool notes", "messaging", a.name, "error", err)
-			return ""
-		}
-		a.ownerDM = channel.String()
+		_, a.ownerDM, _, _ = domain.ParseConversationRef(ref)
 	}
 	return a.ownerDM
 }
@@ -127,7 +119,7 @@ func (a *adapter) Tools() []domain.Tool {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	ref := Conversation(a.name, in.Channel, in.Thread)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	id, err := a.Send(ctx, ref, message)
 	if err != nil {

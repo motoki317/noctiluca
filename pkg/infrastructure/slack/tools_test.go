@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,6 +38,15 @@ func namedTool(t *testing.T, a *adapter, name string) domain.Tool {
 	}
 	t.Fatal("tool not found", name)
 	return domain.Tool{}
+}
+
+func inputSchema(t *testing.T, tool domain.Tool) *jsonschema.Resolved {
+	t.Helper()
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(tool.InputSchema, &schema))
+	resolved, err := schema.Resolve(nil)
+	require.NoError(t, err)
+	return resolved
 }
 
 func TestReadTools(t *testing.T) {
@@ -451,7 +461,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
-	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
+	sends, err := a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
 	require.Equal(t, "123.000002", sends[1].ID)
@@ -466,12 +476,12 @@ func TestSendUploadAndHistory(t *testing.T) {
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
-	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
+	sends, err = a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	require.NoError(t, a.record(ctx, "already-posted", Conversation(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
+	require.NoError(t, a.record(ctx, "already-posted", domain.NewConversationRef(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
 }
 
 func TestReact(t *testing.T) {
@@ -590,10 +600,17 @@ func TestEdit(t *testing.T) {
 }
 
 func TestSetStatus(t *testing.T) {
-	status := namedTool(t, &adapter{name: "slack"}, "slack_set_status").Arguments().Properties["status"]
+	tool := namedTool(t, &adapter{name: "slack"}, "slack_set_status")
+	status := tool.Arguments().Properties["status"]
 	var schema struct{ Enum []string }
 	require.NoError(t, json.Unmarshal(status, &schema))
 	require.ElementsMatch(t, []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}, schema.Enum)
+
+	input := inputSchema(t, tool)
+	args := map[string]any{"channel": "CTEST", "thread_ts": "1.0", "status": "active", "title": "Fix 12"}
+	require.NoError(t, input.Validate(args))
+	args["title"] = "Fix #12"
+	require.Error(t, input.Validate(args))
 
 	type call struct{ path, status, title string }
 	var calls []call
