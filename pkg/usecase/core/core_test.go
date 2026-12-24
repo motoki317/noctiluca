@@ -15,6 +15,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type fakeMessaging struct {
@@ -256,6 +257,15 @@ func TestConversationFlow(t *testing.T) {
 		t.Fatalf("unexpected post: %+v", posted)
 	default:
 	}
+}
+
+func TestEventFromAheadOfTheHostClockArrivesAtOnce(t *testing.T) {
+	f := setup(t, Config{}, []Messaging{{Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Users: []string{"member"}}}}}, fixtureOptions{})
+	e := message("test:room", "member", "hello")
+	e.ReceivedAt = time.Now().Add(time.Hour)
+	f.messaging.in <- e
+	input := take(t, take(t, f.model.opened).inputs)
+	require.Contains(t, input.Text, e.ReceivedAt.Local().Format(prompts.ClockLayout))
 }
 
 func TestChannelThreadsShareProcessAndResumeAfterExit(t *testing.T) {

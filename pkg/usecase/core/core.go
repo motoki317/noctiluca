@@ -224,7 +224,12 @@ func (c *core) receive(ctx context.Context, event domain.InboundEvent) error {
 		return nil
 	}
 	event.Accepted = &accepted
-	item := domain.InboxItem{SourceKey: event.SourceKey, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: event.ReceivedAt, Payload: domain.InboxPayload{Event: &event, Context: domain.SessionContext{Conversation: channel(event), Direct: event.Direct, Workdir: c.config.Workdir}}}
+	readyAt := event.ReceivedAt
+	// The host clock can lag behind the platform's, and a future time would hold the event back.
+	if now := time.Now(); readyAt.After(now) {
+		readyAt = now
+	}
+	item := domain.InboxItem{SourceKey: event.SourceKey, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: readyAt, Payload: domain.InboxPayload{Event: &event, Context: domain.SessionContext{Conversation: channel(event), Direct: event.Direct, Workdir: c.config.Workdir}}}
 	if !accepted {
 		item.Status = domain.InboxDone
 	}
