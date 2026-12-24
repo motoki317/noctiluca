@@ -16,11 +16,15 @@ CREATE TABLE IF NOT EXISTS events (
     accepted INTEGER CHECK (accepted IN (0, 1))
 );
 CREATE INDEX IF NOT EXISTS events_conversation_time ON events(conversation, received_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS events_message_ref ON events(message_ref);
 
 DROP TRIGGER IF EXISTS events_insert;
 DROP TRIGGER IF EXISTS events_delete;
 DROP TRIGGER IF EXISTS events_update;
 DROP TABLE IF EXISTS events_fts;
+DROP INDEX IF EXISTS events_time;
+DROP INDEX IF EXISTS sends_time;
+DROP INDEX IF EXISTS model_events_time;
 
 CREATE TABLE IF NOT EXISTS sends (
     id INTEGER PRIMARY KEY,
@@ -77,8 +81,6 @@ CREATE TABLE IF NOT EXISTS oauth_tokens (
     refresh_token TEXT NOT NULL,
     expiry DATETIME NOT NULL
 );
-
-CREATE INDEX IF NOT EXISTS events_time ON events(received_at, id);
 
 CREATE TABLE IF NOT EXISTS inbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

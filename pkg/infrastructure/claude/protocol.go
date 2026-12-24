@@ -55,11 +55,7 @@ type frame struct {
 		RequestID string `json:"request_id"`
 	} `json:"response"`
 	Event struct {
-		Type  string `json:"type"`
-		Delta struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"delta"`
+		Type string `json:"type"`
 	} `json:"event"`
 	Message message        `json:"message"`
 	Content []contentBlock `json:"-"`
@@ -194,9 +190,6 @@ func (p *parser) events(f frame, pending map[string]int64) []domain.ModelEvent {
 		if f.Event.Type == "message_start" {
 			start()
 		}
-		if f.Event.Type == "content_block_delta" && f.Event.Delta.Type == "text_delta" {
-			events = append(events, domain.ModelEvent{Kind: domain.ModelEventText, Text: f.Event.Delta.Text})
-		}
 	case "user":
 		for _, c := range f.Content {
 			if c.Type == "tool_result" && c.IsError {
@@ -208,7 +201,7 @@ func (p *parser) events(f frame, pending map[string]int64) []domain.ModelEvent {
 			break
 		}
 		start()
-		// Take tool calls from this frame, where their inputs are complete. Its text already arrived as deltas.
+		// Take tool calls from this frame, where their inputs are complete.
 		for _, c := range f.Content {
 			if c.Type == "tool_use" {
 				events = append(events, domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: &domain.ToolCall{ID: c.ID, Name: c.Name, Input: c.Input}})

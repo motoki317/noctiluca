@@ -298,7 +298,6 @@ type sessionUpdate struct {
 type update struct {
 	SessionUpdate, ToolCallID, Title, Name, Status string
 	Used                                           int
-	Content                                        json.RawMessage
 	RawInput, RawOutput                            json.RawMessage
 }
 
@@ -321,33 +320,25 @@ func (s *session) update(u update) {
 	if len(s.open) > 0 {
 		s.start(s.open[0])
 	}
-	switch u.SessionUpdate {
-	case "agent_message_chunk":
-		var content struct{ Type, Text string }
-		if json.Unmarshal(u.Content, &content) == nil && content.Type == "text" {
-			s.emit(domain.ModelEvent{Kind: domain.ModelEventText, Text: content.Text})
+	if u.ToolCallID == "" {
+		return
+	}
+	call, seen := s.tools[u.ToolCallID]
+	if !seen {
+		name := u.Name
+		if name == "" {
+			name = u.Title
 		}
-	case "tool_call", "tool_call_update":
-		if u.ToolCallID == "" {
-			return
+		call = &domain.ToolCall{ID: u.ToolCallID, Name: name, Input: u.RawInput}
+		s.tools[u.ToolCallID] = call
+		s.emit(domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: call})
+	}
+	if call != nil && (u.Status == "completed" || u.Status == "failed") {
+		var err error
+		if u.Status == "failed" {
+			err = errors.New("agy tool call failed")
 		}
-		call, seen := s.tools[u.ToolCallID]
-		if !seen {
-			name := u.Name
-			if name == "" {
-				name = u.Title
-			}
-			call = &domain.ToolCall{ID: u.ToolCallID, Name: name, Input: u.RawInput}
-			s.tools[u.ToolCallID] = call
-			s.emit(domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: call})
-		}
-		if call != nil && (u.Status == "completed" || u.Status == "failed") {
-			var err error
-			if u.Status == "failed" {
-				err = errors.New("agy tool call failed")
-			}
-			s.emit(domain.ModelEvent{Kind: domain.ModelEventToolResult, ToolCall: call, Text: string(u.RawOutput), Err: err})
-			s.tools[u.ToolCallID] = nil
-		}
+		s.emit(domain.ModelEvent{Kind: domain.ModelEventToolResult, ToolCall: call, Text: string(u.RawOutput), Err: err})
+		s.tools[u.ToolCallID] = nil
 	}
 }

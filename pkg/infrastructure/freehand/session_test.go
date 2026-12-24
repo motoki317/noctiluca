@@ -308,7 +308,6 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	require.NoError(t, conn.Close())
 	nextEvent(t, s, domain.ModelEventTurnFinished)
 	expectStarted(t, s, 2, 3)
-	require.Equal(t, "hello", nextEvent(t, s, domain.ModelEventText).Text)
 	for i, command := range []string{"echo 1", "echo 2"} {
 		call := nextEvent(t, s, domain.ModelEventToolCall).ToolCall
 		require.NotNil(t, call)
@@ -337,7 +336,7 @@ func TestSlowConsumerDrainsExitedProcess(t *testing.T) {
 	listener := newGate(t)
 	lines := []string{fakeSession, modelCall}
 	for range count {
-		lines = append(lines, `{"type":"text","delta":"echo"}`)
+		lines = append(lines, `{"type":"tool_start","name":"bash"}`)
 	}
 	path, _ := fakeFreehand(t, fakeStep{
 		Stdout: lines, Gate: listener.Addr().String(), AfterGate: []string{doneResult},
@@ -351,8 +350,8 @@ func TestSlowConsumerDrainsExitedProcess(t *testing.T) {
 	require.NoError(t, conn.Close())
 	<-time.After(processWaitDelay + 500*time.Millisecond)
 	expectStarted(t, s, 1)
-	for range count {
-		require.Equal(t, "echo", nextEvent(t, s, domain.ModelEventText).Text)
+	for i := range count {
+		require.Equal(t, fmt.Sprint(i+1), nextEvent(t, s, domain.ModelEventToolCall).ToolCall.ID)
 	}
 	nextEvent(t, s, domain.ModelEventTurnFinished)
 }
@@ -429,7 +428,6 @@ func TestBearerRedaction(t *testing.T) {
 	const secret = "test-hub-bearer"
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{
 		fakeSession, modelCall,
-		`{"type":"text","delta":"` + secret + `"}`,
 		`{"type":"tool_start","name":"bash","args":{"command":"` + secret + `"}}`,
 		`{"type":"tool_end","name":"bash","result":"` + secret + `"}`,
 		`{"type":"result","status":"error","summary":"problem ` + secret + `"}`,
@@ -437,7 +435,6 @@ func TestBearerRedaction(t *testing.T) {
 	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
 	sendInput(t, s, 1, "test")
 	expectStarted(t, s, 1)
-	require.Equal(t, "[redacted]", nextEvent(t, s, domain.ModelEventText).Text)
 	require.JSONEq(t, `{"command":"[redacted]"}`, string(nextEvent(t, s, domain.ModelEventToolCall).ToolCall.Input))
 	require.Equal(t, "[redacted]", nextEvent(t, s, domain.ModelEventToolResult).Text)
 	err := nextEvent(t, s, domain.ModelEventError).Err

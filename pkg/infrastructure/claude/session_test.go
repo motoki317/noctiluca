@@ -153,6 +153,10 @@ func TestCLIHelper(t *testing.T) {
 		emit(startupFailure)
 		os.Exit(1)
 	}
+	// A failed tool result produces an event without changing the turn state.
+	failTool := func() {
+		emit(`{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":"failed"}]}}`)
+	}
 	count := 0
 	var held, queued string
 	finishCompact := func(id string) {
@@ -180,7 +184,6 @@ func TestCLIHelper(t *testing.T) {
 	backgroundTurn := func() {
 		usage := `{"input_tokens":42}`
 		emit(fmt.Sprintf(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"task-turn","usage":%s}}}`, usage))
-		emit(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"background text"}}}`)
 		emit(fmt.Sprintf(`{"type":"assistant","message":{"id":"task-turn","content":[{"type":"tool_use","id":"background-tool","name":"reply","input":{}}],"usage":%s}}`, usage))
 		emit(`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"background-tool","is_error":true,"content":"background tool failed"}]}}`)
 		emit(`{"type":"result","subtype":"success","result":"background result"}`)
@@ -247,7 +250,7 @@ func TestCLIHelper(t *testing.T) {
 					emit(`{"type":"result","subtype":"success"}`)
 					lifecycle(id, "completed")
 				}
-				emit(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"checkpoint"}}}`)
+				failTool()
 				continue
 			}
 			_ = os.WriteFile("input-"+strconv.Itoa(count)+".json", scan.Bytes(), 0o600)
@@ -300,7 +303,7 @@ func TestCLIHelper(t *testing.T) {
 				}
 				if msg.Content == "active" {
 					held = id
-					emit(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"active"}}}`)
+					failTool()
 					continue
 				}
 				if msg.Content == "background" {
@@ -320,7 +323,7 @@ func TestCLIHelper(t *testing.T) {
 				os.Exit(3)
 			case "flood":
 				for i := 0; i < 1000; i++ {
-					emit(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"x"}}}`)
+					failTool()
 				}
 			case "permission":
 				emit(`{"type":"control_request","request_id":"permission","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"anything"}}}`)
@@ -329,9 +332,8 @@ func TestCLIHelper(t *testing.T) {
 			lifecycle(id, "started")
 			emit(`{"type":"user","isReplay":true,"message":{"role":"user","content":"replayed input"}}`)
 			// Exercise a UTF-8 frame split across writes.
-			fmt.Print(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"`)
-			emit(`日本語"}}}`)
-			emit(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"reply","input":{"text":"ok"}}]}}`)
+			fmt.Print(`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"tool-1","name":"reply","input":{"text":"`)
+			emit(`日本語"}}]}}`)
 			emit(`{"type":"result","subtype":"success","session_id":"test-session"}`)
 		case "control_response":
 			_ = os.WriteFile("permission.json", scan.Bytes(), 0o600)
@@ -348,7 +350,7 @@ func TestSessionIdle(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	for _, idle := range []bool{false, false, true, false, true} {
 		require.NoError(t, s.Send(t.Context(), domain.UserInput{Text: "next"}))
-		for nextEvent(t, s).Text != "checkpoint" {
+		for nextEvent(t, s).Kind != domain.ModelEventToolResult {
 		}
 		require.Equal(t, idle, s.Idle())
 	}
@@ -457,7 +459,7 @@ func TestSessionRequestedCompaction(t *testing.T) {
 	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 1, Text: "active"}))
 	require.Equal(t, domain.ModelEventTurnStarted, nextEvent(t, s).Kind)
 	require.Equal(t, domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: 1}, nextEvent(t, s))
-	require.Equal(t, "active", nextEvent(t, s).Text)
+	require.Equal(t, domain.ModelEventToolResult, nextEvent(t, s).Kind)
 	require.Equal(t, 200000, s.ContextTokens())
 	s.Compact()
 	require.Zero(t, s.ContextTokens())
@@ -566,7 +568,6 @@ func TestSessionAutonomousTurnBeforeCompaction(t *testing.T) {
 
 func requireBackgroundTurn(t *testing.T, s *session) {
 	t.Helper()
-	require.Equal(t, domain.ModelEvent{Kind: domain.ModelEventText, Text: "background text"}, nextEvent(t, s))
 	tool := nextEvent(t, s)
 	require.Equal(t, domain.ModelEventToolCall, tool.Kind)
 	require.Equal(t, "background-tool", tool.ToolCall.ID)
@@ -739,7 +740,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 1, Text: "first"}))
 	require.Equal(t, domain.ModelEventTurnStarted, nextEvent(t, s).Kind)
 	require.Equal(t, domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: 1}, nextEvent(t, s))
-	require.Equal(t, "日本語", nextEvent(t, s).Text)
+	require.JSONEq(t, `{"text":"日本語"}`, string(nextEvent(t, s).ToolCall.Input))
 	for nextEvent(t, s).Kind != domain.ModelEventTurnFinished {
 	}
 	require.Equal(t, "test-session", s.ResumeToken())
@@ -990,7 +991,7 @@ func TestSessionCancellation(t *testing.T) {
 			}
 			if mode == "flood" {
 				require.NoError(t, s.Send(t.Context(), domain.UserInput{Text: "flood"}))
-				require.Equal(t, domain.ModelEventText, nextEvent(t, s).Kind)
+				require.Eventually(t, func() bool { return len(s.Events()) == cap(s.Events()) }, 5*time.Second, time.Millisecond)
 			}
 			cancel()
 			done := make(chan error, 1)
@@ -1027,7 +1028,7 @@ func TestConcurrentSend(t *testing.T) {
 		wg.Go(func() { errs <- s.Send(t.Context(), domain.UserInput{Text: "concurrent"}) })
 	}
 	for i := 0; i < 20; i++ {
-		for _, kind := range []domain.ModelEventKind{domain.ModelEventTurnStarted, domain.ModelEventInputStarted, domain.ModelEventText, domain.ModelEventToolCall, domain.ModelEventTurnFinished} {
+		for _, kind := range []domain.ModelEventKind{domain.ModelEventTurnStarted, domain.ModelEventInputStarted, domain.ModelEventToolCall, domain.ModelEventTurnFinished} {
 			require.Equal(t, kind, nextEvent(t, s).Kind)
 		}
 	}

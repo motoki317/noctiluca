@@ -103,7 +103,7 @@ func TestNoWakeWithoutBackgroundWorkToResume(t *testing.T) {
 				s := take(t, f.model.opened)
 				take(t, s.inputs)
 				s.background.Store(true)
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventText}
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventToolCall}
 				synctest.Wait()
 				if tc.rest {
 					_, err := f.runner.rest(domain.WithToolSession(t.Context(), domain.ToolSession{Key: domain.MainSessionKey}), nil)
