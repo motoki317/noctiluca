@@ -110,39 +110,6 @@ func TestReactionSenderClassification(t *testing.T) {
 	}
 }
 
-func TestBotMessageClassification(t *testing.T) {
-	event, accepted := (&adapter{name: "slack"}).inbound(t.Context(), &slackevents.MessageEvent{
-		SubType: "bot_message", Channel: "CTEST", BotID: "BOTHER", Text: "alert", TimeStamp: "126.000001",
-	})
-	require.True(t, accepted)
-	require.Equal(t, domain.SenderBot, event.Sender.Kind)
-	require.Equal(t, "BOTHER", event.Sender.ID)
-}
-
-func TestMessageSourceReferences(t *testing.T) {
-	a := &adapter{name: "slack", acceptConversation: func(_ domain.ConversationRef) bool { return false }}
-	for _, tc := range []struct{ channel, thread string }{{"DTEST", ""}, {"CTEST", "1.2"}} {
-		event, ok := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: tc.channel, User: "U", TimeStamp: "2.3", ThreadTimeStamp: tc.thread})
-		require.True(t, ok)
-		require.Equal(t, tc.channel == "DTEST", event.Direct)
-		require.Equal(t, domain.NewConversationRef("slack", tc.channel, "2.3"), event.MessageRef)
-		require.Equal(t, domain.NewConversationRef("slack", tc.channel, tc.thread), event.Conversation)
-	}
-}
-
-func TestDeletedMessageKeepsSenderAndThread(t *testing.T) {
-	a := &adapter{name: "slack", selfUser: "UBOT", acceptConversation: func(_ domain.ConversationRef) bool { return false }}
-	parsed, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":{"type":"message","subtype":"message_deleted","channel":"CTEST","previous_message":{"user":"UMEMBER","text":"old body","ts":"2.000001","thread_ts":"1.000001"}}}`), slackevents.OptionNoVerifyToken())
-	require.NoError(t, err)
-	event, ok := a.inbound(t.Context(), parsed.InnerEvent.Data)
-	require.True(t, ok)
-	require.True(t, event.Deleted)
-	require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
-	require.Equal(t, "UMEMBER", event.Sender.ID)
-	require.Equal(t, domain.NewConversationRef("slack", "CTEST", "1.000001"), event.Conversation)
-	require.Empty(t, event.Text)
-}
-
 func TestUnfurlEditsAreDropped(t *testing.T) {
 	const oldTable = `"text":"same","blocks":[{"type":"table","rows":[[{"type":"raw_text","text":"old"}]]}]`
 	const newTable = `"text":"same","blocks":[{"type":"table","rows":[[{"type":"raw_text","text":"new"}]]}]`

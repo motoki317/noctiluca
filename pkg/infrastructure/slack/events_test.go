@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -219,6 +220,18 @@ func TestInboundNotifications(t *testing.T) {
 				require.Equal(t, tc.text, event.Text)
 				require.Equal(t, tc.mentionsMe, event.MentionsMe)
 				require.Equal(t, tc.alsoInChannel, event.AlsoInChannel)
+			}
+			if accepted {
+				require.Equal(t, strings.HasPrefix(string(event.Conversation), "slack:D"), event.Direct)
+			}
+			if tc.name == "bot attachments" {
+				require.Equal(t, domain.Sender{ID: "BOTHER", Kind: domain.SenderBot}, event.Sender)
+			}
+			if tc.name == "deleted mention" {
+				require.True(t, event.Deleted)
+				require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
+				require.Equal(t, "UMEMBER", event.Sender.ID)
+				require.Equal(t, domain.ConversationRef("slack:CTEST:1"), event.Conversation)
 			}
 			if tc.name == "mentioned thread" {
 				require.Equal(t, []domain.Attachment{{Ref: "FTEST", Name: "a.png", MIMEType: "image/png"}}, event.Attachments)

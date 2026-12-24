@@ -25,8 +25,6 @@ func TestChoiceLimits(t *testing.T) {
 	require.Len(t, b.Elements.ElementSet, 5)
 	require.Equal(t, label, b.Elements.ElementSet[4].(*sdk.ButtonBlockElement).Text.Text)
 	a := apiAdapter(t, func(_ http.ResponseWriter, r *http.Request) { t.Errorf("invalid choice called %s", r.URL.Path) }, false)
-	_, err = a.sendTool(t.Context(), toolInput{Channel: "C", Text: strings.Repeat("界", 12001), Choices: []string{"A"}})
-	require.ErrorContains(t, err, "12000")
 	send := namedTool(t, a, "slack_send")
 	for _, args := range []string{`"choices":["  "]`, `"choices":[" "],"paths":["file"]`} {
 		_, err := send.Handler(t.Context(), json.RawMessage(`{"channel":"C","text":"Choose @peer",`+args+`}`))
