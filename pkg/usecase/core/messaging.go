@@ -21,9 +21,10 @@ type Messaging struct {
 }
 
 type messagingInstance struct {
-	config   Messaging
-	rules    compiledRules
-	groupIDs []string
+	config        Messaging
+	rules         compiledRules
+	groupIDs      []string
+	groupsPending bool
 }
 
 type messagingRouter struct {

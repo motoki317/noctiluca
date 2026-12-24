@@ -9,6 +9,9 @@ import (
 
 var ErrNotFound = errors.New("not found")
 var ErrRejected = errors.New("input rejected")
+
+// ErrDeferred keeps an input pending, however often its preparation fails.
+var ErrDeferred = errors.New("input deferred")
 var ErrPersistence = errors.New("persistence unavailable")
 
 type SentMessage struct {
