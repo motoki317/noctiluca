@@ -67,13 +67,19 @@ func authorizedTransport(endpoint string, source *tokenSource, base http.RoundTr
 				for _, challenge := range challenges {
 					if challenge.Scheme == "bearer" && challenge.Params["error"] == "insufficient_scope" {
 						closeAuthResponse(response)
-						return nil, source.fail(fmt.Sprintf("additional authorization required (403 insufficient_scope); check mcp_servers.scopes for %q", challenge.Params["scope"]))
+						return nil, missingScope(challenge.Params["scope"])
 					}
 				}
 			}
 			return response, nil
 		}
 	})
+}
+
+type missingScope string
+
+func (s missingScope) Error() string {
+	return fmt.Sprintf("the login lacks a scope (403 insufficient_scope); add %q to mcp_servers.scopes", string(s))
 }
 
 func closeAuthResponse(response *http.Response) {
@@ -199,7 +205,12 @@ func (m *manager) Start(ctx context.Context, notify func()) error {
 	return g.Wait()
 }
 
-func (r *remote) connect(ctx context.Context) error {
+func (r *remote) connect(ctx context.Context) (err error) {
+	defer func() {
+		if scope, ok := errors.AsType[missingScope](err); ok {
+			err = r.tokens.fail(scope.Error())
+		}
+	}()
 	connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// Client.Timeout covers the whole response, so it would abort a tool call that runs longer.
@@ -264,6 +275,9 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 					return nil, authErr
 				}
 				r.logger.WarnContext(ctx, "MCP tool call failed", "server", r.config.Name, "tool", name, "error", err)
+				if scope, ok := errors.AsType[missingScope](err); ok {
+					return nil, r.tokens.loginError(scope.Error())
+				}
 				// The SDK returns the same errors for unsent calls and for sent calls that lost their reply.
 				if !reached.Load() {
 					return nil, errors.New(prompts.Render("mcp-unreachable", name))

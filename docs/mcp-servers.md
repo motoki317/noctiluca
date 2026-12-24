@@ -32,7 +32,7 @@ The agent can use tools from remote MCP servers listed in `mcp_servers`. These s
 
 3. Restart noctiluca.
 
-When a login expires, noctiluca notifies you in chat. Repeat steps 2 and 3.
+When a login expires, noctiluca notifies you in chat. Repeat steps 2 and 3. If a tool call fails because the login lacks a scope, add that scope to [`scopes`](#keys) first.
 
 ### Let the agent log in
 

@@ -552,5 +552,5 @@ func TestLoginWithoutRefreshToken(t *testing.T) {
 	source, err = restoreTokens(t.Context(), config, repo)
 	require.NoError(t, err)
 	_, err = source.Token()
-	require.ErrorContains(t, err, "run mcp-login tracker")
+	require.ErrorContains(t, err, "run noctiluca mcp-login tracker")
 }
