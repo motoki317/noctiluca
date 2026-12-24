@@ -1,5 +1,7 @@
 [Service]
 Type=oneshot
+# systemd never stops a hung oneshot by default, and the timer waits for it.
+TimeoutStartSec=5min
 # gog, jq, and curl must be on this PATH.
 Environment="PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
 ExecStart=%h/.local/bin/gmail-events %i
