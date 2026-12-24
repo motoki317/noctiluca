@@ -281,9 +281,7 @@ func (c *core) acceptSession(info domain.SessionContext) bool {
 }
 func (c *core) runMessaging(ctx context.Context, instance *messagingInstance) error {
 	for ctx.Err() == nil {
-		if provider, ok := instance.config.Adapter.(domain.UserGroupProvider); ok {
-			c.awaitGroups(ctx, instance, provider)
-		}
+		var gaveUp bool
 		err := instance.config.Adapter.Start(ctx, func(ctx context.Context, event domain.InboundEvent) error {
 			for _, ref := range []domain.ConversationRef{event.Conversation, channel(event)} {
 				owner, err := c.messaging.resolve(ref)
@@ -292,6 +290,12 @@ func (c *core) runMessaging(ctx context.Context, instance *messagingInstance) er
 				}
 				if owner != instance {
 					return fmt.Errorf("event ref %q does not belong to messaging entry %q", ref, instance.config.Name)
+				}
+			}
+			if provider, ok := instance.config.Adapter.(domain.UserGroupProvider); ok && !gaveUp {
+				gaveUp = c.awaitGroups(ctx, instance, provider, event)
+				if ctx.Err() != nil {
+					return ctx.Err()
 				}
 			}
 			return c.receive(ctx, event)

@@ -142,6 +142,7 @@ func TestFirstGroupLoadFailure(t *testing.T) {
 
 				sender := "member"
 				if permanent {
+					f.messaging.in <- message("test:room", "member", "unknown sender")
 					sender = "owner"
 				}
 				f.messaging.in <- message("test:room", sender, "live message")
@@ -169,4 +170,53 @@ func TestFirstGroupLoadFailure(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestGroupMessageAfterOfflineStart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		online := time.Now().Add(time.Hour + time.Minute)
+		groups := func(context.Context, []string) (map[string][]string, error) {
+			if time.Now().Before(online) {
+				return nil, errors.New("unreachable")
+			}
+			return map[string][]string{"team": {"member"}}, nil
+		}
+		f := setup(t, Config{}, []Messaging{{Owner: "owner", Trust: domain.AcceptRule{Groups: []string{"team"}}}}, fixtureOptions{groups: groups})
+		time.Sleep(time.Until(online))
+		f.messaging.in <- message("test:room", "member", "sent while offline")
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		s := take(t, f.model.opened)
+		require.Contains(t, take(t, s.inputs).Text, "sent while offline")
+	})
+}
+
+type droppingMessaging struct{ *groupMessaging }
+
+func (m *droppingMessaging) Start(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
+	connection, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return m.groupMessaging.Start(connection, consume)
+}
+
+func TestConnectionLossWhileGroupsAreUnknown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		fake := &fakeMessaging{in: make(chan domain.InboundEvent), out: make(chan domain.SentMessage, 10)}
+		adapter := &droppingMessaging{&groupMessaging{fakeMessaging: fake, groups: func(context.Context, []string) (map[string][]string, error) {
+			if time.Since(start) < 40*time.Second {
+				return nil, errors.New("unavailable")
+			}
+			return map[string][]string{"team": {"member"}}, nil
+		}}}
+		f := setup(t, Config{}, []Messaging{{Name: "test", Adapter: adapter, Owner: "owner", Trust: domain.AcceptRule{Groups: []string{"team"}}}}, fixtureOptions{})
+		e := message("test:room", "member", "read again after the reconnect")
+		e.SourceKey = "same message"
+		fake.in <- e
+		fake.in <- e
+		time.Sleep(20 * time.Second)
+		synctest.Wait()
+		s := take(t, f.model.opened)
+		require.Contains(t, take(t, s.inputs).Text, e.Text)
+	})
 }
