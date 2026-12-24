@@ -122,10 +122,7 @@ func (s *session) Close() error {
 }
 
 func (s *session) emit(ev domain.ModelEvent) {
-	select {
-	case s.events <- ev:
-	case <-s.ctx.Done():
-	}
+	domain.SendModelEvent(s.ctx, s.events, ev)
 }
 
 func (s *session) run(workerDir string) {

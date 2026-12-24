@@ -160,6 +160,7 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 	scan.Buffer(make([]byte, 64<<10), maxFrameSize)
 	var readErr error
 	initialized := false
+	// Read to EOF even after a close, because unread frames can hold a startup error or report started inputs.
 	for scan.Scan() {
 		if len(scan.Bytes()) == 0 {
 			continue
@@ -202,7 +203,7 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 			controlCtx, cancel := context.WithTimeout(s.ctx, 10*time.Second)
 			err := s.write(controlCtx, map[string]any{"type": "control_response", "response": response})
 			cancel()
-			if err != nil {
+			if err != nil && s.ctx.Err() == nil {
 				readErr = err
 				break
 			}
@@ -236,10 +237,6 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 		}
 		for _, event := range events {
 			s.emit(event)
-		}
-		// Keep reading until EOF before init completes so the CLI's startup error frame is captured.
-		if initialized && s.ctx.Err() != nil {
-			break
 		}
 	}
 	if s.ctx.Err() == nil {
@@ -327,10 +324,7 @@ func (s *session) compactIfReady() {
 }
 
 func (s *session) emit(event domain.ModelEvent) {
-	select {
-	case s.events <- event:
-	case <-s.ctx.Done():
-	}
+	domain.SendModelEvent(s.ctx, s.events, event)
 }
 
 func (s *session) write(ctx context.Context, value any) error {

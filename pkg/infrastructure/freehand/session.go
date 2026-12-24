@@ -90,10 +90,7 @@ func (s *session) Close() error {
 }
 
 func (s *session) emit(event domain.ModelEvent) {
-	select {
-	case s.events <- event:
-	case <-s.ctx.Done():
-	}
+	domain.SendModelEvent(s.ctx, s.events, event)
 }
 
 func (s *session) loop() {
