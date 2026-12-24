@@ -33,12 +33,9 @@ func (r *Reconciler) compact(ctx context.Context, _ json.RawMessage) (json.RawMe
 }
 
 func (r *Reconciler) requestSessionAction(ctx context.Context, action sessionAction) error {
-	session, ok := domain.ToolSessionFromContext(ctx)
-	if !ok {
-		return errors.New("session context is required")
-	}
 	r.mu.Lock()
-	p := r.live[session.Key]
+	// The caller can be a watch, which has a tool session of its own.
+	p := r.live[domain.MainSessionKey]
 	active := p != nil && !p.closing
 	r.mu.Unlock()
 	if !active {

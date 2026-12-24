@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os/exec"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 type watcher struct {
 	life     lifecycle.Group
 	repo     domain.WatchRepository
+	hub      domain.ToolHub
 	notify   func()
 	mu       sync.Mutex
 	ctx      context.Context
@@ -27,8 +29,8 @@ type watcher struct {
 	failures chan error
 }
 
-func New(repo domain.WatchRepository, notify func()) domain.Background {
-	return &watcher{stop: make(map[int64]func()), repo: repo, notify: notify, failures: make(chan error, 1)}
+func New(repo domain.WatchRepository, hub domain.ToolHub, notify func()) domain.Background {
+	return &watcher{stop: make(map[int64]func()), repo: repo, hub: hub, notify: notify, failures: make(chan error, 1)}
 }
 
 func (w *watcher) Start(ctx context.Context) error {
@@ -122,12 +124,19 @@ func (w *watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMess
 	if err != nil {
 		return nil, err
 	}
-	return w.run(w.ctx, pending, session.Hub)
+	return w.run(w.ctx, pending)
 }
 
-func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant domain.MCPEndpoint) (json.RawMessage, error) {
-	ctx, cancel := context.WithDeadline(lifetime, pending.Deadline)
+func (w *watcher) run(lifetime context.Context, pending domain.Watch) (json.RawMessage, error) {
 	result := prompts.Watch{Command: pending.Command, ID: pending.ID}
+	// The watch can outlive the session that created it, so it has its own access to the tools.
+	key := domain.SessionKey(fmt.Sprintf("watch:%d", pending.ID))
+	grant, err := w.hub.OpenSession(key)
+	if err != nil {
+		result.Error = err.Error()
+		return nil, errors.Join(err, w.complete(lifetime, pending.ID, prompts.Render("watch", result)))
+	}
+	ctx, cancel := context.WithDeadline(lifetime, pending.Deadline)
 	cmd := exec.CommandContext(ctx, "sh", "-c", pending.Command)
 	cmd.Dir = pending.CWD
 	cmd.Env = grant.AppendEnv(cmd.Environ())
@@ -147,6 +156,7 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant doma
 	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {
 		cancel()
+		w.hub.CloseSession(key)
 		if lifetime.Err() != nil {
 			return nil, lifetime.Err()
 		}
@@ -166,6 +176,7 @@ func (w *watcher) run(lifetime context.Context, pending domain.Watch, grant doma
 		defer cancel()
 		err := cmd.Wait()
 		_ = kill()
+		w.hub.CloseSession(key)
 		if lifetime.Err() != nil {
 			return
 		}

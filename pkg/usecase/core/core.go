@@ -84,7 +84,7 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 	c.reconciler = reconcile.New(reconcile.Config{Workdir: config.Workdir, RetryDelay: config.RetryDelay, MaxAttempts: config.MaxAttempts, Prepare: c.prepare, Prompt: func(ctx context.Context, session domain.ToolSession) (string, error) {
 		return memoryusecase.Prompt(memory, c.toolNotes(ctx), prompt)(ctx, session)
 	}, Accept: c.acceptSession, NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
-	c.watcher = watch.New(watches, c.reconciler.Notify)
+	c.watcher = watch.New(watches, hub, c.reconciler.Notify)
 	tools := c.reconciler.Tools()
 	tools = append(tools, c.watcher.Tools()...)
 	if err := hub.AddSource("core", tools); err != nil {
