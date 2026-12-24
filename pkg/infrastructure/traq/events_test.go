@@ -1,15 +1,20 @@
 package traq
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -266,13 +271,57 @@ func TestBackfillKeepsLatestTwoHundred(t *testing.T) {
 	require.Equal(t, "team:m:m0", events[199].SourceKey)
 }
 
+func TestRevokedTokenBacksOff(t *testing.T) {
+	for _, refused := range []string{"/api/v3/users/me", "/api/v3/bots/ws"} {
+		t.Run(refused, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, err := newAdapter("team", Config{Origin: "http://traq.example", AccessToken: "test-token"}, &historyFake{})
+				require.NoError(t, err)
+				var attempts atomic.Int32
+				a.api.GetConfig().HTTPClient.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+					require.Equal(t, "/api/v3/users/me", r.URL.Path)
+					recorder := httptest.NewRecorder()
+					if refused == r.URL.Path {
+						attempts.Add(1)
+						recorder.WriteHeader(http.StatusUnauthorized)
+					} else {
+						recorder.Header().Set("Content-Type", "application/json")
+						respond(t, recorder, sdk.MyUserDetail{Id: "bot"})
+					}
+					return recorder.Result(), nil
+				})
+				dial := websocket.DefaultDialer.NetDialContext
+				defer func() { websocket.DefaultDialer.NetDialContext = dial }()
+				websocket.DefaultDialer.NetDialContext = func(context.Context, string, string) (net.Conn, error) {
+					attempts.Add(1)
+					client, server := net.Pipe()
+					go func() {
+						defer server.Close()
+						_, _ = http.ReadRequest(bufio.NewReader(server))
+						_, _ = io.WriteString(server, "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n")
+					}()
+					return client, nil
+				}
+				done := make(chan error, 1)
+				go func() { done <- a.Start(t.Context(), func(context.Context, domain.InboundEvent) error { return nil }) }()
+				time.Sleep(time.Hour)
+				synctest.Wait()
+				select {
+				case err := <-done:
+					t.Fatalf("Start gave up its backoff: %v", err)
+				default:
+				}
+				require.InDelta(t, 120, attempts.Load(), 10)
+				require.NoError(t, a.Shutdown(t.Context()))
+				require.NoError(t, <-done)
+			})
+		})
+	}
+}
+
 func TestShutdownInterruptsReconnectWait(t *testing.T) {
 	attempted := make(chan struct{})
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v3/users/me" {
-			respond(t, w, sdk.MyUserDetail{Id: "bot"})
-			return
-		}
 		w.WriteHeader(503)
 		close(attempted)
 	})
