@@ -293,11 +293,27 @@ func (r *remote) register(ctx context.Context, session *mcp.ClientSession) error
 			if result.NeedsInput() {
 				return inputRequiredResult(name, result, retryEnabled)
 			}
-			var parts []string
+			var parts, omitted []string
 			for _, content := range result.Content {
-				if text, ok := content.(*mcp.TextContent); ok {
-					parts = append(parts, text.Text)
+				switch content := content.(type) {
+				case *mcp.TextContent:
+					parts = append(parts, content.Text)
+				case *mcp.ImageContent:
+					omitted = append(omitted, "image "+content.MIMEType)
+				case *mcp.AudioContent:
+					omitted = append(omitted, "audio "+content.MIMEType)
+				case *mcp.EmbeddedResource:
+					resource := "resource"
+					if content.Resource != nil {
+						resource += " " + content.Resource.URI
+					}
+					omitted = append(omitted, resource)
+				case *mcp.ResourceLink:
+					omitted = append(omitted, "link "+content.URI)
 				}
+			}
+			if len(omitted) > 0 {
+				parts = append(parts, prompts.Render("mcp-omitted", strings.Join(omitted, ", ")))
 			}
 			text := strings.Join(parts, "\n")
 			if result.IsError {
