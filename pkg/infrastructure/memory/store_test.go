@@ -43,9 +43,7 @@ func TestGitIgnoresInheritedEnvironment(t *testing.T) {
 	t.Setenv("GIT_COMMON_DIR", filepath.Join(decoy, ".git"))
 	t.Setenv("GIT_INDEX_FILE", filepath.Join(decoy, ".git", "index"))
 
-	dir := t.TempDir()
-	git(t, dir, "init", "--quiet")
-	git(t, dir, "remote", "add", "backup", t.TempDir())
+	_, dir := setup(t)
 	require.DirExists(t, filepath.Join(dir, ".git"))
 	after, err := os.ReadFile(config)
 	require.NoError(t, err)
