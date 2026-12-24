@@ -243,6 +243,11 @@ func (r *inboxRepository) Reject(ctx context.Context, id int64, reason string) e
 	return err
 }
 
+func (r *inboxRepository) Defer(ctx context.Context, id int64, retryAt time.Time) error {
+	_, err := r.db.ExecContext(ctx, `UPDATE inbox SET status='pending',retry_at=? WHERE id=? AND status='dispatched'`, retryAt.UTC(), id)
+	return err
+}
+
 func (r *watchRepository) Delete(ctx context.Context, id int64) (domain.Watch, error) {
 	var w domain.Watch
 	var deadline sql.NullTime

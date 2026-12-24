@@ -92,6 +92,8 @@ func NewContinuation(session SessionKey, at time.Time, reason string, background
 type InboxRepository interface {
 	Delivered(ctx context.Context, id int64, session Session) error
 	Reject(ctx context.Context, id int64, reason string) error
+	// Defer returns a claimed item to pending without counting a failed attempt.
+	Defer(ctx context.Context, id int64, retryAt time.Time) error
 	Enqueue(ctx context.Context, item InboxItem) (int64, error)
 	Receive(ctx context.Context, event InboundEvent, item InboxItem) (inserted bool, err error)
 	Active(ctx context.Context) ([]InboxItem, error)

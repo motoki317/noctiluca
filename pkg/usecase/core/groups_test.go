@@ -151,7 +151,11 @@ func TestFirstGroupLoadFailure(t *testing.T) {
 				}
 				require.Contains(t, texts, "live message")
 				var status domain.InboxStatus
-				require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT status FROM inbox WHERE id=?", id).Scan(&status))
+				var attempts int
+				var lastError string
+				require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT status,attempts,last_error FROM inbox WHERE id=?", id).Scan(&status, &attempts, &lastError))
+				require.Zero(t, attempts)
+				require.Empty(t, lastError)
 				if permanent {
 					require.Equal(t, domain.InboxPending, status)
 				} else {
