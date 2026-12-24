@@ -301,7 +301,10 @@ func TestGatewayStartShutdown(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	a.gatewayOptions = []gateway.ConfigOpt{gateway.WithURL("ws" + strings.TrimPrefix(server.URL, "http")), gateway.WithCompression(gateway.CompressionNone)}
+	a.createGateway = func(token string, listener gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+		opts = append(opts, gateway.WithURL("ws"+strings.TrimPrefix(server.URL, "http")), gateway.WithCompression(gateway.CompressionNone))
+		return gateway.New(token, listener, closed, opts...)
+	}
 	consumed := make(chan struct{}, 1)
 	done := make(chan error, 1)
 	go func() {

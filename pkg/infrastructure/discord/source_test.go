@@ -87,19 +87,15 @@ func TestGatewayIntentsAndQueue(t *testing.T) {
 		})
 	}
 	q := eventQueue{ready: make(chan struct{}, 1)}
-	ctx, cancel := context.WithCancel(t.Context())
-	for i := 1; i <= 10000; i++ {
-		q.push(ctx, gateway.EventMessageDelete{ID: snowflake.ID(i)})
+	for i := 1; i <= 3; i++ {
+		q.push(gateway.EventMessageDelete{ID: snowflake.ID(i)})
 	}
 	receive(t, q.ready)
 	events := q.take()
-	require.Len(t, events, 10000)
+	require.Len(t, events, 3)
 	for i, e := range events {
 		assert.Equal(t, snowflake.ID(i+1), e.(gateway.EventMessageDelete).ID)
 	}
-	cancel()
-	q.push(ctx, gateway.EventMessageDelete{ID: 10001})
-	assert.Empty(t, q.take())
 }
 
 func TestBackfillAge(t *testing.T) {

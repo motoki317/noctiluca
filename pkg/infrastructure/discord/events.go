@@ -332,14 +332,8 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 	}
 	if thread != 0 {
 		channel = thread
-	} else {
-		location, err := a.location(ctx, channel)
-		if err != nil {
-			return nil, err
-		}
-		if location.thread != nil {
-			return nil, nil
-		}
+	} else if _, err := a.location(ctx, channel); err != nil {
+		return nil, err
 	}
 	oldest := time.Now().Add(-backfillWindow)
 	since := oldest
@@ -404,9 +398,6 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 		}
 		if stop || len(page) < backfillPageSize {
 			break
-		}
-		if before != 0 && oldestID >= before {
-			return nil, errors.New("history cursor did not advance for Discord")
 		}
 		before = oldestID
 	}

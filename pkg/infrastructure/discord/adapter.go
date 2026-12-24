@@ -42,7 +42,6 @@ type adapter struct {
 	api                rest.Rest
 	files              rest.Rest
 	life               lifecycle.Group
-	started            atomic.Bool
 	failures           atomic.Int32
 	locationsMu        sync.Mutex
 	locations          map[snowflake.ID]channelLocation
@@ -50,7 +49,6 @@ type adapter struct {
 	self               atomic.Uint64
 	closeOnce          sync.Once
 	createGateway      gateway.CreateFunc
-	gatewayOptions     []gateway.ConfigOpt
 	acceptConversation func(domain.ConversationRef) bool
 }
 
@@ -76,10 +74,6 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		return err
 	}
 	defer finish()
-	if !a.started.CompareAndSwap(false, true) {
-		return errors.New("adapter already started for Discord")
-	}
-	defer a.started.Store(false)
 	lifetimeCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -110,7 +104,6 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	if a.config.NeedGroups {
 		options = append(options, gateway.WithIntents(gateway.IntentGuildMembers))
 	}
-	options = append(options, a.gatewayOptions...)
 	logger := disgoLogger()
 	options = append(options, gateway.WithLogger(logger), gateway.WithRateLimiterConfigOpts(gateway.WithRateLimiterLogger(logger)))
 	g := a.createGateway(a.config.Token, func(_ gateway.Gateway, _ gateway.EventType, _ int, event gateway.EventData) {
@@ -128,7 +121,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		}
 		switch event.(type) {
 		case gateway.EventReady, gateway.EventResumed, gateway.EventMessageCreate, gateway.EventMessageUpdate, gateway.EventMessageDelete, gateway.EventMessageDeleteBulk, gateway.EventMessageReactionAdd:
-			events.push(ctx, event)
+			events.push(event)
 		}
 	}, func(gateway.Gateway, error) {
 		select {
