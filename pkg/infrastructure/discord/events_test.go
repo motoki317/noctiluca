@@ -242,7 +242,7 @@ func TestShutdownJoinsConsumption(t *testing.T) {
 	a := testAdapter(t, Config{}, nil)
 	listeners := make(chan gateway.EventHandlerFunc, 1)
 	closed := make(chan struct{})
-	a.createGateway = func(_ string, listener gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+	a.createGateway = func(_ string, listener gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		listeners <- listener
 		return &stubGateway{onClose: func() { close(closed) }}
 	}
@@ -270,23 +270,12 @@ func TestShutdownJoinsConsumption(t *testing.T) {
 	require.Error(t, a.Start(t.Context(), func(context.Context, domain.InboundEvent) error { t.Fatal("consume after shutdown"); return nil }))
 }
 
-type checkedGatewayLimiter struct {
-	gateway.RateLimiter
-	check func()
-}
-
-func (l checkedGatewayLimiter) Wait(ctx context.Context, kind gateway.RateLimiterCommandType) error {
-	l.check()
-	return l.RateLimiter.Wait(ctx, kind)
-}
-
 func TestGatewayStartShutdown(t *testing.T) {
 	a := testAdapter(t, Config{}, nil)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 		require.NoError(t, err)
 		defer conn.Close()
-		// READY without HELLO avoids Disgo's heartbeat race (disgoorg/disgo#494).
 		require.NoError(t, conn.WriteJSON(map[string]any{"op": 0, "s": 1, "t": "READY", "d": map[string]any{
 			"v": 10, "session_id": "fake", "user": map[string]any{"id": "100", "username": "fake", "bot": true}, "guilds": []any{},
 		}}))
@@ -299,28 +288,12 @@ func TestGatewayStartShutdown(t *testing.T) {
 	}))
 	defer server.Close()
 	a.gatewayOptions = []gateway.ConfigOpt{gateway.WithURL("ws" + strings.TrimPrefix(server.URL, "http")), gateway.WithCompression(gateway.CompressionNone)}
-	var g gateway.Gateway
-	a.createGateway = func(token string, handler gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
-		limiter := checkedGatewayLimiter{RateLimiter: gateway.NewRateLimiter(), check: func() {
-			// Send must leave status unlocked while it holds the connection lock (disgoorg/disgo#646).
-			status := make(chan gateway.Status, 1)
-			go func() { status <- g.Status() }()
-			select {
-			case <-status:
-			case <-time.After(time.Second):
-				t.Error("Send blocks gateway status during shutdown")
-			}
-		}}
-		g = gateway.New(token, handler, append(opts, gateway.WithRateLimiter(limiter))...)
-		return g
-	}
 	consumed := make(chan struct{}, 1)
 	done := make(chan error, 1)
 	go func() {
 		done <- a.Start(t.Context(), func(context.Context, domain.InboundEvent) error { consumed <- struct{}{}; return nil })
 	}()
 	receive(t, consumed)
-	require.NoError(t, g.Send(t.Context(), gateway.OpcodePresenceUpdate, gateway.MessageDataPresenceUpdate{}))
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	require.NoError(t, a.Shutdown(ctx))

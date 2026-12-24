@@ -31,7 +31,7 @@ func TestDisgoLogging(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	created := false
-	a.createGateway = func(_ string, _ gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+	a.createGateway = func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
 		created = true
 		logger := applyGatewayOptions(opts).Logger
 		require.NotNil(t, logger)
@@ -50,4 +50,13 @@ func TestDisgoLogging(t *testing.T) {
 	assert.Contains(t, logs.String(), `"name":"gateway"`)
 	assert.Contains(t, logs.String(), `"wire":{"operation":"connect"}`)
 	assert.NotContains(t, logs.String(), "fake-token")
+}
+
+// Disgo's gateway.config is unexported. Infer C from ConfigOpt to inspect options without opening a gateway.
+func applyGatewayOptions[C any, O ~func(*C)](opts []O) *C {
+	var config C
+	for _, opt := range opts {
+		opt(&config)
+	}
+	return &config
 }
