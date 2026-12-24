@@ -16,19 +16,23 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 	if event == nil {
 		return formatInput(item, domain.InputContext{}, domain.SourceInfo{}, "", time.Local), nil
 	}
+	instance, err := c.messaging.resolve(event.Conversation)
+	if err != nil {
+		return domain.UserInput{}, fmt.Errorf("%w: %w", domain.ErrRejected, err)
+	}
 	c.mu.Lock()
 	_, accepted := c.accepted(*event)
+	groupsPending := instance.groupsPending
 	c.mu.Unlock()
+	if !accepted && groupsPending {
+		return domain.UserInput{}, fmt.Errorf("%w: user group members are unknown", domain.ErrDeferred)
+	}
 	if !accepted {
 		return domain.UserInput{}, fmt.Errorf("%w: conversation no longer accepts this sender", domain.ErrRejected)
 	}
 	history, err := c.events.InputContext(ctx, domain.MainSessionKey, event.Conversation, event.ReceivedAt)
 	if err != nil {
 		return domain.UserInput{}, fmt.Errorf("%w: input context: %w", domain.ErrPersistence, err)
-	}
-	instance, err := c.messaging.resolve(event.Conversation)
-	if err != nil {
-		return domain.UserInput{}, err
 	}
 	var info domain.SourceInfo
 	if provider, ok := instance.config.Adapter.(domain.SourceInfoProvider); ok {

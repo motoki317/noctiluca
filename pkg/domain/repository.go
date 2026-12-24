@@ -9,6 +9,9 @@ import (
 
 var ErrNotFound = errors.New("not found")
 var ErrRejected = errors.New("input rejected")
+
+// ErrDeferred means that an input cannot be judged yet and must stay pending.
+var ErrDeferred = errors.New("input deferred")
 var ErrPersistence = errors.New("persistence unavailable")
 
 type SentMessage struct {

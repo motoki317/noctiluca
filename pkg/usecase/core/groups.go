@@ -61,7 +61,8 @@ func newMessagingInstance(config Messaging) (*messagingInstance, error) {
 		}
 	}
 	slices.Sort(ids)
-	if _, ok := config.Adapter.(domain.UserGroupProvider); ok {
+	_, provider := config.Adapter.(domain.UserGroupProvider)
+	if provider {
 		for _, id := range ids {
 			if _, exists := config.UserGroups[id]; !exists {
 				config.UserGroups[id] = nil
@@ -72,7 +73,7 @@ func newMessagingInstance(config Messaging) (*messagingInstance, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &messagingInstance{config: config, rules: rules, groupIDs: ids}, nil
+	return &messagingInstance{config: config, rules: rules, groupIDs: ids, groupsPending: provider && len(ids) > 0}, nil
 }
 
 func compileRules(config Messaging) (compiledRules, error) {
@@ -144,6 +145,7 @@ func (c *core) applyGroups(instance *messagingInstance, groups map[string][]stri
 	}
 	instance.config.UserGroups = config.UserGroups
 	instance.rules = rules
+	instance.groupsPending = false
 	c.reconciler.Notify()
 	return nil
 }
@@ -160,14 +162,44 @@ func (c *core) loadGroups(ctx context.Context, instance *messagingInstance, prov
 	}
 }
 
+func (c *core) groupsPending(instance *messagingInstance) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return instance.groupsPending
+}
+
+// awaitGroups holds back messages that would be dropped for good while group members are unknown.
+// It gives up after a minute, because a load that lacks a permission never succeeds and must not cut off the owner.
+func (c *core) awaitGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider) {
+	waitCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	for delay := time.Second; c.groupsPending(instance); delay = min(2*delay, 10*time.Second) {
+		timer := time.NewTimer(delay)
+		select {
+		case <-waitCtx.Done():
+			timer.Stop()
+			if ctx.Err() == nil {
+				slog.WarnContext(ctx, "User groups are still unknown; ignoring messages from their members until a load succeeds", "messaging_entry", instance.config.Name)
+			}
+			return
+		case <-timer.C:
+			c.loadGroups(waitCtx, instance, provider)
+		}
+	}
+}
+
 func (c *core) refreshGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider) error {
-	ticker := time.NewTicker(instance.config.GroupRefreshInterval)
-	defer ticker.Stop()
 	for {
+		delay := instance.config.GroupRefreshInterval
+		if c.groupsPending(instance) {
+			delay = min(delay, 5*time.Minute)
+		}
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return nil
-		case <-ticker.C:
+		case <-timer.C:
 			c.loadGroups(ctx, instance, provider)
 		}
 	}

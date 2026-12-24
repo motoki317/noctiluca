@@ -3,7 +3,9 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -114,4 +116,53 @@ func TestEntryTrustRefreshAndRestore(t *testing.T) {
 	require.NoError(t, err)
 	f.core.(*core).reconciler.Notify()
 	require.Contains(t, take(t, resumed.inputs).Text, "wake after close")
+}
+
+func TestFirstGroupLoadFailure(t *testing.T) {
+	for _, permanent := range []bool{false, true} {
+		t.Run(fmt.Sprintf("permanent=%t", permanent), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				groups := func(context.Context, []string) (map[string][]string, error) {
+					if permanent || time.Since(start) < 20*time.Second {
+						return nil, errors.New("unavailable")
+					}
+					return map[string][]string{"team": {"member"}}, nil
+				}
+				f := setup(t, Config{}, []Messaging{{Owner: "owner", Trust: domain.AcceptRule{Groups: []string{"team"}}}}, fixtureOptions{groups: groups})
+				pending := message("test:room", "member", "pending from before the restart")
+				id, err := f.core.(*core).inbox.Enqueue(t.Context(), domain.InboxItem{SourceKey: "pending", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: start,
+					Payload: domain.InboxPayload{Event: &pending, Context: domain.SessionContext{Conversation: "test:room"}}})
+				require.NoError(t, err)
+				f.core.(*core).reconciler.Notify()
+
+				sender := "member"
+				if permanent {
+					sender = "owner"
+				}
+				f.messaging.in <- message("test:room", sender, "live message")
+				require.LessOrEqual(t, time.Since(start), 61*time.Second)
+				time.Sleep(10 * time.Minute)
+				synctest.Wait()
+				s := take(t, f.model.opened)
+				var texts string
+				for len(s.inputs) > 0 {
+					texts += (<-s.inputs).Text
+				}
+				require.Contains(t, texts, "live message")
+				var status domain.InboxStatus
+				var attempts int
+				var lastError string
+				require.NoError(t, f.db.QueryRowContext(t.Context(), "SELECT status,attempts,last_error FROM inbox WHERE id=?", id).Scan(&status, &attempts, &lastError))
+				require.Zero(t, attempts)
+				require.Empty(t, lastError)
+				if permanent {
+					require.Equal(t, domain.InboxPending, status)
+				} else {
+					require.Equal(t, domain.InboxDone, status)
+					require.Contains(t, texts, "pending from before the restart")
+				}
+			})
+		})
+	}
 }

@@ -17,6 +17,7 @@ import (
 const (
 	operationTimeout       = 30 * time.Minute
 	defaultRetryDelay      = time.Second
+	deferDelay             = time.Minute
 	defaultMaxAttempts     = 3
 	compactNudgeTokens     = 200000
 	modelProcessExited     = "model process exited"
@@ -460,6 +461,10 @@ func (r *Reconciler) handlePreparationFailed(ctx context.Context, item *domain.I
 	if errors.Is(cause, domain.ErrRejected) {
 		r.Notify()
 		return r.inbox.Reject(ctx, item.ID, cause.Error())
+	}
+	if errors.Is(cause, domain.ErrDeferred) {
+		r.Notify()
+		return r.inbox.Defer(ctx, item.ID, time.Now().Add(deferDelay))
 	}
 	return r.failAtOnce(ctx, *item, cause)
 }
