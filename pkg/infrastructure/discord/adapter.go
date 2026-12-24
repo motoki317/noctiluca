@@ -106,15 +106,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	events := eventQueue{ready: make(chan struct{}, 1)}
 	closed := make(chan struct{}, 1)
 	options := []gateway.ConfigOpt{gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildMessages, gateway.IntentGuildMessageReactions,
-		gateway.IntentDirectMessages, gateway.IntentDirectMessageReactions, gateway.IntentMessageContent),
-		gateway.WithCloseHandler(func(_ gateway.Gateway, _ error, reconnect bool) {
-			if !reconnect {
-				select {
-				case closed <- struct{}{}:
-				default:
-				}
-			}
-		})}
+		gateway.IntentDirectMessages, gateway.IntentDirectMessageReactions, gateway.IntentMessageContent)}
 	if a.config.NeedGroups {
 		options = append(options, gateway.WithIntents(gateway.IntentGuildMembers))
 	}
@@ -138,13 +130,16 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		case gateway.EventReady, gateway.EventResumed, gateway.EventMessageCreate, gateway.EventMessageUpdate, gateway.EventMessageDelete, gateway.EventMessageDeleteBulk, gateway.EventMessageReactionAdd:
 			events.push(ctx, event)
 		}
+	}, func(gateway.Gateway, error) {
+		select {
+		case closed <- struct{}{}:
+		default:
+		}
 	}, options...)
 	gatewayClosed := make(chan struct{})
 	closeGateway := func() {
 		closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer closeCancel()
-		// Disgo can reconnect after Close (disgoorg/disgo#648).
-		// The handler's `ctx.Err()` check drops events from such a connection.
 		g.Close(closeCtx)
 		close(gatewayClosed)
 	}
@@ -201,7 +196,7 @@ func (a *adapter) resetFailuresWhenStable(ctx context.Context, g gateway.Gateway
 		case <-connected:
 		case <-timer.C:
 			at := connectedAt.Load()
-			// Disgo handles reconnect outages internally, without calling the close handler.
+			// Disgo reconnects by itself and calls the close handler only when it gives up.
 			if time.Since(*at) >= stableFor && g.Status() == gateway.StatusReady && connectedAt.Load() == at {
 				a.failures.Store(0)
 				return

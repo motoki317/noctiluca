@@ -29,26 +29,17 @@ func retryAdapter(t *testing.T) *adapter {
 	return a
 }
 
-// Disgo's gateway.config is unexported. Infer C from ConfigOpt to inspect options without opening a gateway.
-func applyGatewayOptions[C any, O ~func(*C)](opts []O) *C {
-	var config C
-	for _, opt := range opts {
-		opt(&config)
-	}
-	return &config
-}
-
 func TestGatewayRetryDelay(t *testing.T) {
 	for _, terminal := range []bool{false, true} {
 		t.Run(map[bool]string{false: "open failure", true: "terminal close"}[terminal], func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := retryAdapter(t)
 				var openedAt time.Time
-				a.createGateway = func(_ string, _ gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+				a.createGateway = func(_ string, _ gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 					openedAt = time.Now()
 					return &stubGateway{onOpen: func(context.Context) error {
 						if terminal {
-							applyGatewayOptions(opts).CloseHandler(nil, errors.New("disallowed intent"), false)
+							closed(nil, errors.New("disallowed intent"))
 							return nil
 						}
 						return errors.New("open failed")
@@ -71,7 +62,7 @@ func TestGatewayRetryResetAfterStableSession(t *testing.T) {
 				a := retryAdapter(t)
 				attempt := 0
 				var openedAt time.Time
-				a.createGateway = func(_ string, _ gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+				a.createGateway = func(_ string, _ gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 					attempt++
 					openedAt = time.Now()
 					return &stubGateway{onOpen: func(context.Context) error {
@@ -81,7 +72,7 @@ func TestGatewayRetryResetAfterStableSession(t *testing.T) {
 						go func() {
 							time.Sleep(duration)
 							synctest.Wait()
-							applyGatewayOptions(opts).CloseHandler(nil, errors.New("closed"), false)
+							closed(nil, errors.New("closed"))
 						}()
 						return nil
 					}}
@@ -106,7 +97,7 @@ func TestGatewayRetryWaitCancels(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := retryAdapter(t)
 		opens := 0
-		a.createGateway = func(_ string, _ gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+		a.createGateway = func(_ string, _ gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 			opens++
 			return &stubGateway{openErr: errors.New("open failed")}
 		}
@@ -151,13 +142,13 @@ func TestGatewayRetryRequiresContinuousConnection(t *testing.T) {
 				var openedAt time.Time
 				attempt := 0
 				opened := make(chan struct{})
-				a.createGateway = func(_ string, handle gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+				a.createGateway = func(_ string, handle gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 					attempt++
 					openedAt = time.Now()
 					if attempt != 4 {
 						return &stubGateway{openErr: errors.New("open failed")}
 					}
-					listener, closeHandler = handle, applyGatewayOptions(opts).CloseHandler
+					listener, closeHandler = handle, closed
 					return &stubGateway{status: func() gateway.Status { return gateway.Status(status.Load()) }, onOpen: func(context.Context) error {
 						if scenario == "close during consume" {
 							listener(nil, "", 1, gateway.EventMessageDelete{ID: 600, ChannelID: 400})
@@ -179,7 +170,7 @@ func TestGatewayRetryRequiresContinuousConnection(t *testing.T) {
 				time.Sleep(9 * time.Minute)
 				status.Store(int32(gateway.StatusDisconnected))
 				if scenario == "close during consume" {
-					closeHandler(nil, errors.New("closed"), false)
+					closeHandler(nil, errors.New("closed"))
 				}
 				time.Sleep(2 * time.Minute)
 				synctest.Wait()
@@ -195,7 +186,7 @@ func TestGatewayRetryRequiresContinuousConnection(t *testing.T) {
 					time.Sleep(duration)
 					synctest.Wait()
 					status.Store(int32(gateway.StatusDisconnected))
-					closeHandler(nil, errors.New("closed"), false)
+					closeHandler(nil, errors.New("closed"))
 				}
 				require.Error(t, <-done)
 				before := time.Now()

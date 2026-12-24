@@ -38,7 +38,7 @@ func TestLookupFailureDropsEventWithoutRestart(t *testing.T) {
 		return true
 	})
 	opens := 0
-	a.createGateway = func(_ string, listener gateway.EventHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
+	a.createGateway = func(_ string, listener gateway.EventHandlerFunc, _ gateway.CloseHandlerFunc, _ ...gateway.ConfigOpt) gateway.Gateway {
 		opens++
 		listener(nil, "", 1, gateway.EventMessageCreate{Message: message(600, 300)})
 		listener(nil, "", 2, gateway.EventMessageCreate{Message: message(601, 400)})

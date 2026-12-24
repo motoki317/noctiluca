@@ -35,7 +35,7 @@ docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
 ::: details Build from source instead
 ```sh
 nix build  # Linux only. Writes ./result/bin/noctiluca
-go build -o bin/noctiluca ./cmd/noctiluca  # Go 1.26.10 or newer
+go build -o bin/noctiluca ./cmd/noctiluca  # Go 1.26.12 or newer
 ```
 :::
 

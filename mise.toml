@@ -2,8 +2,8 @@
 # Copyright and license: THIRD_PARTY_NOTICES.md.
 
 [tools]
-go = "1.26.10"
-golangci-lint = "2.15.0"
+go = "1.26.12"
+golangci-lint = "2.16.0"
 
 [env]
 APP_VERSION = "dev"

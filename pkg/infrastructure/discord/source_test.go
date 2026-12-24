@@ -75,9 +75,9 @@ func TestGatewayIntentsAndQueue(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			created := false
-			a.createGateway = func(token string, listener gateway.EventHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
+			a.createGateway = func(token string, listener gateway.EventHandlerFunc, closed gateway.CloseHandlerFunc, opts ...gateway.ConfigOpt) gateway.Gateway {
 				created = true
-				g := gateway.New(token, listener, opts...)
+				g := gateway.New(token, listener, closed, opts...)
 				cancel()
 				assert.Equal(t, groups, g.Intents()&gateway.IntentGuildMembers != 0)
 				return &stubGateway{}
