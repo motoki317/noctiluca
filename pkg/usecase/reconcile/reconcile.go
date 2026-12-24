@@ -101,7 +101,7 @@ func New(config Config, inbox domain.InboxRepository, schedules domain.ScheduleR
 	return &Reconciler{config: config, inbox: inbox, schedules: schedules, sessions: sessions, events: events, model: model, hub: hub, live: map[domain.SessionKey]*process{}, changed: make(chan struct{}, 1), results: make(chan result)}
 }
 
-// Notify wakes the reconciler to read the inbox. Every inbox writer must call Notify after a write. Otherwise, the written rows wait until an unrelated event wakes the reconciler.
+// Notify wakes the reconciler to read the inbox. Every inbox writer must call Notify after a write. Otherwise, the written rows wait for the next pass, up to a minute later.
 func (r *Reconciler) Notify() {
 	select {
 	case r.changed <- struct{}{}:
@@ -157,7 +157,8 @@ func (r *Reconciler) Start(ctx context.Context) (retErr error) {
 
 func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 	now := time.Now()
-	delay := 24 * time.Hour
+	// Go timers stop while the host sleeps, so a long timer would fire late.
+	delay := time.Minute
 	due := func(at time.Time) { delay = min(delay, max(time.Duration(0), at.Sub(now))) }
 	schedules, err := r.schedules.List(ctx)
 	if err != nil {
