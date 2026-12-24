@@ -20,7 +20,7 @@ import (
 
 const maxBodyBytes = 16 * 1024
 
-type server struct {
+type Server struct {
 	http     *http.Server
 	listener net.Listener
 	token    [sha256.Size]byte
@@ -28,12 +28,12 @@ type server struct {
 	notify   func()
 }
 
-func New(listen, token string, inbox domain.InboxRepository, notify func()) (domain.Background, error) {
+func New(listen, token string, inbox domain.InboxRepository, notify func()) (*Server, error) {
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		return nil, fmt.Errorf("listen for events (events.listen): %w", err)
 	}
-	s := &server{listener: listener, token: sha256.Sum256([]byte(token)), inbox: inbox, notify: notify}
+	s := &Server{listener: listener, token: sha256.Sum256([]byte(token)), inbox: inbox, notify: notify}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /events/{name}", s.receive)
 	s.http = &http.Server{
@@ -43,7 +43,7 @@ func New(listen, token string, inbox domain.InboxRepository, notify func()) (dom
 	return s, nil
 }
 
-func (s *server) Start(ctx context.Context) error {
+func (s *Server) Start(ctx context.Context) error {
 	shutdown := make(chan error, 1)
 	stop := context.AfterFunc(ctx, func() {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -60,7 +60,7 @@ func (s *server) Start(ctx context.Context) error {
 	return err
 }
 
-func (s *server) Shutdown(ctx context.Context) error {
+func (s *Server) Shutdown(ctx context.Context) error {
 	// net/http.Server.Shutdown only closes listeners registered by Serve. Close ours if Start never ran.
 	defer s.listener.Close()
 	if err := s.http.Shutdown(ctx); err != nil {
@@ -69,9 +69,7 @@ func (s *server) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-func (s *server) Tools() []domain.Tool { return nil }
-
-func (s *server) authorized(headers []string) bool {
+func (s *Server) authorized(headers []string) bool {
 	if len(headers) != 1 {
 		return false
 	}
@@ -83,7 +81,7 @@ func (s *server) authorized(headers []string) bool {
 	return subtle.ConstantTimeCompare(s.token[:], digest[:]) == 1
 }
 
-func (s *server) receive(w http.ResponseWriter, r *http.Request) {
+func (s *Server) receive(w http.ResponseWriter, r *http.Request) {
 	if !s.authorized(r.Header.Values("Authorization")) {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="noctiluca"`)
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)

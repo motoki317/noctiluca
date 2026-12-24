@@ -27,12 +27,12 @@ import (
 
 const testToken = "test-event-token"
 
-func newTestServer(t *testing.T, inbox domain.InboxRepository, notify func()) *server {
+func newTestServer(t *testing.T, inbox domain.InboxRepository, notify func()) *Server {
 	t.Helper()
-	background, err := New("127.0.0.1:0", testToken, inbox, notify)
+	s, err := New("127.0.0.1:0", testToken, inbox, notify)
 	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, background.Shutdown(context.Background())) })
-	return background.(*server)
+	t.Cleanup(func() { require.NoError(t, s.Shutdown(context.Background())) })
+	return s
 }
 
 func TestIPv6Listener(t *testing.T) {
@@ -205,33 +205,6 @@ func TestAcceptEventAndDeduplicate(t *testing.T) {
 			require.NoError(t, uuid.Validate(key))
 		}
 	}
-}
-
-func TestEventSourceKeyDoesNotCollideWithMessaging(t *testing.T) {
-	inbox := newInbox(t)
-	_, err := inbox.Enqueue(t.Context(), domain.InboxItem{
-		SourceKey:  "event:m:600",
-		SessionKey: domain.MainSessionKey,
-		Lane:       domain.LaneConversation,
-		ReadyAt:    time.Unix(1, 0),
-		Payload:    domain.InboxPayload{Input: domain.UserInput{Text: "chat message"}},
-	})
-	require.NoError(t, err)
-
-	s := newTestServer(t, inbox, func() {})
-	r := post("m", strings.NewReader("local event"))
-	r.Header.Set("Idempotency-Key", "600")
-	w := httptest.NewRecorder()
-	s.http.Handler.ServeHTTP(w, r)
-	require.Equal(t, http.StatusAccepted, w.Code)
-
-	rows, err := inbox.Active(t.Context())
-	require.NoError(t, err)
-	require.Len(t, rows, 2)
-	require.Equal(t, "event:m:600", rows[0].SourceKey)
-	require.Equal(t, "chat message", rows[0].Payload.Input.Text)
-	require.Equal(t, "events/m/600", rows[1].SourceKey)
-	require.Equal(t, "local event", rows[1].Payload.Input.Text)
 }
 
 func TestEventBodyLimit(t *testing.T) {

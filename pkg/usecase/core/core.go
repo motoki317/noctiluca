@@ -37,7 +37,7 @@ type core struct {
 	hub              domain.ToolHub
 	reconciler       *reconcile.Reconciler
 	watcher          domain.Background
-	webhook          domain.Background
+	webhook          *webhook.Server
 	external         domain.ExternalTools
 	toolGuide        string
 	mu               sync.Mutex
