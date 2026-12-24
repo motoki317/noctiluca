@@ -1,10 +1,13 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,10 +18,11 @@ import (
 )
 
 const (
-	operationTimeout       = 30 * time.Minute
-	defaultRetryDelay      = time.Second
-	deferDelay             = time.Minute
-	defaultMaxAttempts     = 3
+	operationTimeout  = 30 * time.Minute
+	defaultRetryDelay = time.Second
+	deferDelay        = time.Minute
+	// The last attempt comes two minutes after the first, so an input survives a model CLI update or a short network outage.
+	defaultMaxAttempts     = 8
 	compactNudgeTokens     = 200000
 	modelProcessExited     = "model process exited"
 	ownerNoticeSent        = "owner notice sent"
@@ -434,6 +438,11 @@ func (r *Reconciler) handle(runCtx context.Context, out result) error {
 	case modelEventReceived:
 		return r.handleModelEvent(ctx, p, *out.event)
 	case modelEventsClosed:
+		if !p.closing && runCtx.Err() == nil {
+			if err := r.failUnstarted(ctx, p); err != nil {
+				return err
+			}
+		}
 		r.retire(p, modelProcessExited)
 	case pumpExited:
 		return r.handlePumpExited(ctx, p)
@@ -578,6 +587,17 @@ func (r *Reconciler) finishTurn(ctx context.Context, p *process) error {
 		p.lastError = ""
 	}
 	p.turn = nil
+	return nil
+}
+
+// failUnstarted counts an attempt for each unstarted input, or an input that crashes the model respawns it forever.
+func (r *Reconciler) failUnstarted(ctx context.Context, p *process) error {
+	cause := errors.New(cmp.Or(p.lastError, modelProcessExited))
+	for _, id := range slices.Sorted(maps.Keys(p.unstarted)) {
+		if err := r.retryWithBackoff(ctx, p.unstarted[id], cause); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

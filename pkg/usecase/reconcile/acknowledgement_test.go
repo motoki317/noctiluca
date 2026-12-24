@@ -3,6 +3,7 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -82,23 +83,30 @@ func TestUnstartedInputsRedeliverInOrder(t *testing.T) {
 				take(t, s.closed)
 				s = take(t, f.model.opened)
 				require.Equal(t, "resume-token", s.config.ResumeToken)
-				require.Equal(t, second, take(t, s.inputs).ID)
-				require.Equal(t, third, take(t, s.inputs).ID)
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: second}
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: third}
-				for _, id := range []int64{first, second, third} {
-					f.status(t, id, domain.InboxDone)
-					var attempts int
-					require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-					require.Zero(t, attempts)
+				inputs := []domain.UserInput{take(t, s.inputs), take(t, s.inputs), take(t, s.inputs)}
+				// Only an unexpected exit counts as a failed attempt, so its backoff lets the continuation go first.
+				noteAt, wantAttempts := 2, 0
+				if reason == "model process exited" {
+					noteAt, wantAttempts = 0, 1
 				}
-				note := take(t, s.inputs)
+				opening := inputs[0].ID
+				note := inputs[noteAt]
+				inputs = slices.Delete(inputs, noteAt, noteAt+1)
+				require.Equal(t, second, inputs[0].ID)
+				require.Equal(t, third, inputs[1].ID)
 				require.Greater(t, note.ID, third)
 				require.Contains(t, note.Text, prompts.Render("interrupted", reason))
-				s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: note.ID}
-				f.status(t, note.ID, domain.InboxDone)
-				require.Equal(t, second, f.turn(t, true).Turn.InputID)
+				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
+				for _, id := range []int64{second, third, note.ID} {
+					s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id}
+					f.status(t, id, domain.InboxDone)
+				}
+				for _, id := range []int64{second, third} {
+					var attempts int
+					require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
+					require.Equal(t, wantAttempts, attempts)
+				}
+				require.Equal(t, opening, f.turn(t, true).Turn.InputID)
 				require.Equal(t, 1, f.turn(t, true).Turn.Continuations)
 				close(s.events)
 				take(t, s.closed)
@@ -286,8 +294,35 @@ func TestUnstartedTaskRedeliversWithoutContinuation(t *testing.T) {
 		require.NoError(t, f.db.QueryRow("SELECT count(*) FROM model_events WHERE kind='error'").Scan(&notes))
 		require.Equal(t, 1, notes)
 		require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-		require.Zero(t, attempts)
+		require.Equal(t, 1, attempts)
 		require.Empty(t, s.inputs)
+	})
+}
+
+func TestInputThatCrashesTheModelBacksOffAndDies(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		notes := make(chan string, 2)
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
+		f.model.manualAck = true
+		f.start(t)
+		began := time.Now()
+		id := f.enqueue(t, "room", "crash")
+		attempts := 0
+		for len(notes) == 0 && attempts < 20 {
+			select {
+			case s := <-f.model.opened:
+				attempts++
+				require.Equal(t, id, take(t, s.inputs).ID)
+				close(s.events)
+			case <-time.After(5 * time.Minute):
+			}
+			synctest.Wait()
+		}
+		require.Equal(t, 8, attempts)
+		require.Contains(t, take(t, notes), "failed after 8 attempts: model process exited")
+		require.Equal(t, 127*time.Second, time.Since(began))
+		f.status(t, id, domain.InboxDead)
+		require.Empty(t, f.model.opened)
 	})
 }
 
