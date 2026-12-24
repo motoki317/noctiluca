@@ -126,6 +126,48 @@ func (emptyHistory) LatestMessageTime(context.Context, domain.ConversationRef) (
 	return time.Time{}, nil
 }
 
+type threadHistory struct{ emptyHistory }
+
+func (threadHistory) ListThreads(context.Context, string, time.Time) ([]domain.ConversationRef, error) {
+	return []domain.ConversationRef{"chat:400:300"}, nil
+}
+
+func (threadHistory) ListOutbound(context.Context, domain.ConversationRef, int) ([]domain.SentMessage, error) {
+	return nil, nil
+}
+
+func TestBackfillRetriesTransientThreadLookup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		lookups := 0
+		client := rest.NewClient("fake-token", rest.WithRateLimiter(rest.NewNoopRateLimiter()), rest.WithHTTPClient(&http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			switch {
+			case strings.HasSuffix(r.URL.Path, "/channels/300/messages"):
+				writeJSON(t, w, []sdk.Message{message(600, 300)})
+			case strings.HasSuffix(r.URL.Path, "/messages"):
+				writeJSON(t, w, []sdk.Message{})
+			case strings.HasSuffix(r.URL.Path, "/channels/300"):
+				if lookups++; lookups == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+				} else {
+					writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400", "owner_id": "100"})
+				}
+			default:
+				writeJSON(t, w, map[string]any{"id": "900", "type": 1})
+			}
+			return w.Result(), nil
+		})}))
+		a := &adapter{name: "chat", ownerID: 200, history: threadHistory{}, api: rest.New(client), locations: make(map[snowflake.ID]channelLocation), joinedThreads: make(map[snowflake.ID]bool)}
+		a.self.Store(100)
+		var got []string
+		require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
+			got = append(got, event.SourceKey)
+			return nil
+		}))
+		require.Equal(t, []string{"chat:m:600"}, got)
+	})
+}
+
 func TestBackfillThreads(t *testing.T) {
 	now := time.Now().UTC()
 	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes-60) * time.Minute) }
