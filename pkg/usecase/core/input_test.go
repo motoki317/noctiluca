@@ -91,12 +91,15 @@ func TestPrepareIncludesRootForEveryInput(t *testing.T) {
 		adapter := &rootMessaging{namedMessaging: newNamedMessaging("test")}
 		router, err := newMessagingRouter([]Messaging{{Name: "test", Adapter: adapter, Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Users: []string{"owner"}}}}})
 		require.NoError(t, err)
-		c := &core{events: inputEvents{history: domain.InputContext{Root: root}}, messaging: router}
+		var key domain.SessionKey
+		c := &core{events: inputEvents{key: &key, history: domain.InputContext{Root: root, Running: true}}, messaging: router}
 		event := message("test:thread", "owner", "reply")
 		event.Parent = "test:room"
 		for range 2 {
-			input, err := c.prepare(t.Context(), domain.InboxItem{Payload: domain.InboxPayload{Event: &event}})
+			input, err := c.prepare(t.Context(), domain.InboxItem{SessionKey: "old-key", Payload: domain.InboxPayload{Event: &event}})
 			require.NoError(t, err)
+			require.Equal(t, domain.MainSessionKey, key)
+			require.True(t, input.SentDuringTurn)
 			require.Equal(t, root == nil, adapter.fetchRoot)
 			require.Contains(t, input.Text, "\n\nrendered reply")
 			require.Equal(t, "reply", event.Text)
@@ -137,25 +140,8 @@ type inputEvents struct {
 }
 
 func (e inputEvents) InputContext(_ context.Context, key domain.SessionKey, _ domain.ConversationRef, _ time.Time) (domain.InputContext, error) {
-	if e.key != nil {
-		*e.key = key
-	}
+	*e.key = key
 	return e.history, nil
-}
-
-func TestPrepareMessagingEventWithBackgroundPrefix(t *testing.T) {
-	adapter := newNamedMessaging("watch")
-	router, err := newMessagingRouter([]Messaging{{Name: "watch", Adapter: adapter, Rules: map[domain.ConversationRef]domain.AcceptRule{"watch:room": {Users: []string{"owner"}}}}})
-	require.NoError(t, err)
-	var key domain.SessionKey
-	c := &core{events: inputEvents{key: &key, history: domain.InputContext{Running: true}}, messaging: router}
-	event := message("watch:room", "owner", "hello")
-	input, err := c.prepare(t.Context(), domain.InboxItem{SourceKey: "watch:message", SessionKey: "old-key", Payload: domain.InboxPayload{Event: &event}})
-	require.NoError(t, err)
-	require.Contains(t, input.Text, "hello")
-	require.Contains(t, input.Text, "watch user")
-	require.Equal(t, domain.MainSessionKey, key)
-	require.True(t, input.SentDuringTurn)
 }
 
 func TestInputReaction(t *testing.T) {
@@ -165,7 +151,6 @@ func TestInputReaction(t *testing.T) {
 	input := formatInput(item, domain.InputContext{LastReply: event.ReceivedAt.Add(time.Second)}, domain.SourceInfo{}, "owner", time.UTC)
 	require.Contains(t, input.Text, "in this conversation.")
 	require.Contains(t, input.Text, "\nReaction.\n")
-	require.NotContains(t, input.Text, "\nmessage:")
 }
 
 func TestReadableInputKeepsKnownSenderName(t *testing.T) {

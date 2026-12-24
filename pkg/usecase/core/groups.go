@@ -11,27 +11,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
-func cloneGroups(groups map[string][]string) map[string][]string {
-	copy := make(map[string][]string, len(groups))
-	for id, users := range groups {
-		copy[id] = slices.Clone(users)
-	}
-	return copy
-}
-func cloneRules(rules map[domain.ConversationRef]domain.AcceptRule) map[domain.ConversationRef]domain.AcceptRule {
-	copy := make(map[domain.ConversationRef]domain.AcceptRule, len(rules))
-	for ref, r := range rules {
-		copy[ref] = cloneRule(r)
-	}
-	return copy
-}
-
-func cloneRule(r domain.AcceptRule) domain.AcceptRule {
-	r.Users = slices.Clone(r.Users)
-	r.Groups = slices.Clone(r.Groups)
-	r.Bots = slices.Clone(r.Bots)
-	return r
-}
+const groupRefreshInterval = time.Hour
 
 type compiledRules struct {
 	conversations map[domain.ConversationRef]rule
@@ -39,15 +19,6 @@ type compiledRules struct {
 }
 
 func newMessagingInstance(config Messaging) (*messagingInstance, error) {
-	if config.GroupRefreshInterval < 0 {
-		return nil, errors.New("group refresh interval must be positive")
-	}
-	if config.GroupRefreshInterval == 0 {
-		config.GroupRefreshInterval = time.Hour
-	}
-	config.Rules = cloneRules(config.Rules)
-	config.Trust = cloneRule(config.Trust)
-	config.UserGroups = cloneGroups(config.UserGroups)
 	all := []domain.AcceptRule{config.Trust}
 	for _, r := range config.Rules {
 		all = append(all, r)
@@ -62,23 +33,22 @@ func newMessagingInstance(config Messaging) (*messagingInstance, error) {
 	}
 	slices.Sort(ids)
 	_, provider := config.Adapter.(domain.UserGroupProvider)
+	groups := make(map[string][]string, len(ids))
 	if provider {
 		for _, id := range ids {
-			if _, exists := config.UserGroups[id]; !exists {
-				config.UserGroups[id] = nil
-			}
+			groups[id] = nil
 		}
 	}
-	rules, err := compileRules(config)
+	rules, err := compileRules(config, groups)
 	if err != nil {
 		return nil, err
 	}
 	return &messagingInstance{config: config, rules: rules, groupIDs: ids, groupsPending: provider && len(ids) > 0}, nil
 }
 
-func compileRules(config Messaging) (compiledRules, error) {
+func compileRules(config Messaging, groups map[string][]string) (compiledRules, error) {
 	rules := compiledRules{conversations: make(map[domain.ConversationRef]rule, len(config.Rules))}
-	entry, err := compileRule(config, config.Trust)
+	entry, err := compileRule(config.Owner, config.Trust, groups)
 	if err != nil {
 		return rules, err
 	}
@@ -87,7 +57,7 @@ func compileRules(config Messaging) (compiledRules, error) {
 		if conversation == "" {
 			return rules, errors.New("accept rule conversation is required")
 		}
-		r, err := compileRule(config, value)
+		r, err := compileRule(config.Owner, value, groups)
 		if err != nil {
 			return rules, err
 		}
@@ -96,14 +66,14 @@ func compileRules(config Messaging) (compiledRules, error) {
 	return rules, nil
 }
 
-func compileRule(config Messaging, value domain.AcceptRule) (rule, error) {
+func compileRule(owner string, value domain.AcceptRule, groups map[string][]string) (rule, error) {
 	r := rule{users: make(map[string]struct{}), bots: make(map[string]struct{}), anySender: value.AnySender, ignore: value.Ignore, requireMention: value.RequireMention}
 	value.Users = slices.Clone(value.Users)
-	if config.Owner != "" {
-		value.Users = append(value.Users, config.Owner)
+	if owner != "" {
+		value.Users = append(value.Users, owner)
 	}
 	for _, group := range value.Groups {
-		members, ok := config.UserGroups[group]
+		members, ok := groups[group]
 		if !ok {
 			return r, fmt.Errorf("unknown user group %q", group)
 		}
@@ -137,13 +107,10 @@ func (c *core) findRule(conversation domain.ConversationRef) (rule, bool) {
 func (c *core) applyGroups(instance *messagingInstance, groups map[string][]string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	config := instance.config
-	config.UserGroups = cloneGroups(groups)
-	rules, err := compileRules(config)
+	rules, err := compileRules(instance.config, groups)
 	if err != nil {
 		return err
 	}
-	instance.config.UserGroups = config.UserGroups
 	instance.rules = rules
 	instance.groupsPending = false
 	c.reconciler.Notify()
@@ -190,7 +157,7 @@ func (c *core) awaitGroups(ctx context.Context, instance *messagingInstance, pro
 
 func (c *core) refreshGroups(ctx context.Context, instance *messagingInstance, provider domain.UserGroupProvider) error {
 	for {
-		delay := instance.config.GroupRefreshInterval
+		delay := groupRefreshInterval
 		if c.groupsPending(instance) {
 			delay = min(delay, 5*time.Minute)
 		}

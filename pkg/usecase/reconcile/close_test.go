@@ -147,7 +147,7 @@ func TestRestStaysFreshAcrossRestartBeforeIdle(t *testing.T) {
 
 func TestRestDispatchesReadyInputBeforeClose(t *testing.T) {
 	f := newDeliveryRig(t, Config{})
-	r := New(Config{}, f.inbox, repository.NewScheduleRepository(f.db), f.sessions, repository.NewEventRepository(f.db), nil, &hubFake{closed: make(chan domain.SessionKey, 1)})
+	r := New(f.config, f.inbox, repository.NewScheduleRepository(f.db), f.sessions, repository.NewEventRepository(f.db), nil, &hubFake{closed: make(chan domain.SessionKey, 1)})
 	p := &process{key: domain.MainSessionKey, closeAtIdle: true, model: &sessionFake{idle: true}, inputs: make(chan domain.InboxItem, 1), cancel: func() {}, turn: &domain.SessionTurn{}}
 	r.live[p.key] = p
 	id, err := f.inbox.Enqueue(t.Context(), domain.InboxItem{SourceKey: "ready", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: "arrived before close"}}})
@@ -175,7 +175,7 @@ func TestRestDispatchesReadyInputBeforeClose(t *testing.T) {
 func TestRestScheduleIsAnOrdinaryInput(t *testing.T) {
 	f := newDeliveryRig(t, Config{})
 	f.model.idle = true
-	require.NoError(t, f.sessions.Save(t.Context(), domain.Session{Key: domain.MainSessionKey, ResumeToken: "conversation-token", Context: &domain.SessionContext{Conversation: "room"}}))
+	require.NoError(t, f.sessions.Save(t.Context(), domain.Session{Key: domain.MainSessionKey, ResumeToken: "conversation-token"}))
 	require.NoError(t, repository.NewScheduleRepository(f.db).Save(t.Context(), domain.Schedule{Name: domain.RestSchedule, Cron: "0 4 * * *", TZ: "UTC", NextRun: time.Now()}))
 	f.start(t)
 	s := take(t, f.model.opened)
@@ -194,14 +194,6 @@ func TestRestScheduleIsAnOrdinaryInput(t *testing.T) {
 	require.Equal(t, "resume-token", saved.ResumeToken)
 	require.Empty(t, f.model.opened)
 	require.Empty(t, s.closed)
-}
-
-func TestRestRequiresAnActiveSession(t *testing.T) {
-	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
-	tool := r.Tools()[3]
-	require.Equal(t, "session_rest", tool.Name)
-	_, err := tool.Handler(t.Context(), nil)
-	require.ErrorContains(t, err, "no longer active")
 }
 
 func TestWatchCanCompactAndRestTheMainSession(t *testing.T) {

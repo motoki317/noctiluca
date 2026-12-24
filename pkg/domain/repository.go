@@ -65,13 +65,10 @@ type Session struct {
 	Turn        *SessionTurn
 	Key         SessionKey
 	ResumeToken string
-	Context     *SessionContext
 }
 
 type SessionContext struct {
 	Conversation ConversationRef
-	Direct       bool
-	Workdir      string
 	TaskName     string
 }
 

@@ -112,13 +112,12 @@ func (w *watcher) create(ctx context.Context, raw json.RawMessage) (json.RawMess
 	if in.Command == "" || in.CWD == "" {
 		return nil, errors.New("command and cwd are required")
 	}
-	item := domain.InboxItem{SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.ctx == nil || w.ctx.Err() != nil {
 		return nil, errors.New("watch service is not running")
 	}
-	pending := domain.Watch{Command: in.Command, CWD: in.CWD, Item: item}
+	pending := domain.Watch{Command: in.Command, CWD: in.CWD}
 	pending.Deadline = time.Now().UTC().Add(timeout)
 	pending.ID, err = w.repo.Add(ctx, pending)
 	if err != nil {

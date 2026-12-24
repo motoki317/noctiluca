@@ -22,10 +22,7 @@ func TestStatePersistence(t *testing.T) {
 	_, err = sessions.Get(t.Context(), "missing")
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	require.NoError(t, sessions.Save(t.Context(), domain.Session{Key: "session", ResumeToken: "old"}))
-	session, err := sessions.Get(t.Context(), "session")
-	require.NoError(t, err)
-	assert.Nil(t, session.Context)
-	savedSession := domain.Session{Key: "session", ResumeToken: "new", Context: &domain.SessionContext{Conversation: "thread", Direct: true, Workdir: "/work"}}
+	savedSession := domain.Session{Key: "session", ResumeToken: "new", Turn: &domain.SessionTurn{InputID: 1, Continuations: 1}}
 	require.NoError(t, sessions.Save(t.Context(), savedSession))
 
 	schedules := repository.NewScheduleRepository(db)
@@ -48,7 +45,7 @@ func TestStatePersistence(t *testing.T) {
 	db, err = repository.New(t.Context(), repository.Config{Path: path})
 	require.NoError(t, err)
 	defer db.Close()
-	session, err = repository.NewSessionRepository(db).Get(t.Context(), "session")
+	session, err := repository.NewSessionRepository(db).Get(t.Context(), "session")
 	require.NoError(t, err)
 	assert.Equal(t, savedSession, session)
 	schedules = repository.NewScheduleRepository(db)

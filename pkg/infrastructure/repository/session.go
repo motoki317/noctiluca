@@ -20,11 +20,11 @@ func NewSessionRepository(db *sql.DB) domain.SessionRepository { return &session
 
 func (r *sessionRepository) Get(ctx context.Context, key domain.SessionKey) (domain.Session, error) {
 	var session domain.Session
-	var raw, turn string
-	if err := r.db.QueryRowContext(ctx, `SELECT key, resume_token, context_json, turn_json FROM sessions WHERE key=?`, key).Scan(&session.Key, &session.ResumeToken, &raw, &turn); err != nil {
+	var turn string
+	if err := r.db.QueryRowContext(ctx, `SELECT key, resume_token, turn_json FROM sessions WHERE key=?`, key).Scan(&session.Key, &session.ResumeToken, &turn); err != nil {
 		return session, mapNotFound(err)
 	}
-	return session, errors.Join(json.Unmarshal([]byte(raw), &session.Context), json.Unmarshal([]byte(turn), &session.Turn))
+	return session, json.Unmarshal([]byte(turn), &session.Turn)
 }
 
 func (r *sessionRepository) Save(ctx context.Context, session domain.Session) error {
@@ -32,16 +32,12 @@ func (r *sessionRepository) Save(ctx context.Context, session domain.Session) er
 }
 
 func saveSession(ctx context.Context, db executor, session domain.Session) error {
-	raw, err := json.Marshal(session.Context)
-	if err != nil {
-		return err
-	}
 	turn, err := json.Marshal(session.Turn)
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, `INSERT INTO sessions(key, resume_token, context_json, turn_json) VALUES (?, ?, ?, ?)
-		ON CONFLICT(key) DO UPDATE SET resume_token=excluded.resume_token, context_json=excluded.context_json, turn_json=excluded.turn_json`, session.Key, session.ResumeToken, string(raw), string(turn))
+	_, err = db.ExecContext(ctx, `INSERT INTO sessions(key, resume_token, turn_json) VALUES (?, ?, ?)
+		ON CONFLICT(key) DO UPDATE SET resume_token=excluded.resume_token, turn_json=excluded.turn_json`, session.Key, session.ResumeToken, string(turn))
 	return err
 }
 

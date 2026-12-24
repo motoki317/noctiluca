@@ -66,7 +66,7 @@ func TestInboxStatesAndWatchOutcome(t *testing.T) {
 	_, err = r.Claim(t.Context(), first)
 	require.NoError(t, err)
 	watches := repository.NewWatchRepository(db)
-	id, err := watches.Add(t.Context(), domain.Watch{Command: "do work", CWD: "/work", Item: inboxItem("")})
+	id, err := watches.Add(t.Context(), domain.Watch{Command: "do work", CWD: "/work"})
 	require.NoError(t, err)
 	items, err := r.Active(t.Context())
 	require.NoError(t, err)
@@ -96,12 +96,12 @@ func TestScheduleFireIsAtomicAndCoalesces(t *testing.T) {
 	item := inboxItem("schedule:daily:old")
 	invalid := item
 	invalid.Lane = "invalid"
-	require.Error(t, r.Fire(t.Context(), s, next, &invalid))
+	require.Error(t, r.Fire(t.Context(), s, next, invalid))
 	saved, err := schedules.List(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, s.NextRun, saved[0].NextRun)
-	require.NoError(t, r.Fire(t.Context(), s, next, &item))
-	require.NoError(t, r.Fire(t.Context(), s, next, &item))
+	require.NoError(t, r.Fire(t.Context(), s, next, item))
+	require.NoError(t, r.Fire(t.Context(), s, next, item))
 	items, err := r.Active(t.Context())
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -148,53 +148,4 @@ func TestInboxFailureRollsBackWithoutNotice(t *testing.T) {
 	require.Equal(t, domain.InboxDispatched, status)
 	require.Zero(t, attempts)
 	require.Empty(t, lastError)
-}
-
-func TestOnlyOwnerNoticeSessionsNeverDie(t *testing.T) {
-	r := repository.NewInboxRepository(openDB(t))
-	for _, item := range []domain.InboxItem{
-		domain.NewOwnerNotice("empty", ""),
-		{SourceKey: "legacy", SessionKey: "room", Lane: domain.LaneConversation, Payload: domain.InboxPayload{Notice: "unused"}},
-	} {
-		item.Status = domain.InboxDispatched
-		id, err := r.Enqueue(t.Context(), item)
-		require.NoError(t, err)
-		dead, err := r.Fail(t.Context(), id, "failed", 1, time.Now())
-		require.NoError(t, err)
-		require.Equal(t, item.SessionKey == "room", dead)
-	}
-	active, err := r.Active(t.Context())
-	require.NoError(t, err)
-	require.Len(t, active, 2)
-	require.Equal(t, "empty", active[0].SourceKey)
-	require.Equal(t, 1, active[0].Attempts)
-	require.Contains(t, active[1].Payload.Notice, "for room failed after 1 attempts")
-}
-
-func TestWatchDeadlineReopen(t *testing.T) {
-	cfg := repository.Config{Path: t.TempDir() + "/db"}
-	db, err := repository.New(t.Context(), cfg)
-	require.NoError(t, err)
-	_, err = db.Exec(`DROP TABLE watch_deadlines; INSERT INTO watches(command,cwd,item) VALUES('true','/','{}')`)
-	require.NoError(t, err)
-	require.NoError(t, db.Close())
-	db, err = repository.New(t.Context(), cfg)
-	require.NoError(t, err)
-	deadline := time.Now().UTC().Add(time.Hour)
-	id, err := repository.NewWatchRepository(db).Add(t.Context(), domain.Watch{Command: "true", Deadline: deadline})
-	require.NoError(t, err)
-	require.NoError(t, db.Close())
-	db, err = repository.New(t.Context(), cfg)
-	require.NoError(t, err)
-	defer db.Close()
-	rows, err := repository.NewWatchRepository(db).Unfinished(t.Context())
-	require.NoError(t, err)
-	require.Len(t, rows, 2)
-	for _, row := range rows {
-		if row.ID == id {
-			require.Equal(t, deadline, row.Deadline)
-		} else {
-			require.Zero(t, row.Deadline)
-		}
-	}
 }

@@ -312,7 +312,7 @@ func TestWatchRestartIgnoresDeadline(t *testing.T) {
 	dir := t.TempDir()
 	expired := time.Date(2000, 1, 1, 16, 8, 9, 164318767, time.Local)
 	for _, deadline := range []time.Time{{}, expired} {
-		_, err := watches.Add(t.Context(), domain.Watch{Command: "touch started", CWD: dir, Deadline: deadline, Item: domain.InboxItem{SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation}})
+		_, err := watches.Add(t.Context(), domain.Watch{Command: "touch started", CWD: dir, Deadline: deadline})
 		require.NoError(t, err)
 	}
 	cancel, done := start(t, factory())

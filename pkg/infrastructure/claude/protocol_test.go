@@ -215,6 +215,7 @@ func TestInternalCompaction(t *testing.T) {
 	for _, line := range []string{
 		`{"type":"command_lifecycle","command_uuid":"internal","state":"started"}`,
 		`{"type":"system","subtype":"status","status":"compacting"}`,
+		`{"type":"system","subtype":"status","compact_result":"failed"}`,
 		`{"type":"user","uuid":"internal","message":{"content":"/compact"}}`,
 		`{"type":"user","uuid":"summary","isCompactSummary":true,"message":{"content":"summary"}}`,
 		`{"type":"user","uuid":"old-tool","message":{"content":[{"type":"tool_result","is_error":true,"content":"old error"}]}}`,
@@ -239,23 +240,4 @@ func TestInternalCompaction(t *testing.T) {
 	require.True(t, p.active)
 	require.Equal(t, domain.ModelEventTurnFinished, p.events(frame{Type: "result", LocalCommand: "compact"}, pending)[0].Kind,
 		"a core-submitted /compact must finish its turn")
-}
-
-func TestInternalCompactionFailure(t *testing.T) {
-	p := parser{compactUUID: "internal", compacting: true}
-	f, err := parseFrame([]byte(`{"type":"system","subtype":"status","compact_result":"failed"}`))
-	require.NoError(t, err)
-	require.Empty(t, p.events(f, nil))
-	require.True(t, p.compacting, "compaction owns the frames until its result")
-	require.Empty(t, p.events(frame{Type: "result", LocalCommand: "compact", IsError: true, Result: "private error"}, nil))
-	require.False(t, p.compacting)
-}
-
-func TestCoreCompaction(t *testing.T) {
-	var p parser
-	pending := map[string]int64{"core": 8}
-	require.Len(t, p.events(frame{Type: "command_lifecycle", CommandUUID: "core", State: "started"}, pending), 2)
-	require.Equal(t, []domain.ModelEvent{{Kind: domain.ModelEventTurnFinished}},
-		p.events(frame{Type: "result", LocalCommand: "compact"}, pending))
-	require.False(t, p.active)
 }

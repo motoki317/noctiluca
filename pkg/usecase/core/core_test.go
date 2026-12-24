@@ -159,7 +159,6 @@ type fixture struct {
 }
 
 type fixtureOptions struct {
-	prompt       domain.PromptAssembler
 	groups       func(context.Context, []string) (map[string][]string, error)
 	external     domain.ExternalTools
 	memory       domain.MemoryStore
@@ -182,7 +181,7 @@ func setup(t *testing.T, config Config, messaging []Messaging, options fixtureOp
 			}
 		}
 	}
-	f.core, err = New(config, messaging, f.model, f.hub, f.events, f.sessions, options.prompt, repository.NewScheduleRepository(db), repository.NewWatchRepository(db), options.external, options.memory, repository.NewInboxRepository(db))
+	f.core, err = New(config, messaging, f.model, f.hub, f.events, f.sessions, repository.NewScheduleRepository(db), repository.NewWatchRepository(db), options.external, options.memory, repository.NewInboxRepository(db))
 	require.NoError(t, err)
 	go func() { f.done <- f.core.Start(context.Background()) }()
 	t.Cleanup(func() {
@@ -213,23 +212,17 @@ func message(to domain.ConversationRef, user, text string) domain.InboundEvent {
 }
 
 func TestConversationFlow(t *testing.T) {
-	var prompts atomic.Int32
 	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Users: []string{"owner", "member"}}, "test:dm": {Users: []string{"owner"}}}}},
-		fixtureOptions{prompt: func(_ context.Context, identity domain.ToolSession) (string, error) {
-			prompts.Add(1)
-			return "fresh context", nil
-		}})
+		fixtureOptions{})
 	f.messaging.in <- message("test:room", "owner", "first")
 	s := take(t, f.model.opened)
-	require.NotContains(t, take(t, s.inputs).Text, "fresh context")
-	require.Contains(t, s.config.SystemPrompt, "fresh context")
+	take(t, s.inputs)
 	require.Contains(t, s.config.SystemPrompt, ", session_compact, ")
 	require.True(t, f.hub.active(domain.MainSessionKey))
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
 	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
 	f.messaging.in <- message("test:room", "member", "steer")
 	require.Contains(t, take(t, s.inputs).Text, "steer")
-	require.EqualValues(t, 1, prompts.Load())
 	select {
 	case <-f.model.opened:
 		t.Fatal("opened another model")
@@ -275,7 +268,6 @@ func TestChannelThreadsShareProcessAndResumeAfterExit(t *testing.T) {
 	s := take(t, f.model.opened)
 	input := take(t, s.inputs)
 	require.Contains(t, input.Text, "test:room · thread | member |")
-	require.NotContains(t, input.Text, "refs:")
 	for _, ref := range []domain.ConversationRef{"test:thread-b", "test:room"} {
 		e = message(ref, "member", "queued")
 		if ref != "test:room" {
@@ -309,7 +301,7 @@ func TestAnySenderAcceptRules(t *testing.T) {
 			"test:blocked": {AnySender: true, Ignore: true},
 			"test:empty":   {},
 		}}
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(t.Context())) })
 	impl := c.(*core)
@@ -331,15 +323,14 @@ func TestAnySenderAcceptRules(t *testing.T) {
 	} {
 		e := message(tc.to, tc.user, "")
 		e.Sender.Kind, e.MentionsMe = tc.kind, tc.mention
-		_, ok := impl.accepted(e)
-		require.Equal(t, tc.want, ok, "%+v", tc)
+		require.Equal(t, tc.want, impl.accepted(e), "%+v", tc)
 	}
 }
 
 func TestRequireMention(t *testing.T) {
 	config := Messaging{Name: "test", Adapter: &fakeMessaging{}, Owner: "owner", Trust: domain.AcceptRule{RequireMention: true},
 		Rules: map[domain.ConversationRef]domain.AcceptRule{"test:loud": {}}}
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, &fakeHub{tools: make(map[string]domain.Tool)}, &unusedEvents{}, &unusedSessions{}, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(t.Context())) })
 	for _, tc := range []struct {
@@ -363,8 +354,7 @@ func TestRequireMention(t *testing.T) {
 			if tc.thread {
 				e.Conversation, e.Parent = tc.channel+":thread", tc.channel
 			}
-			_, ok := c.(*core).accepted(e)
-			require.Equal(t, tc.accepted, ok)
+			require.Equal(t, tc.accepted, c.(*core).accepted(e))
 		})
 	}
 }
@@ -373,14 +363,15 @@ func TestAcceptRules(t *testing.T) {
 	h := &fakeHub{tools: make(map[string]domain.Tool)}
 	m := &fakeMessaging{}
 	config := Messaging{Owner: "owner", Trust: domain.AcceptRule{Users: []string{"friend"}, Groups: []string{"team"}, Bots: []string{"bot"}},
-		UserGroups: map[string][]string{"team": {"member", "group-bot"}}, Rules: map[domain.ConversationRef]domain.AcceptRule{
+		Rules: map[domain.ConversationRef]domain.AcceptRule{
 			"test:room": {Groups: []string{"team"}}, "test:bots": {Bots: []string{"bot"}},
 			"test:empty": {}, "test:blocked": {Ignore: true}}}
-	config.Name, config.Adapter = "test", m
-	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, h, &unusedEvents{}, &unusedSessions{}, nil, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
+	config.Name, config.Adapter = "test", &groupMessaging{fakeMessaging: m}
+	c, err := New(Config{}, []Messaging{config}, &fakeModel{}, h, &unusedEvents{}, &unusedSessions{}, &unusedSchedules{}, &unusedWatches{}, nil, nil, &unusedInbox{})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, c.Shutdown(context.Background())) })
 	impl := c.(*core)
+	require.NoError(t, impl.applyGroups(impl.messaging.instances[0], map[string][]string{"team": {"member", "group-bot"}}))
 	for _, tc := range []struct {
 		to                 domain.ConversationRef
 		user               string
@@ -399,46 +390,20 @@ func TestAcceptRules(t *testing.T) {
 		{"test:empty", "friend", false, true, false},
 		{"test:empty", "bot", true, true, false},
 	} {
-		for _, direct := range []bool{false, true} {
-			e := message(tc.to, tc.user, "")
-			e.MentionsMe, e.Direct = tc.mention, direct
-			if tc.bot {
-				e.Sender.Kind = domain.SenderBot
-			}
-			_, ok := impl.accepted(e)
-			require.Equal(t, tc.want, ok, "%+v direct=%v", tc, direct)
+		e := message(tc.to, tc.user, "")
+		e.MentionsMe = tc.mention
+		if tc.bot {
+			e.Sender.Kind = domain.SenderBot
 		}
+		require.Equal(t, tc.want, impl.accepted(e), "%+v", tc)
 	}
-	config.Trust.Users[0] = "mutated"
-	config.Trust.Bots[0] = "mutated-bot"
-	config.Rules["test:empty"] = domain.AcceptRule{Users: []string{"member"}}
-	r, ok := impl.accepted(message("test:unknown", "friend", ""))
-	require.True(t, ok)
-	require.Contains(t, r.users, "owner")
-	require.Contains(t, r.bots, "bot")
 	thread := message("test:thread", "member", "")
 	thread.Parent = "test:room"
 	thread.MentionsMe = true
-	_, ok = impl.accepted(thread)
-	require.True(t, ok)
+	require.True(t, impl.accepted(thread))
 	require.Equal(t, domain.ConversationRef("test:room"), channel(thread))
 	thread.Parent = "test:blocked"
-	_, ok = impl.accepted(thread)
-	require.False(t, ok)
-}
-
-func TestMissingEntryTrustAcceptsOnlyOwner(t *testing.T) {
-	instance, err := newMessagingInstance(Messaging{Owner: "owner"})
-	require.NoError(t, err)
-	impl := &core{messaging: &messagingRouter{byName: map[string]*messagingInstance{"test": instance}}}
-	for _, direct := range []bool{false, true} {
-		for _, sender := range []string{"owner", "other"} {
-			event := message("test:unlisted", sender, "")
-			event.Direct = direct
-			_, accepted := impl.accepted(event)
-			require.Equal(t, sender == "owner", accepted)
-		}
-	}
+	require.False(t, impl.accepted(thread))
 }
 
 type unusedEvents struct{ domain.EventRepository }

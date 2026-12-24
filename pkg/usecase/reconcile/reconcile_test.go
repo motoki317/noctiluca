@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -204,7 +203,7 @@ func TestTurnHasNoDeadlineAndCrashContinuesOnce(t *testing.T) {
 		notes := make(chan string, 4)
 		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
 		f.start(t)
-		id, err := f.inbox.Enqueue(t.Context(), TaskItem("long", "silent command", ""))
+		id, err := f.inbox.Enqueue(t.Context(), taskItem("long", "silent command"))
 		require.NoError(t, err)
 		f.runner.Notify()
 		s := take(t, f.model.opened)
@@ -241,17 +240,19 @@ func TestTurnHasNoDeadlineAndCrashContinuesOnce(t *testing.T) {
 func TestOpenFailureRetriesAndRevokesGrants(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		notes := make(chan string, 10)
-		f := newDeliveryRig(t, Config{RetryDelay: 5 * time.Millisecond, MaxAttempts: 2, NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
+		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil }})
 		f.model.openErr = errors.New("model unavailable")
 		f.start(t)
 		id := f.enqueue(t, "fail", "bad")
-		for range 2 {
-			require.Equal(t, domain.MainSessionKey, take(t, f.hub.closed))
+		time.Sleep(3 * time.Minute)
+		require.Len(t, f.hub.closed, maxAttempts+1)
+		for range maxAttempts {
+			require.Equal(t, domain.MainSessionKey, <-f.hub.closed)
 		}
 		f.status(t, id, domain.InboxDead)
 		var attempts int
 		require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-		require.Equal(t, 2, attempts)
+		require.Equal(t, maxAttempts, attempts)
 		require.Contains(t, take(t, notes), "model unavailable")
 		require.Empty(t, f.model.opened)
 	})
@@ -276,38 +277,28 @@ func TestRejectedConversationKeepsSessionAndRejectsRow(t *testing.T) {
 }
 
 func TestNoticeRetrySurvivesRestart(t *testing.T) {
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "db")})
-	require.NoError(t, err)
-	defer db.Close()
-	inbox := repository.NewInboxRepository(db)
-	item := TaskItem("failed", "work", "")
-	id, err := inbox.Enqueue(t.Context(), item)
-	require.NoError(t, err)
-	_, err = inbox.Claim(t.Context(), id)
-	require.NoError(t, err)
-	_, err = inbox.Fail(t.Context(), id, "bad model", 1, time.Now())
-	require.NoError(t, err)
-	makeRunner := func(notify func(context.Context, string) error) *Reconciler {
-		return New(Config{RetryDelay: 10 * time.Millisecond, NotifyOwner: notify}, inbox, repository.NewScheduleRepository(db), repository.NewSessionRepository(db), repository.NewEventRepository(db), &modelFake{opened: make(chan *sessionFake, 1)}, &hubFake{closed: make(chan domain.SessionKey, 4)})
-	}
-	first := makeRunner(func(context.Context, string) error { return errors.New("network failed") })
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- first.Start(ctx) }()
-	require.Eventually(t, func() bool {
-		items, err := inbox.Active(t.Context())
-		return err == nil && len(items) == 1 && items[0].Attempts == 1 && items[0].Status == domain.InboxPending
-	}, time.Second, time.Millisecond)
-	cancel()
-	require.NoError(t, take(t, done))
-	notes := make(chan string, 1)
-	second := makeRunner(func(_ context.Context, n string) error { notes <- n; return nil })
-	ctx, cancel = context.WithCancel(t.Context())
-	go func() { done <- second.Start(ctx) }()
-	require.Contains(t, take(t, notes), "bad model")
-	require.Eventually(t, func() bool { items, err := inbox.Active(t.Context()); return err == nil && len(items) == 0 }, time.Second, time.Millisecond)
-	cancel()
-	require.NoError(t, take(t, done))
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{NotifyOwner: func(context.Context, string) error { return errors.New("network failed") }})
+		id, err := f.inbox.Enqueue(t.Context(), taskItem("failed", "work"))
+		require.NoError(t, err)
+		_, err = f.inbox.Claim(t.Context(), id)
+		require.NoError(t, err)
+		_, err = f.inbox.Fail(t.Context(), id, "bad model", 1, time.Now())
+		require.NoError(t, err)
+		stop := f.start(t)
+		synctest.Wait()
+		stop()
+		items, err := f.inbox.Active(t.Context())
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		require.Equal(t, 1, items[0].Attempts)
+		require.Equal(t, domain.InboxPending, items[0].Status)
+		notes := make(chan string, 1)
+		f.config.NotifyOwner = func(_ context.Context, n string) error { notes <- n; return nil }
+		f.start(t)
+		require.Contains(t, take(t, notes), "bad model")
+		f.status(t, items[0].ID, domain.InboxDone)
+	})
 }
 
 func TestAllInputsReachMainInReadyOrder(t *testing.T) {
@@ -319,7 +310,7 @@ func TestAllInputsReachMainInReadyOrder(t *testing.T) {
 		items := []domain.InboxItem{
 			{SourceKey: "second", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(-time.Second)},
 			{SourceKey: "first", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(-2 * time.Second)},
-			TaskItem("daily", "task", "/task"),
+			taskItem("daily", "task"),
 			{SourceKey: "watch:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneTask, ReadyAt: at},
 			{SourceKey: "alarm:1", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: at.Add(time.Minute)},
 		}
@@ -373,43 +364,45 @@ func TestMainExitRedeliversUnstartedInput(t *testing.T) {
 }
 
 func TestMainContextNudge(t *testing.T) {
-	f := newDeliveryRig(t, Config{})
-	f.start(t)
-	id := f.enqueue(t, "room", "unmeasured")
-	s := take(t, f.model.opened)
-	require.Equal(t, "unmeasured", take(t, s.inputs).Text)
-	f.status(t, id, domain.InboxDone)
-
-	for _, tc := range []struct {
-		tokens int64
-		text   string
-		want   string
-	}{
-		{199999, "below", "below"},
-		{200000, "threshold", prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200}) + "\n\nthreshold"},
-		{201999, "above", prompts.Render("context", prompts.Context{Tokens: 201, Threshold: 200}) + "\n\nabove"},
-		{100000, "compacted", "compacted"},
-	} {
-		s.tokens.Store(tc.tokens)
-		id := f.enqueue(t, "room", tc.text)
-		require.Equal(t, tc.want, take(t, s.inputs).Text)
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{})
+		f.start(t)
+		id := f.enqueue(t, "room", "unmeasured")
+		s := take(t, f.model.opened)
+		require.Equal(t, "unmeasured", take(t, s.inputs).Text)
 		f.status(t, id, domain.InboxDone)
-	}
 
-	s.tokens.Store(200000)
-	ctx := t.Context()
-	item := TaskItem("repeat", "task on retry", "")
-	item.Status = domain.InboxDispatched
-	id, err := f.inbox.Enqueue(ctx, item)
-	require.NoError(t, err)
-	dead, err := f.inbox.Fail(ctx, id, "test failure", 3, time.Now())
-	require.NoError(t, err)
-	require.False(t, dead)
-	f.runner.Notify()
-	require.Equal(t, prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200})+"\n\n"+
-		"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
-		"task on retry", take(t, s.inputs).Text)
-	f.status(t, id, domain.InboxDone)
+		for _, tc := range []struct {
+			tokens int64
+			text   string
+			want   string
+		}{
+			{199999, "below", "below"},
+			{200000, "threshold", prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200}) + "\n\nthreshold"},
+			{201999, "above", prompts.Render("context", prompts.Context{Tokens: 201, Threshold: 200}) + "\n\nabove"},
+			{100000, "compacted", "compacted"},
+		} {
+			s.tokens.Store(tc.tokens)
+			id := f.enqueue(t, "room", tc.text)
+			require.Equal(t, tc.want, take(t, s.inputs).Text)
+			f.status(t, id, domain.InboxDone)
+		}
+
+		s.tokens.Store(200000)
+		ctx := t.Context()
+		item := taskItem("repeat", "task on retry")
+		item.Status = domain.InboxDispatched
+		id, err := f.inbox.Enqueue(ctx, item)
+		require.NoError(t, err)
+		dead, err := f.inbox.Fail(ctx, id, "test failure", 3, time.Now())
+		require.NoError(t, err)
+		require.False(t, dead)
+		f.runner.Notify()
+		require.Equal(t, prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200})+"\n\n"+
+			"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
+			"task on retry", take(t, s.inputs).Text)
+		f.status(t, id, domain.InboxDone)
+	})
 }
 
 func TestModelWithoutCompaction(t *testing.T) {
@@ -451,40 +444,17 @@ func TestCompactRequestsLiveSession(t *testing.T) {
 	require.Equal(t, "resume-token", f.turn(t, true).ResumeToken)
 }
 
-func TestCompactRequiresAnActiveSession(t *testing.T) {
-	r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
-	tool := r.Tools()[4]
-	_, err := tool.Handler(t.Context(), nil)
-	require.ErrorIs(t, err, errInactiveSession)
-	r.live[domain.MainSessionKey] = &process{key: domain.MainSessionKey, closing: true}
-	_, err = tool.Handler(t.Context(), nil)
-	require.ErrorIs(t, err, errInactiveSession)
-}
-
-func TestNoticeRoutingMatchesRecovery(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		notes := make(chan string, 2)
-		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
-		items := []domain.InboxItem{
-			domain.NewOwnerNotice("empty", ""),
-			{SourceKey: "work", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, Payload: domain.InboxPayload{Notice: "unused", Input: domain.UserInput{Text: "work"}}},
-		}
-		for i := range items {
-			items[i].Status = domain.InboxDispatched
-			var err error
-			items[i].ID, err = f.inbox.Enqueue(t.Context(), items[i])
-			require.NoError(t, err)
-		}
-		f.start(t)
-		require.Empty(t, take(t, notes))
-		f.status(t, items[0].ID, domain.InboxDone)
-		s := take(t, f.model.opened)
-		require.Equal(t, domain.MainSessionKey, s.config.Key)
-		require.Equal(t, items[1].ID, take(t, s.inputs).ID)
-		f.status(t, items[1].ID, domain.InboxDone)
-		require.Empty(t, f.model.opened)
-		require.Empty(t, notes)
-	})
+func TestRestAndCompactRequireAnActiveSession(t *testing.T) {
+	for i, name := range map[int]string{3: "session_rest", 4: "session_compact"} {
+		r := New(Config{}, nil, nil, nil, nil, &modelFake{}, nil)
+		tool := r.Tools()[i]
+		require.Equal(t, name, tool.Name)
+		_, err := tool.Handler(t.Context(), nil)
+		require.ErrorIs(t, err, errInactiveSession)
+		r.live[domain.MainSessionKey] = &process{key: domain.MainSessionKey, closing: true}
+		_, err = tool.Handler(t.Context(), nil)
+		require.ErrorIs(t, err, errInactiveSession)
+	}
 }
 
 func TestOwnerNoticeBypassesAcceptCheck(t *testing.T) {

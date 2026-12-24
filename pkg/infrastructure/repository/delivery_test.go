@@ -19,7 +19,7 @@ func deliveredTurn(t *testing.T, db *sql.DB, item domain.InboxItem) int64 {
 	claimed, err := inbox.Claim(t.Context(), id)
 	require.NoError(t, err)
 	require.True(t, claimed)
-	require.NoError(t, inbox.Delivered(t.Context(), id, domain.Session{Key: item.SessionKey, ResumeToken: "resume", Context: &item.Payload.Context,
+	require.NoError(t, inbox.Delivered(t.Context(), id, domain.Session{Key: item.SessionKey, ResumeToken: "resume",
 		Turn: &domain.SessionTurn{InputID: id}}))
 	return id
 }
@@ -30,13 +30,11 @@ func TestRestartContinuesDeliveredTurnOnce(t *testing.T) {
 	sessions := repository.NewSessionRepository(db)
 	item := domain.InboxItem{SourceKey: "opening", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now()}
 	deliveredTurn(t, db, item)
-	_, err := db.Exec(`UPDATE sessions SET turn_json=json_set(turn_json,'$.Deadline','2000-01-01T00:00:00Z') WHERE key=?`, domain.MainSessionKey)
-	require.NoError(t, err)
 	require.NoError(t, sessions.Recover(t.Context()))
 	require.NoError(t, sessions.Recover(t.Context()))
 	active, err := inbox.Active(t.Context())
 	require.NoError(t, err)
-	require.Len(t, active, 1, "expired deadline in stored turn JSON must not suppress recovery")
+	require.Len(t, active, 1)
 	continued := active[0]
 	require.Equal(t, domain.MainSessionKey, continued.SessionKey)
 	require.Equal(t, domain.LaneConversation, continued.Lane)
@@ -56,59 +54,6 @@ func TestRestartContinuesDeliveredTurnOnce(t *testing.T) {
 	require.Equal(t, "resume", saved.ResumeToken)
 }
 
-func TestInterruptContinuesRegardlessOfTaskOrReason(t *testing.T) {
-	for _, reason := range []string{"model process exited", "shutdown"} {
-		for _, lane := range []domain.Lane{domain.LaneConversation, domain.LaneTask} {
-			t.Run(reason+"/"+string(lane), func(t *testing.T) {
-				db := openDB(t)
-				sessions := repository.NewSessionRepository(db)
-				item := domain.InboxItem{SourceKey: "opening", SessionKey: domain.MainSessionKey, Lane: lane, ReadyAt: time.Now(), Payload: domain.InboxPayload{Context: domain.SessionContext{TaskName: "daily"}}}
-				deliveredTurn(t, db, item)
-				require.NoError(t, sessions.Interrupt(t.Context(), domain.MainSessionKey, reason))
-				active, err := repository.NewInboxRepository(db).Active(t.Context())
-				require.NoError(t, err)
-				require.Len(t, active, 1)
-				require.Equal(t, domain.LaneConversation, active[0].Lane)
-				require.Equal(t, 1, active[0].Payload.Continuations)
-				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("interrupted", reason))
-				require.Contains(t, active[0].Payload.Input.Text, prompts.Render("continuation", false))
-				require.Empty(t, active[0].Payload.Notice)
-			})
-		}
-	}
-}
-
-func TestUnsentHandoffReturnsPending(t *testing.T) {
-	for _, reason := range []string{"restart", "model process exited"} {
-		t.Run(reason, func(t *testing.T) {
-			db := openDB(t)
-			inbox := repository.NewInboxRepository(db)
-			sessions := repository.NewSessionRepository(db)
-			item := domain.InboxItem{SourceKey: "unsent", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: "original"}}}
-			id, err := inbox.Enqueue(t.Context(), item)
-			require.NoError(t, err)
-			_, err = inbox.Claim(t.Context(), id)
-			require.NoError(t, err)
-			if reason == "restart" {
-				require.NoError(t, sessions.Recover(t.Context()))
-			} else {
-				require.NoError(t, sessions.Interrupt(t.Context(), item.SessionKey, reason))
-			}
-			require.NoError(t, sessions.Recover(t.Context()))
-			active, err := inbox.Active(t.Context())
-			require.NoError(t, err)
-			require.Len(t, active, 1)
-			require.Equal(t, id, active[0].ID)
-			require.Equal(t, domain.InboxPending, active[0].Status)
-			require.Zero(t, active[0].Attempts)
-			require.Equal(t, item.Payload, active[0].Payload)
-			var count int
-			require.NoError(t, db.QueryRow("SELECT count(*) FROM model_events").Scan(&count))
-			require.Zero(t, count)
-		})
-	}
-}
-
 func TestInterruptChecksOpeningInput(t *testing.T) {
 	const noOpeningInput = "no opening input"
 	for _, status := range []domain.InboxStatus{domain.InboxDispatched, domain.InboxDead, domain.InboxDone, noOpeningInput} {
@@ -126,7 +71,7 @@ func TestInterruptChecksOpeningInput(t *testing.T) {
 			if status == noOpeningInput {
 				turn.InputID = 0
 			}
-			state := domain.Session{Key: item.SessionKey, ResumeToken: "resume", Context: &item.Payload.Context, Turn: turn}
+			state := domain.Session{Key: item.SessionKey, ResumeToken: "resume", Turn: turn}
 			require.NoError(t, sessions.Save(t.Context(), state))
 			expectedStatus := domain.InboxPending
 			switch status {

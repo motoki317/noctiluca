@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	operationTimeout  = 30 * time.Minute
-	defaultRetryDelay = time.Second
-	deferDelay        = time.Minute
+	operationTimeout = 30 * time.Minute
+	retryDelay       = time.Second
+	deferDelay       = time.Minute
 	// The last attempt comes two minutes after the first, so an input survives a model CLI update or a short network outage.
-	defaultMaxAttempts     = 8
+	maxAttempts            = 8
 	compactNudgeTokens     = 200000
 	modelProcessExited     = "model process exited"
 	ownerNoticeSent        = "owner notice sent"
@@ -33,9 +33,7 @@ const (
 type Config struct {
 	Workdir     string
 	Accept      func(domain.SessionContext) bool
-	RetryDelay  time.Duration
-	MaxAttempts int
-	Prompt      domain.PromptAssembler
+	Prompt      func(context.Context) (string, error)
 	Prepare     func(context.Context, domain.InboxItem) (domain.UserInput, error)
 	NotifyOwner func(context.Context, string) error
 }
@@ -96,12 +94,6 @@ type result struct {
 }
 
 func New(config Config, inbox domain.InboxRepository, schedules domain.ScheduleRepository, sessions domain.SessionRepository, events domain.EventRepository, model domain.ModelAdapter, hub domain.ToolHub) *Reconciler {
-	if config.RetryDelay <= 0 {
-		config.RetryDelay = defaultRetryDelay
-	}
-	if config.MaxAttempts <= 0 {
-		config.MaxAttempts = defaultMaxAttempts
-	}
 	return &Reconciler{config: config, inbox: inbox, schedules: schedules, sessions: sessions, events: events, model: model, hub: hub, live: map[domain.SessionKey]*process{}, changed: make(chan struct{}, 1), results: make(chan result)}
 }
 
@@ -180,9 +172,9 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 		if err != nil {
 			return 0, err
 		}
-		item := TaskItem(schedule.Name, prompts.Render(schedule.Name, nil), r.config.Workdir)
+		item := taskItem(schedule.Name, prompts.Render(schedule.Name, nil))
 		item.SourceKey = fmt.Sprintf("schedule:%s:%s", schedule.Name, schedule.NextRun.Format(time.RFC3339Nano))
-		if err := r.inbox.Fire(ctx, schedule, next, &item); err != nil {
+		if err := r.inbox.Fire(ctx, schedule, next, item); err != nil {
 			return 0, err
 		}
 		due(next)
@@ -204,7 +196,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			}
 			due(next)
 		}
-		item := TaskItem(fmt.Sprintf("alarm %d", a.ID), a.Prompt, r.config.Workdir)
+		item := taskItem(fmt.Sprintf("alarm %d", a.ID), a.Prompt)
 		item.ReadyAt = a.NextRun
 		item.SourceKey = fmt.Sprintf("alarm:%d:%s", a.ID, a.NextRun.Format(time.RFC3339Nano))
 		if err := r.inbox.FireAlarm(ctx, a, next, item); err != nil {
@@ -241,7 +233,7 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			continue
 		}
 		blocked[item.SessionKey] = true
-		if !item.SessionKey.IsNotice() && r.config.Accept != nil && !r.config.Accept(item.Payload.Context) {
+		if !item.SessionKey.IsNotice() && !r.config.Accept(item.Payload.Context) {
 			if err := r.inbox.Reject(ctx, item.ID, "session no longer has an accept rule"); err != nil {
 				return 0, err
 			}
@@ -259,9 +251,6 @@ func (r *Reconciler) pass(ctx context.Context) (time.Duration, error) {
 			saved, err := r.sessions.Get(ctx, item.SessionKey)
 			if err != nil && !errors.Is(err, domain.ErrNotFound) {
 				return 0, err
-			}
-			if errors.Is(err, domain.ErrNotFound) {
-				saved = domain.Session{Key: item.SessionKey, Context: &item.Payload.Context}
 			}
 			endpoint, err := r.hub.OpenSession(item.SessionKey)
 			if err != nil {
@@ -342,35 +331,24 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 			return
 		case item := <-p.inputs:
 			if p.key.IsNotice() {
-				var err error
-				if r.config.NotifyOwner == nil {
-					err = errors.New("owner notification destination unavailable")
-				} else {
-					noticeCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-					err = r.config.NotifyOwner(noticeCtx, item.Payload.Notice)
-					cancel()
-				}
+				noticeCtx, cancel := context.WithTimeout(ctx, operationTimeout)
+				err := r.config.NotifyOwner(noticeCtx, item.Payload.Notice)
+				cancel()
 				emit(result{kind: noticeDeliveryFinished, err: err})
 				return
 			}
-			input := item.Payload.Input
-			var err error
 			prepareCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-			if r.config.Prepare != nil {
-				input, err = r.config.Prepare(prepareCtx, item)
-			}
+			input, err := r.config.Prepare(prepareCtx, item)
 			cancel()
 			if err != nil {
 				emit(result{kind: preparationFailed, err: err})
 				continue
 			}
 			if model == nil {
+				promptCtx, cancel := context.WithTimeout(ctx, operationTimeout)
 				var prompt string
-				if r.config.Prompt != nil {
-					promptCtx, cancel := context.WithTimeout(ctx, operationTimeout)
-					prompt, err = r.config.Prompt(promptCtx, domain.ToolSession{Key: p.key})
-					cancel()
-				}
+				prompt, err = r.config.Prompt(promptCtx)
+				cancel()
 				if err == nil {
 					model, err = r.model.Open(ctx, domain.ModelSessionConfig{
 						Key: p.key, ResumeToken: token, ToolHub: endpoint, Workdir: r.config.Workdir, SystemPrompt: prompt,
@@ -623,7 +601,7 @@ func (r *Reconciler) handlePumpExited(ctx context.Context, p *process) error {
 	return nil
 }
 func (r *Reconciler) state(p *process) domain.Session {
-	s := domain.Session{Key: p.key, ResumeToken: p.token, Context: &domain.SessionContext{Workdir: r.config.Workdir}, Turn: p.turn}
+	s := domain.Session{Key: p.key, ResumeToken: p.token, Turn: p.turn}
 	if p.closeAtIdle {
 		// The next session starts fresh, so it cannot resume background work either.
 		s.ResumeToken = ""
@@ -660,16 +638,16 @@ func (r *Reconciler) retire(p *process, reason string) {
 	p.cancel()
 }
 func (r *Reconciler) retryWithBackoff(ctx context.Context, item domain.InboxItem, cause error) error {
-	return r.recordFailure(ctx, item, cause, r.config.MaxAttempts)
+	return r.recordFailure(ctx, item, cause, maxAttempts)
 }
 
 func (r *Reconciler) failAtOnce(ctx context.Context, item domain.InboxItem, cause error) error {
 	return r.recordFailure(ctx, item, cause, 1)
 }
 
-func (r *Reconciler) recordFailure(ctx context.Context, item domain.InboxItem, cause error, maxAttempts int) error {
-	retryAt := time.Now().Add(r.config.RetryDelay * time.Duration(1<<min(item.Attempts, 8)))
-	dead, err := r.inbox.Fail(ctx, item.ID, cause.Error(), maxAttempts, retryAt)
+func (r *Reconciler) recordFailure(ctx context.Context, item domain.InboxItem, cause error, attempts int) error {
+	retryAt := time.Now().Add(retryDelay * time.Duration(1<<min(item.Attempts, 8)))
+	dead, err := r.inbox.Fail(ctx, item.ID, cause.Error(), attempts, retryAt)
 	if err != nil {
 		return err
 	}

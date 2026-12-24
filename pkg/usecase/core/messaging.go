@@ -5,19 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
 
 type Messaging struct {
-	Name                 string
-	Adapter              domain.MessagingAdapter
-	Owner                string
-	Rules                map[domain.ConversationRef]domain.AcceptRule
-	Trust                domain.AcceptRule
-	UserGroups           map[string][]string
-	GroupRefreshInterval time.Duration
+	Name    string
+	Adapter domain.MessagingAdapter
+	Owner   string
+	Rules   map[domain.ConversationRef]domain.AcceptRule
+	Trust   domain.AcceptRule
 }
 
 type messagingInstance struct {
