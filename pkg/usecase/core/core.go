@@ -134,6 +134,7 @@ func (c *core) Start(ctx context.Context) (result error) {
 	g.Go(func() error { return c.hub.Start(runCtx) })
 	g.Go(func() error { return c.reconciler.Start(runCtx) })
 	g.Go(func() error { return c.watcher.Start(runCtx) })
+	g.Go(func() error { c.prune(runCtx); return nil })
 	if c.webhook != nil {
 		g.Go(func() error { return c.webhook.Start(runCtx) })
 	}

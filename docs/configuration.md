@@ -47,6 +47,13 @@ log:
   level: INFO         # or DEBUG, WARN, ERROR. Written to stderr
 ```
 
+noctiluca deletes the following records 90 days after they were made:
+
+- what the agent did in its turns: text, tool calls, and errors
+- the queue entries of finished inputs, such as chat messages and alarms that went off
+
+Everything else stays: the messages that noctiluca received and sent, open inputs, [webhook events](events.md), alarms, sessions, MCP logins, and notices to the owner. The file does not shrink, because SQLite reuses the free space.
+
 ## See the agent's open work {#open-work}
 
 The following commands only read the database, so you can run them while the agent is running. Add the same `--config` option as `run`.

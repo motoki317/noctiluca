@@ -165,7 +165,9 @@ func TestEditsDeletesAndReactions(t *testing.T) {
 		return nil
 	}
 	require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageUpdate{Message: sdk.Message{ID: 600, ChannelID: 400}}, consume))
-	require.Empty(t, events)
+	old := at.Add(-domain.Retention - time.Minute)
+	require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageUpdate{Message: sdk.Message{ID: 600, ChannelID: 400, EditedTimestamp: &old}}, consume))
+	require.Empty(t, events, "the inbox no longer recognizes an edit that is older than the retention")
 	require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageUpdate{Message: sdk.Message{ID: 600, ChannelID: 400, EditedTimestamp: &at}}, consume))
 	require.Len(t, events, 1)
 	assert.Equal(t, domain.InboundEventMessageEdited, events[0].Kind)

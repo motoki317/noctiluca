@@ -17,6 +17,9 @@ var ErrPersistence = errors.New("persistence unavailable")
 // WriteTimeout is the deadline for a write that must not be lost. It is longer than the wait for a locked database.
 const WriteTimeout = 2 * time.Minute
 
+// Retention is how long finished inbox rows and model events are kept. After it, a repeated source key looks new.
+const Retention = 90 * 24 * time.Hour
+
 type SentMessage struct {
 	ID           string
 	Conversation ConversationRef
