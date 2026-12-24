@@ -7,11 +7,13 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 type Config struct {
@@ -22,9 +24,6 @@ type store struct {
 }
 
 func New(ctx context.Context, config Config) (domain.MemoryStore, error) {
-	if config.Path == "" {
-		return nil, errors.New("memory.dir is required")
-	}
 	dir, err := filepath.Abs(config.Path)
 	if err != nil {
 		return nil, err
@@ -42,13 +41,15 @@ func New(ctx context.Context, config Config) (domain.MemoryStore, error) {
 		return nil, err
 	}
 	defer r.Close()
-	if err := safePath(r, "owner"); err != nil {
+	if err := r.Mkdir("owner", 0700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, err
 	}
-	if err := r.MkdirAll("owner", 0700); err != nil {
+	if info, err := r.Lstat("owner"); err != nil {
 		return nil, err
+	} else if !info.IsDir() {
+		return nil, errors.New("memory owner must be a directory")
 	}
-	if _, err := s.Read(ctx, "core.md"); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if _, err := readRegular(r, "core.md"); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
 	info, err := r.Lstat(".git")
@@ -62,14 +63,8 @@ func New(ctx context.Context, config Config) (domain.MemoryStore, error) {
 		if _, err := s.git(ctx, "init", "--quiet"); err != nil {
 			return nil, err
 		}
-		files, err := s.List(ctx, "")
-		if err != nil {
+		if _, err := s.git(ctx, "add", "--all"); err != nil {
 			return nil, err
-		}
-		if len(files) > 0 {
-			if _, err := s.git(ctx, append([]string{"add", "--"}, files...)...); err != nil {
-				return nil, err
-			}
 		}
 		if _, err := s.git(ctx, "commit", "--quiet", "--allow-empty", "--message", "Initialize memory"); err != nil {
 			return nil, err
@@ -109,100 +104,63 @@ func (s *store) HasRemote(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
-func validPath(name string) bool {
-	if name == "." || !fs.ValidPath(name) || strings.ContainsRune(name, '\\') || strings.ContainsFunc(name, unicode.IsControl) {
-		return false
-	}
-	for _, part := range strings.Split(name, "/") {
-		if part == ".git" {
-			return false
-		}
-	}
-	return true
-}
-
-func safePath(root *os.Root, name string) error {
-	parts := strings.Split(name, "/")
-	for i := range parts {
-		info, err := root.Lstat(strings.Join(parts[:i+1], "/"))
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("memory paths must not contain symlinks")
-		}
-		if i < len(parts)-1 && !info.IsDir() {
-			return errors.New("memory parent is not a directory")
-		}
-		if i == len(parts)-1 && !info.IsDir() && !info.Mode().IsRegular() {
-			return errors.New("memory path is not a regular file")
-		}
-	}
-	return nil
-}
-
-func (s *store) Read(ctx context.Context, name string) (string, error) {
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	if !validPath(name) {
-		return "", errors.New("invalid memory path")
-	}
-	r, err := os.OpenRoot(s.dir)
+func readRegular(root *os.Root, name string) (string, error) {
+	info, err := root.Lstat(name)
 	if err != nil {
 		return "", err
 	}
-	defer r.Close()
-	if err := safePath(r, name); err != nil {
-		return "", err
+	if !info.Mode().IsRegular() {
+		return "", fmt.Errorf("memory %s must be a regular file", name)
 	}
-	data, err := r.ReadFile(name)
+	data, err := root.ReadFile(name)
 	return string(data), err
 }
 
-func (s *store) List(ctx context.Context, prefix string) ([]string, error) {
-	if prefix != "" && !validPath(prefix) {
-		return nil, errors.New("invalid memory prefix")
-	}
-	r, err := os.OpenRoot(s.dir)
+func isOwnerPath(name string) bool {
+	return strings.HasPrefix(name, "owner/") && path.Base(name) != ".git" && fs.ValidPath(name) &&
+		!strings.ContainsRune(name, '\\') && !strings.ContainsFunc(name, unicode.IsControl)
+}
+
+func (s *store) PromptFiles() ([]prompts.File, error) {
+	root, err := os.OpenRoot(s.dir)
 	if err != nil {
 		return nil, err
 	}
-	defer r.Close()
+	defer root.Close()
 	var names []string
-	err = fs.WalkDir(r.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
-		if err != nil {
+	// A walk that starts at owner would follow it if it became a symlink after startup.
+	err = fs.WalkDir(root.FS(), ".", func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
 			return err
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if name == "." {
-			return nil
-		}
-		if entry.IsDir() {
-			if validPath(name) {
-				return nil
-			}
+		case entry.IsDir() && name != "." && name != "owner" && !isOwnerPath(name):
 			return fs.SkipDir
+		case entry.Type().IsRegular() && isOwnerPath(name):
+			names = append(names, name)
 		}
-		if !validPath(name) || (prefix != "" && !strings.HasPrefix(name, prefix+"/")) {
-			return nil
-		}
-		if !entry.Type().IsRegular() {
-			return nil
-		}
-		names = append(names, name)
 		return nil
 	})
-	return names, err
+	if err != nil {
+		return nil, err
+	}
+	var files []prompts.File
+	for _, name := range append(names, "core.md") {
+		text, err := readRegular(root, name)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if text != "" {
+			files = append(files, prompts.File{Name: name, Text: text})
+		}
+	}
+	return files, nil
 }
 
 func (s *store) git(ctx context.Context, args ...string) ([]byte, error) {
-	options := []string{"--literal-pathspecs", "-c", "user.name=noctiluca", "-c", "user.email=noctiluca@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}
+	options := []string{"-c", "user.name=noctiluca", "-c", "user.email=noctiluca@localhost", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}
 	cmd := exec.CommandContext(ctx, "git", append(options, args...)...)
 	cmd.Dir = s.dir
 	for _, env := range os.Environ() {
