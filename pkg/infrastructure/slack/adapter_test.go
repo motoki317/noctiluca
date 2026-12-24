@@ -66,21 +66,35 @@ func TestSendAndGroups(t *testing.T) {
 	require.Equal(t, []string{"UMEMBER"}, groups["GTEST"])
 }
 
-func TestBotReactionClassification(t *testing.T) {
-	for _, ok := range []bool{false, true} {
-		a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/users.info" && ok {
-				_, _ = w.Write([]byte(`{"ok":true,"user":{"id":"UBOT","is_bot":true}}`))
-				return
+func TestReactionSenderClassification(t *testing.T) {
+	for _, tc := range []struct {
+		name, response string
+		cached         bool
+		want           domain.SenderKind
+	}{
+		{"bot", `{"ok":true,"user":{"id":"UTEST","is_bot":true}}`, false, domain.SenderBot},
+		{"human", `{"ok":true,"user":{"id":"UTEST"}}`, false, domain.SenderHuman},
+		{"failed lookup", `{"ok":false,"error":"internal_error"}`, false, domain.SenderHuman},
+		{"failed lookup of a known bot", `{"ok":false,"error":"internal_error"}`, true, domain.SenderBot},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			response := tc.response
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				require.Equal(t, "/users.info", r.URL.Path)
+				_, _ = w.Write([]byte(response))
+			}, false)
+			a.selfUser = "USELF"
+			if tc.cached {
+				response = `{"ok":true,"user":{"id":"UTEST","name":"helper","is_bot":true}}`
+				a.RenderText(t.Context(), "<@UTEST>")
+				response = tc.response
 			}
-			_, _ = w.Write([]byte(`{"ok":false,"error":"missing_scope"}`))
-		}, false)
-		a.selfUser = "USELF"
-		data, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":{"type":"reaction_added","user":"UBOT","item_user":"USELF","reaction":"eyes","item":{"type":"message","channel":"CTEST","ts":"123.000001"}}}`), slackevents.OptionNoVerifyToken())
-		require.NoError(t, err)
-		event, accepted := a.inbound(t.Context(), data.InnerEvent.Data)
-		require.True(t, accepted)
-		require.Equal(t, domain.SenderBot, event.Sender.Kind)
+			data, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":{"type":"reaction_added","user":"UTEST","item_user":"USELF","reaction":"eyes","item":{"type":"message","channel":"CTEST","ts":"123.000001"}}}`), slackevents.OptionNoVerifyToken())
+			require.NoError(t, err)
+			event, accepted := a.inbound(t.Context(), data.InnerEvent.Data)
+			require.True(t, accepted)
+			require.Equal(t, tc.want, event.Sender.Kind)
+		})
 	}
 }
 

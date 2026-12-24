@@ -105,8 +105,7 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		}
 		channel = e.Item.Channel
 		itemAuthor = e.ItemUser
-		// Slack reaction_added omits bot status. Default to SenderBot so lookup failures fail closed.
-		sender := domain.Sender{ID: e.User, Kind: domain.SenderBot}
+		sender := domain.Sender{ID: e.User, Kind: domain.SenderHuman}
 		event = domain.InboundEvent{MessageRef: Conversation(a.name, channel, e.Item.Timestamp), Kind: domain.InboundEventReaction, Sender: sender, Text: prompts.Render("slack-reaction", prompts.SlackReaction{Emoji: e.Reaction, Message: e.Item.Timestamp}), ReceivedAt: time.Now()}
 		if at := timestamp(e.EventTimestamp); !at.IsZero() {
 			event.ReceivedAt = at
@@ -139,14 +138,16 @@ func (a *adapter) inbound(ctx context.Context, data any) (domain.InboundEvent, b
 		}
 	}
 	if event.Kind == domain.InboundEventReaction && acceptsConversation {
-		if user, err := a.bot.GetUserInfoContext(ctx, event.Sender.ID); err == nil {
-			if !user.IsBot {
-				event.Sender.Kind = domain.SenderHuman
-			}
-			event.Sender.DisplayName = user.Profile.DisplayName
-		} else {
+		// Slack omits bot status from reaction_added. After a failed lookup, the sender stays human:
+		// trust still checks the ID, and a sender taken for a bot would lose a trusted person's reaction.
+		user, err := a.lookupUser(ctx, event.Sender.ID)
+		if err != nil {
 			slog.WarnContext(ctx, "Reaction sender lookup failed", "channel", channel, "error", err)
 		}
+		if user.bot {
+			event.Sender.Kind = domain.SenderBot
+		}
+		event.Sender.DisplayName = user.display
 	}
 	return event, true
 }
