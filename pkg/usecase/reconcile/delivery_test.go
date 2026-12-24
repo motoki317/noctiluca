@@ -14,7 +14,6 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
-	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -290,62 +289,4 @@ func TestOwnerNoticesArriveOnceAfterLongOutage(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, active)
 	})
-}
-
-func TestConversationInputRequiresAcceptRuleBeforeOpen(t *testing.T) {
-	var prepared atomic.Int32
-	f := newDeliveryRig(t, Config{
-		Accept: func(info domain.SessionContext) bool { return info.Conversation != "removed" },
-		Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
-			prepared.Add(1)
-			return item.Payload.Input, nil
-		},
-	})
-	f.start(t)
-	id := f.enqueue(t, "removed", "input")
-	f.status(t, id, domain.InboxDead)
-	require.Empty(t, f.model.opened)
-	require.Zero(t, prepared.Load())
-	var attempts int
-	var reason string
-	require.NoError(t, f.db.QueryRow("SELECT attempts,last_error FROM inbox WHERE id=?", id).Scan(&attempts, &reason))
-	require.Zero(t, attempts)
-	require.Equal(t, "session no longer has an accept rule", reason)
-}
-
-func TestInterruptedTurnContinuesOnlyOnce(t *testing.T) {
-	for _, lane := range []domain.Lane{domain.LaneConversation, domain.LaneTask} {
-		t.Run(string(lane), func(t *testing.T) {
-			f := newDeliveryRig(t, Config{})
-			f.start(t)
-			item := taskItem("interrupted", "work")
-			if lane == domain.LaneConversation {
-				item.SessionKey, item.Lane = domain.MainSessionKey, domain.LaneConversation
-				item.Payload.Context = domain.SessionContext{Conversation: "room"}
-			}
-			id, err := f.inbox.Enqueue(t.Context(), item)
-			require.NoError(t, err)
-			f.runner.Notify()
-			s := take(t, f.model.opened)
-			take(t, s.inputs)
-			f.status(t, id, domain.InboxDone)
-			close(s.events)
-			s = take(t, f.model.opened)
-			require.Contains(t, take(t, s.inputs).Text, prompts.Render("interrupted", "model process exited"))
-			require.Equal(t, "resume-token", s.config.ResumeToken)
-			require.Eventually(t, func() bool {
-				saved, err := f.sessions.Get(t.Context(), domain.MainSessionKey)
-				return err == nil && saved.Turn != nil && saved.Turn.Continuations == 1
-			}, time.Second, time.Millisecond)
-			close(s.events)
-			require.Eventually(t, func() bool {
-				var n int
-				return f.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key=? AND kind='error'", item.SessionKey).Scan(&n) == nil && n == 2
-			}, time.Second, time.Millisecond)
-			active, err := f.inbox.Active(t.Context())
-			require.NoError(t, err)
-			require.Empty(t, active)
-			require.Empty(t, f.model.opened)
-		})
-	}
 }

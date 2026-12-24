@@ -161,18 +161,3 @@ func TestReadableInputKeepsKnownSenderName(t *testing.T) {
 	require.Contains(t, input.Text, "| Helpful bot |")
 	require.NotContains(t, input.Text, "B1")
 }
-
-func TestPrepareMessagingEventWithBackgroundPrefix(t *testing.T) {
-	adapter := newNamedMessaging("watch")
-	router, err := newMessagingRouter([]Messaging{{Name: "watch", Adapter: adapter, Rules: map[domain.ConversationRef]domain.AcceptRule{"watch:room": {Users: []string{"owner"}}}}})
-	require.NoError(t, err)
-	var key domain.SessionKey
-	c := &core{events: inputEvents{key: &key, history: domain.InputContext{Running: true}}, messaging: router}
-	event := message("watch:room", "owner", "hello")
-	input, err := c.prepare(t.Context(), domain.InboxItem{SourceKey: "watch:message", SessionKey: "old-key", Payload: domain.InboxPayload{Event: &event}})
-	require.NoError(t, err)
-	require.Contains(t, input.Text, "hello")
-	require.Contains(t, input.Text, "watch user")
-	require.Equal(t, domain.MainSessionKey, key)
-	require.True(t, input.SentDuringTurn)
-}

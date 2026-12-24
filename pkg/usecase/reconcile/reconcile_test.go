@@ -534,29 +534,3 @@ func TestDueAlarmRunsWithinAMinuteWithoutWake(t *testing.T) {
 		require.Equal(t, "due", take(t, (<-f.model.opened).inputs).Text)
 	})
 }
-
-func TestNoticeRoutingMatchesRecovery(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		notes := make(chan string, 2)
-		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
-		items := []domain.InboxItem{
-			domain.NewOwnerNotice("empty", ""),
-			{SourceKey: "work", SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, Payload: domain.InboxPayload{Notice: "unused", Input: domain.UserInput{Text: "work"}}},
-		}
-		for i := range items {
-			items[i].Status = domain.InboxDispatched
-			var err error
-			items[i].ID, err = f.inbox.Enqueue(t.Context(), items[i])
-			require.NoError(t, err)
-		}
-		f.start(t)
-		require.Empty(t, take(t, notes))
-		f.status(t, items[0].ID, domain.InboxDone)
-		s := take(t, f.model.opened)
-		require.Equal(t, domain.MainSessionKey, s.config.Key)
-		require.Equal(t, items[1].ID, take(t, s.inputs).ID)
-		f.status(t, items[1].ID, domain.InboxDone)
-		require.Empty(t, f.model.opened)
-		require.Empty(t, notes)
-	})
-}

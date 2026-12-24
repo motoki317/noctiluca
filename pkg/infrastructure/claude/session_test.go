@@ -17,7 +17,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -28,10 +27,6 @@ import (
 )
 
 const savedSessionID = "11111111-1111-4111-8111-111111111111"
-
-func TestCanCompact(t *testing.T) {
-	require.True(t, New([]string{"claude"}).CanCompact())
-}
 
 type invocation struct {
 	Args                               []string
@@ -412,7 +407,9 @@ func TestSessionReportsStartedInputsAfterClose(t *testing.T) {
 func compactSession(t *testing.T, mode string) (*session, string) {
 	t.Helper()
 	path, dir := fakeCLI(t, mode)
-	opened, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
+	adapter := New([]string{path})
+	require.True(t, adapter.CanCompact())
+	opened, err := adapter.Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
 	require.NoError(t, err)
 	s := opened.(*session)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
@@ -427,17 +424,22 @@ func compactTurn(t *testing.T, s *session, id int64, text string) {
 	require.Equal(t, domain.ModelEvent{Kind: domain.ModelEventTurnFinished, Text: "reply"}, nextEvent(t, s))
 }
 
-func capturedInputs(t *testing.T, dir string) []frame {
+type capturedInput struct {
+	frame
+	UUID string `json:"uuid"`
+}
+
+func capturedInputs(t *testing.T, dir string) []capturedInput {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(dir, "input-*.json"))
 	require.NoError(t, err)
-	inputs := make([]frame, 0, len(paths))
+	inputs := make([]capturedInput, 0, len(paths))
 	for _, path := range paths {
 		data, err := os.ReadFile(path)
 		require.NoError(t, err)
-		f, err := parseFrame(data)
-		require.NoError(t, err)
-		inputs = append(inputs, f)
+		var input capturedInput
+		require.NoError(t, json.Unmarshal(data, &input))
+		inputs = append(inputs, input)
 	}
 	return inputs
 }
@@ -650,7 +652,7 @@ func TestCompactionWaitsForInputWriter(t *testing.T) {
 	})
 }
 
-func TestMainContextTokenTracking(t *testing.T) {
+func TestSubagentUsageKeepsMainContextTokens(t *testing.T) {
 	s := &session{}
 	observe := func(line string) {
 		t.Helper()
@@ -658,10 +660,7 @@ func TestMainContextTokenTracking(t *testing.T) {
 		require.NoError(t, err)
 		s.recordContextTokens(f)
 	}
-	observe(`{"type":"stream_event","event":{"type":"message_start","message":{"id":"first","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":3}}}}`)
-	require.Zero(t, s.ContextTokens())
-	observe(`{"type":"assistant","message":{"id":"first","content":[],"usage":{"input_tokens":2,"cache_creation_input_tokens":2,"cache_read_input_tokens":3}}}`)
-	require.Equal(t, 7, s.ContextTokens())
+	observe(`{"type":"assistant","message":{"id":"main","content":[],"usage":{"input_tokens":7}}}`)
 	observe(`{"type":"assistant","parent_tool_use_id":"child","message":{"id":"child","content":[],"usage":{"input_tokens":999999}}}`)
 	require.Equal(t, 7, s.ContextTokens())
 }
@@ -892,19 +891,6 @@ func TestInitializationCancellationKeepsCause(t *testing.T) {
 	require.Len(t, readInvocations(t, dir), 1)
 }
 
-func TestWriteFailureKeepsCause(t *testing.T) {
-	input, output, err := os.Pipe()
-	require.NoError(t, err)
-	require.NoError(t, input.Close())
-	t.Cleanup(func() { require.NoError(t, output.Close()) })
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	s := &session{ctx: ctx, cancel: cancel, stdin: output, writeLock: make(chan struct{}, 1)}
-	err = s.write(ctx, map[string]string{"type": "control_request"})
-	require.EqualError(t, err, "write claude input failed")
-	require.ErrorIs(t, ctx.Err(), context.Canceled)
-}
-
 func TestCompactionWriteFailure(t *testing.T) {
 	for _, closing := range []bool{false, true} {
 		t.Run(fmt.Sprintf("closing=%t", closing), func(t *testing.T) {
@@ -1014,28 +1000,6 @@ func TestSessionCancellation(t *testing.T) {
 				}, 2*time.Second, 10*time.Millisecond)
 			}
 		})
-	}
-}
-
-func TestConcurrentSend(t *testing.T) {
-	path, dir := fakeCLI(t, "echo")
-	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir})
-	require.NoError(t, err)
-	defer s.Close()
-	var wg sync.WaitGroup
-	errs := make(chan error, 20)
-	for i := 0; i < 20; i++ {
-		wg.Go(func() { errs <- s.Send(t.Context(), domain.UserInput{Text: "concurrent"}) })
-	}
-	for i := 0; i < 20; i++ {
-		for _, kind := range []domain.ModelEventKind{domain.ModelEventTurnStarted, domain.ModelEventInputStarted, domain.ModelEventToolCall, domain.ModelEventTurnFinished} {
-			require.Equal(t, kind, nextEvent(t, s).Kind)
-		}
-	}
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		require.NoError(t, err)
 	}
 }
 

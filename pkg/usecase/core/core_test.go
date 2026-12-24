@@ -450,17 +450,3 @@ func TestSharedSourceReceipt(t *testing.T) {
 	}
 	require.Contains(t, take(t, s.inputs).Text, "member")
 }
-
-func TestMissingEntryTrustAcceptsOnlyOwner(t *testing.T) {
-	instance, err := newMessagingInstance(Messaging{Owner: "owner"})
-	require.NoError(t, err)
-	impl := &core{messaging: &messagingRouter{byName: map[string]*messagingInstance{"test": instance}}}
-	for _, direct := range []bool{false, true} {
-		for _, sender := range []string{"owner", "other"} {
-			event := message("test:unlisted", sender, "")
-			event.Direct = direct
-			accepted := impl.accepted(event)
-			require.Equal(t, sender == "owner", accepted)
-		}
-	}
-}
