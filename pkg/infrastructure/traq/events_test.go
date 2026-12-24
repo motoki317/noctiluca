@@ -260,7 +260,7 @@ func TestBackfillKeepsLatestTwoHundred(t *testing.T) {
 	})
 	a.self = "bot"
 	var events []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "channel", since: now.Add(-time.Hour), until: now}}, func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }))
+	require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "channel", since: now.Add(-time.Hour)}}, func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }))
 	require.Len(t, events, 200)
 	require.Equal(t, "team:m:m199", events[0].SourceKey)
 	require.Equal(t, "team:m:m0", events[199].SourceKey)
