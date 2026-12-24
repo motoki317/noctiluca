@@ -22,7 +22,7 @@ const (
 
 type backfillTarget struct {
 	channel, thread string
-	since, until    time.Time
+	since           time.Time
 }
 
 func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
@@ -76,21 +76,22 @@ func (a *adapter) backfillTarget(ctx context.Context, ref domain.ConversationRef
 		slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
 		return backfillTarget{}, false
 	}
-	if thread != "" {
-		sent, err := a.history.ListOutbound(ctx, ref, 1)
+	if thread != "" && last.IsZero() {
+		// Replies from before the agent's first send were not for it. Replies between its sends were.
+		sent, err := a.history.ListOutbound(ctx, ref, backfillLimit)
 		if err != nil {
 			slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
 			return backfillTarget{}, false
 		}
-		if len(sent) > 0 && sent[0].SentAt.After(last) {
-			last = sent[0].SentAt
+		if len(sent) > 0 {
+			last = sent[len(sent)-1].SentAt
 		}
 	}
 	since := now.Add(-backfillWindow)
 	if last.After(since) {
 		since = last
 	}
-	return backfillTarget{channel: channel, thread: thread, since: since, until: now}, true
+	return backfillTarget{channel: channel, thread: thread, since: since}, true
 }
 
 func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consume func(context.Context, domain.InboundEvent) error) error {
@@ -138,7 +139,7 @@ func formatTimestamp(at time.Time) string {
 }
 
 func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sdk.Message, error) {
-	since, until := formatTimestamp(target.since), formatTimestamp(target.until)
+	since := formatTimestamp(target.since)
 	reader := a.bot
 	var cursor string
 	var messages []sdk.Message
@@ -149,14 +150,14 @@ func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sd
 		if target.thread == "" {
 			var result *sdk.GetConversationHistoryResponse
 			result, err = reader.GetConversationHistoryContext(ctx, &sdk.GetConversationHistoryParameters{
-				ChannelID: target.channel, Oldest: since, Latest: until, Limit: backfillLimit - len(messages), Cursor: cursor,
+				ChannelID: target.channel, Oldest: since, Limit: backfillLimit - len(messages), Cursor: cursor,
 			})
 			if err == nil {
 				page, next = result.Messages, result.ResponseMetaData.NextCursor
 			}
 		} else {
 			page, _, next, err = reader.GetConversationRepliesContext(ctx, &sdk.GetConversationRepliesParameters{
-				ChannelID: target.channel, Timestamp: target.thread, Oldest: since, Latest: until, Limit: backfillLimit, Cursor: cursor,
+				ChannelID: target.channel, Timestamp: target.thread, Oldest: since, Limit: backfillLimit, Cursor: cursor,
 			})
 		}
 		if reader == a.bot && a.needsUserToken(err) {
@@ -179,7 +180,7 @@ func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sd
 		}
 		for _, message := range page {
 			at := timestamp(message.Timestamp)
-			if !at.After(target.since) || at.After(target.until) || (target.thread != "" && message.Timestamp == target.thread) {
+			if !at.After(target.since) || (target.thread != "" && message.Timestamp == target.thread) {
 				continue
 			}
 			messages = append(messages, message)

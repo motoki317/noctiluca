@@ -68,7 +68,7 @@ func TestBackfillTargets(t *testing.T) {
 	require.Equal(t, "DOWNER", targets[0].channel)
 	want := map[domain.ConversationRef]time.Time{
 		"slack:DOWNER:": now.Add(-time.Hour), "slack:COLD:": {},
-		"slack:COLD:1.000001": now.Add(-2 * time.Hour), "slack:CSENT:2.000001": now,
+		"slack:COLD:1.000001": now.Add(-3 * time.Hour), "slack:CSENT:2.000001": now,
 	}
 	for _, target := range targets {
 		ref := Conversation(a.name, target.channel, target.thread)
@@ -80,7 +80,6 @@ func TestBackfillTargets(t *testing.T) {
 		} else {
 			require.True(t, at.Equal(target.since))
 		}
-		require.Equal(t, targets[0].until, target.until)
 	}
 }
 
@@ -158,7 +157,7 @@ func TestBackfillPaginationAndCap(t *testing.T) {
 			var got []domain.InboundEvent
 			a.selfUser = "USELF"
 			a.SetConversationFilter(func(domain.ConversationRef) bool { return false })
-			require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "CTEST", thread: thread, since: at, until: at.Add(time.Hour)}}, func(_ context.Context, event domain.InboundEvent) error {
+			require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "CTEST", thread: thread, since: at}}, func(_ context.Context, event domain.InboundEvent) error {
 				got = append(got, event)
 				return nil
 			}))
@@ -180,17 +179,15 @@ func TestBackfillWindow(t *testing.T) {
 	for _, thread := range []string{"", "1.000001"} {
 		t.Run(thread, func(t *testing.T) {
 			since := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
-			until := since.Add(time.Hour)
 			var calls int
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				require.NoError(t, r.ParseForm())
 				require.Equal(t, formatTimestamp(since), r.Form.Get("oldest"))
-				require.Equal(t, formatTimestamp(until), r.Form.Get("latest"))
 				require.Equal(t, "0", r.Form.Get("inclusive"))
 				calls++
 				messages := []sdk.Message{
 					historyMessage(since.Add(-time.Microsecond), "too old"), historyMessage(since, "last stored"),
-					historyMessage(since.Add(time.Microsecond), "new"), historyMessage(until.Add(time.Microsecond), "future"),
+					historyMessage(since.Add(time.Microsecond), "new"),
 					{Msg: sdk.Msg{User: "UOWNER", Text: "missing timestamp"}},
 				}
 				if thread != "" {
@@ -199,7 +196,7 @@ func TestBackfillWindow(t *testing.T) {
 				backfillPage(t, w, messages, false, "")
 			}, false)
 			var got []string
-			require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", thread: thread, since: since, until: until}}, func(_ context.Context, event domain.InboundEvent) error {
+			require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", thread: thread, since: since}}, func(_ context.Context, event domain.InboundEvent) error {
 				got = append(got, event.Text)
 				return nil
 			}))
@@ -277,7 +274,7 @@ func TestBackfillUsesLiveMessageFilters(t *testing.T) {
 	}, false)
 	a.selfUser, a.selfBot = "USELF", "BSELF"
 	var got []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at, until: time.Now()}}, func(_ context.Context, event domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at}}, func(_ context.Context, event domain.InboundEvent) error {
 		got = append(got, event)
 		return nil
 	}))
@@ -322,7 +319,7 @@ func TestBackfillRateLimit(t *testing.T) {
 					defer cancel()
 				}
 				start := time.Now()
-				messages, err := a.readBackfill(ctx, backfillTarget{channel: "DTEST", since: at, until: time.Now()})
+				messages, err := a.readBackfill(ctx, backfillTarget{channel: "DTEST", since: at})
 				if tc.timeout != 0 {
 					require.ErrorIs(t, err, context.DeadlineExceeded)
 				} else {
@@ -354,7 +351,7 @@ func TestBackfillReaderFallback(t *testing.T) {
 			backfillPage(t, w, []sdk.Message{historyMessage(at.Add(2*time.Minute), "second")}, false, "")
 		}
 	}, true)
-	messages, err := a.readBackfill(t.Context(), backfillTarget{channel: "CTEST", since: at, until: time.Now()})
+	messages, err := a.readBackfill(t.Context(), backfillTarget{channel: "CTEST", since: at})
 	require.NoError(t, err)
 	require.Len(t, messages, 2)
 	require.Equal(t, 1, botCalls)
@@ -496,8 +493,8 @@ func TestBackfillContinuesAfterReadFailure(t *testing.T) {
 	}, false)
 	var got []string
 	require.NoError(t, a.backfill(t.Context(), []backfillTarget{
-		{channel: "CFAIL", since: at, until: time.Now()},
-		{channel: "CGOOD", since: at, until: time.Now()},
+		{channel: "CFAIL", since: at},
+		{channel: "CGOOD", since: at},
 	}, func(_ context.Context, event domain.InboundEvent) error {
 		got = append(got, event.Text)
 		return nil
@@ -512,7 +509,7 @@ func TestBackfillConsumerFailure(t *testing.T) {
 		backfillPage(t, w, []sdk.Message{historyMessage(at.Add(time.Minute), "missed")}, false, "")
 	}, false)
 	want := errors.New("persistence unavailable")
-	err := a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at, until: time.Now()}}, func(context.Context, domain.InboundEvent) error { return want })
+	err := a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at}}, func(context.Context, domain.InboundEvent) error { return want })
 	require.ErrorIs(t, err, want)
 }
 
@@ -539,7 +536,7 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 					})}))
 				a := &adapter{name: "slack", bot: bot, reader: bot}
 				var got []string
-				require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at, until: time.Now()}}, func(_ context.Context, event domain.InboundEvent) error {
+				require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at}}, func(_ context.Context, event domain.InboundEvent) error {
 					got = append(got, event.Text)
 					return nil
 				}))
@@ -547,4 +544,68 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestBackfillThreadCursor(t *testing.T) {
+	start := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
+	at := func(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
+	const root = "1.000001"
+	for _, tc := range []struct {
+		name    string
+		inbound []int
+		want    []string
+	}{
+		{"no stored reply", nil, []string{"between sends", "after sends"}},
+		{"stored reply", []int{1}, []string{"before sends", "between sends", "after sends"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+				require.Equal(t, "/conversations.replies", r.URL.Path)
+				var replies []sdk.Message
+				for _, reply := range []struct {
+					minute int
+					text   string
+				}{{1, "stored"}, {5, "before sends"}, {20, "between sends"}, {40, "after sends"}} {
+					message := historyMessage(at(reply.minute), reply.text)
+					message.ThreadTimestamp = root
+					replies = append(replies, message)
+				}
+				backfillPage(t, w, replies, false, "")
+			}, false)
+			a.SetConversationFilter(func(domain.ConversationRef) bool { return false })
+			ref := Conversation(a.name, "CTEST", root)
+			for _, minute := range tc.inbound {
+				require.NoError(t, a.history.SaveInbound(t.Context(), domain.InboundEvent{
+					Kind: domain.InboundEventMessage, Conversation: ref, Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
+				}))
+			}
+			for _, minute := range []int{10, 30} {
+				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: ref, SentAt: at(minute)}))
+			}
+			var got []string
+			require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
+				got = append(got, event.Text)
+				return nil
+			}))
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestBackfillIgnoresSlowHostClock(t *testing.T) {
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/conversations.open" {
+			fmt.Fprint(w, `{"ok":true,"channel":{"id":"DOWNER"}}`)
+			return
+		}
+		require.Empty(t, r.FormValue("latest"))
+		backfillPage(t, w, []sdk.Message{historyMessage(time.Now().Add(5*time.Minute), "newest")}, false, "")
+	}, false)
+	a.owner = "UOWNER"
+	var got []string
+	require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
+		got = append(got, event.Text)
+		return nil
+	}))
+	require.Equal(t, []string{"newest"}, got)
 }
