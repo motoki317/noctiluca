@@ -14,6 +14,9 @@ var ErrRejected = errors.New("input rejected")
 var ErrDeferred = errors.New("input deferred")
 var ErrPersistence = errors.New("persistence unavailable")
 
+// WriteTimeout is the deadline for a write that must not be lost. It is longer than the wait for a locked database.
+const WriteTimeout = 2 * time.Minute
+
 type SentMessage struct {
 	ID           string
 	Conversation ConversationRef
