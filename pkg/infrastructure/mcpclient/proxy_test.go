@@ -38,6 +38,32 @@ func hubClient(t *testing.T, hub domain.ToolHub, key string) *mcp.ClientSession 
 	return session
 }
 
+// startProxy runs m until the test ends.
+func startProxy(t *testing.T, m domain.ExternalTools) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() { done <- m.Start(context.WithoutCancel(t.Context()), nil) }()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer cancel()
+		assert.NoError(t, m.Shutdown(ctx))
+		assert.NoError(t, <-done)
+	})
+}
+
+func waitForTools(t *testing.T, client *mcp.ClientSession, names ...string) {
+	t.Helper()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		listed, err := client.ListTools(t.Context(), nil)
+		require.NoError(c, err)
+		var got []string
+		for _, tool := range listed.Tools {
+			got = append(got, tool.Name)
+		}
+		assert.ElementsMatch(c, names, got)
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
 func TestProxySharedToolsAndReconnect(t *testing.T) {
 	f := newOAuthFixture(t)
 	var calls atomic.Int32
@@ -66,14 +92,9 @@ func TestProxySharedToolsAndReconnect(t *testing.T) {
 	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
 	m, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, nil)
 	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	require.NoError(t, m.Connect(ctx))
-	initial := m.(*manager).remotes[0].session
-	done := make(chan error, 1)
-	go func() { done <- m.Start(ctx, nil) }()
-	defer func() { cancel(); require.NoError(t, <-done) }()
+	startProxy(t, m)
 	owner := hubClient(t, hub, "owner")
+	waitForTools(t, owner, "tracker_echo")
 	second := hubClient(t, hub, "second")
 	listed, err := owner.ListTools(t.Context(), nil)
 	require.NoError(t, err)
@@ -96,11 +117,12 @@ func TestProxySharedToolsAndReconnect(t *testing.T) {
 	assert.EqualValues(t, 3, calls.Load())
 	f.mcp.RemoveTools("echo")
 	add("new")
-	require.NoError(t, initial.Close())
-	require.Eventually(t, func() bool {
-		listed, err := second.ListTools(t.Context(), nil)
-		return err == nil && len(listed.Tools) == 1 && listed.Tools[0].Name == "tracker_new" && listed.Tools[0].Meta == nil && f.initializations.Load() == 3
-	}, 2*time.Second, 10*time.Millisecond)
+	for session := range f.mcp.Sessions() {
+		require.NoError(t, session.Close())
+	}
+	assert.True(t, call(second, "session lost").IsError)
+	waitForTools(t, second, "tracker_new")
+	assert.EqualValues(t, 3, f.initializations.Load())
 	result, err = second.CallTool(t.Context(), &mcp.CallToolParams{Name: "tracker_new", Arguments: map[string]any{"text": "reconnected"}})
 	require.NoError(t, err)
 	assert.False(t, result.IsError)
@@ -117,12 +139,8 @@ func TestMissingLoginSkipsAndDefaults(t *testing.T) {
 	defer hub.Shutdown(t.Context())
 	m, err := New([]ServerConfig{{Name: "missing", URL: f.server.URL + "/mcp"}}, repository.NewOAuthTokenRepository(db), repository.NewInboxRepository(db), hub, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	require.NoError(t, m.Connect(ctx))
+	require.NoError(t, m.Start(t.Context(), nil))
 	assert.Zero(t, f.initializations.Load())
-	cancel()
-	require.NoError(t, m.Start(ctx, nil))
 }
 
 type syncBuffer struct {
@@ -161,12 +179,9 @@ func TestToolsDuringOutage(t *testing.T) {
 	var logs syncBuffer
 	m, err := New([]ServerConfig{config}, repo, &unusedInbox{}, hub, slog.New(slog.NewTextHandler(&logs, nil)))
 	require.NoError(t, err)
-	require.NoError(t, m.Connect(t.Context()))
-	session := m.(*manager).remotes[0].session
-	done := make(chan error, 1)
-	go func() { done <- m.Start(t.Context(), nil) }()
-	defer func() { require.NoError(t, m.Shutdown(t.Context())); require.NoError(t, <-done) }()
+	startProxy(t, m)
 	client := hubClient(t, hub, "owner")
+	waitForTools(t, client, "tracker_send")
 
 	inFlight := make(chan *mcp.CallToolResult, 1)
 	go func() {
@@ -175,20 +190,18 @@ func TestToolsDuringOutage(t *testing.T) {
 		inFlight <- result
 	}()
 	<-started
-	require.NoError(t, f.server.Listener.Close())
+	f.runtimeStatus.Store(http.StatusNotFound)
 	f.server.CloseClientConnections()
 	result := <-inFlight
 	close(release)
 	require.NotNil(t, result)
 	assert.Contains(t, result.Content[0].(*mcp.TextContent).Text, "may have run")
 
-	assert.Contains(t, elicitationCall(t, client, "tracker_send", `{}`, true), "did not run")
-	_ = session.Close()
+	// The server no longer knows the session.
+	assert.Contains(t, elicitationCall(t, client, "tracker_send", `{}`, true), "may have run")
 	require.Eventually(t, func() bool { return strings.Contains(logs.String(), "will retry") }, 5*time.Second, 10*time.Millisecond)
 	assert.Contains(t, logs.String(), "connection lost")
-	listed, err := client.ListTools(t.Context(), nil)
-	require.NoError(t, err)
-	require.Len(t, listed.Tools, 1)
+	waitForTools(t, client, "tracker_send")
 	assert.Contains(t, elicitationCall(t, client, "tracker_send", `{}`, true), "did not run")
 }
 
@@ -241,33 +254,6 @@ func TestRefreshFailureAndPersistenceRetry(t *testing.T) {
 	assert.Equal(t, "rotated-refresh", stored.RefreshToken)
 }
 
-func TestShutdownConnectedBeforeStart(t *testing.T) {
-	f := newOAuthFixture(t)
-	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "oauth.db")})
-	require.NoError(t, err)
-	defer db.Close()
-	repo := repository.NewOAuthTokenRepository(db)
-	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
-	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
-	hub, err := toolhub.New()
-	require.NoError(t, err)
-	defer hub.Shutdown(t.Context())
-	m, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, nil)
-	require.NoError(t, err)
-	require.NoError(t, m.Connect(t.Context()))
-	session := m.(*manager).remotes[0].session
-	require.NotNil(t, session)
-	wait := make(chan error, 1)
-	go func() { wait <- session.Wait() }()
-	require.NoError(t, m.Shutdown(t.Context()))
-	select {
-	case err := <-wait:
-		require.NoError(t, err)
-	case <-time.After(time.Second):
-		t.Fatal("connected session did not close")
-	}
-}
-
 func TestConnectDoesNotWaitForEventStream(t *testing.T) {
 	f := newOAuthFixture(t)
 	f.mcp.AddTool(&mcp.Tool{Name: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -288,50 +274,66 @@ func TestConnectDoesNotWaitForEventStream(t *testing.T) {
 	})
 	hub, err := toolhub.New()
 	require.NoError(t, err)
-	defer hub.Shutdown(t.Context())
+	hubDone := make(chan error, 1)
+	go func() { hubDone <- hub.Start(t.Context()) }()
+	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
 	m, err := New([]ServerConfig{config}, repo, &unusedInbox{}, hub, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
-	done := make(chan error, 1)
-	go func() { done <- m.Connect(t.Context()) }()
-	select {
-	case err := <-done:
-		require.NoError(t, err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("Connect waits for the event stream")
+	startProxy(t, m)
+	waitForTools(t, hubClient(t, hub, "owner"), "tracker_echo")
+}
+
+type brokenTokens struct{ domain.OAuthTokenRepository }
+
+func (b brokenTokens) Get(ctx context.Context, server string) (domain.OAuthToken, error) {
+	if server == "broken" {
+		return domain.OAuthToken{}, errors.New("private database error")
 	}
-	defer m.Shutdown(t.Context())
-	assert.NotNil(t, m.(*manager).remotes[0].session)
+	return b.OAuthTokenRepository.Get(ctx, server)
 }
 
-type blockedTokens struct {
-	domain.OAuthTokenRepository
-	entered chan struct{}
-}
-
-func (b blockedTokens) Get(ctx context.Context, _ string) (domain.OAuthToken, error) {
-	close(b.entered)
-	<-ctx.Done()
-	return domain.OAuthToken{}, ctx.Err()
-}
-
-func TestShutdownDuringConnect(t *testing.T) {
+func TestOneServerDoesNotDelayTheOthers(t *testing.T) {
+	working, hung := newOAuthFixture(t), newOAuthFixture(t)
+	working.mcp.AddTool(&mcp.Tool{Name: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{}, nil
+	})
+	repo := loginRepo(t)
+	configs := []ServerConfig{
+		{Name: "broken", URL: hung.server.URL + "/mcp"},
+		{Name: "hung", URL: hung.server.URL + "/mcp", Scopes: []string{"read"}},
+		{Name: "working", URL: working.server.URL + "/mcp", Scopes: []string{"read"}},
+	}
+	for _, config := range configs[1:] {
+		require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	}
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	defer close(release)
+	hung.server.Config.Handler = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		select {
+		case entered <- struct{}{}:
+			<-release
+		default:
+		}
+	})
 	hub, err := toolhub.New()
 	require.NoError(t, err)
-	defer hub.Shutdown(t.Context())
-	entered := make(chan struct{})
-	m, err := New([]ServerConfig{{Name: "tracker", URL: "http://127.0.0.1:1/mcp"}}, blockedTokens{entered: entered}, &unusedInbox{}, hub, nil)
+	hubDone := make(chan error, 1)
+	go func() { hubDone <- hub.Start(t.Context()) }()
+	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
+	var logs syncBuffer
+	m, err := New(configs, brokenTokens{repo}, &unusedInbox{}, hub, slog.New(slog.NewTextHandler(&logs, nil)))
 	require.NoError(t, err)
 	done := make(chan error, 1)
-	go func() { done <- m.Connect(t.Context()) }()
-	select {
-	case <-entered:
-	case <-time.After(time.Second):
-		t.Fatal("Connect did not reach repository")
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	go func() { done <- m.Start(t.Context(), nil) }()
+	client := hubClient(t, hub, "owner")
+	waitForTools(t, client, "working_echo", "hung_connecting")
+	assert.Contains(t, elicitationCall(t, client, "hung_connecting", `{}`, true), "not connected yet")
+	assert.Contains(t, logs.String(), `"Could not load MCP login" server=broken`)
+	require.Eventually(t, func() bool { return len(entered) == 1 }, 5*time.Second, 10*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	require.NoError(t, m.Shutdown(ctx))
-	require.ErrorIs(t, <-done, context.Canceled)
+	require.NoError(t, <-done)
 }
 
 type unusedInbox struct{ domain.InboxRepository }
@@ -352,12 +354,12 @@ func TestProxyCallErrors(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- hub.Start(t.Context()) }()
 	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-done) }()
-	var logs bytes.Buffer
+	var logs syncBuffer
 	m, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, slog.New(slog.NewTextHandler(&logs, nil)))
 	require.NoError(t, err)
-	require.NoError(t, m.Connect(t.Context()))
-	defer m.Shutdown(t.Context())
+	startProxy(t, m)
 	client := hubClient(t, hub, "owner")
+	waitForTools(t, client, "tracker_send")
 	t.Run("server error", func(t *testing.T) {
 		text := elicitationCall(t, client, "tracker_send", `{}`, true)
 		assert.Contains(t, text, "-32021")

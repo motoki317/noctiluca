@@ -27,12 +27,12 @@ import (
 )
 
 func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
-	for _, scenario := range []string{"401", "401-no-refresh", "step-up-startup", "expiry", "expired-startup"} {
+	for _, scenario := range []string{"401", "401-no-refresh", "step-up-startup", "expired-startup"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newOAuthFixture(t)
 			startup := strings.HasSuffix(scenario, "-startup")
 			f.insufficientScope = scenario == "step-up-startup"
-			if scenario == "expiry" || scenario == "expired-startup" || scenario == "401-no-refresh" {
+			if scenario == "expired-startup" || scenario == "401-no-refresh" {
 				f.refresh = ""
 			}
 			f.mcp.AddTool(&mcp.Tool{Name: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -60,21 +60,17 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			if scenario == "step-up-startup" {
 				f.runtimeStatus.Store(http.StatusForbidden)
 			}
-			require.NoError(t, m.Connect(t.Context()))
-			r := m.(*manager).remotes[0]
-			if scenario == "expiry" {
-				r.tokens.mu.Lock()
-				r.tokens.saved.Expiry = time.Now().Add(100 * time.Millisecond)
-				r.tokens.mu.Unlock()
-			}
 			owner := hubClient(t, hub, "old")
 			done := make(chan error, 1)
 			var notified int
 			go func() { done <- m.Start(t.Context(), func() { notified++ }) }()
+			if !startup {
+				waitForTools(t, owner, "wiki_echo")
+			}
 			if scenario == "401" || scenario == "401-no-refresh" {
 				f.runtimeStatus.Store(http.StatusUnauthorized)
 			}
-			if scenario != "expiry" && !startup {
+			if !startup {
 				result, err := owner.CallTool(t.Context(), &mcp.CallToolParams{Name: "wiki_echo", Arguments: map[string]any{}})
 				require.NoError(t, err)
 				require.True(t, result.IsError)
@@ -121,8 +117,7 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 				defer restartedHub.Shutdown(t.Context())
 				restarted, err := New([]ServerConfig{config}, repo, inbox, restartedHub, slog.New(slog.DiscardHandler))
 				require.NoError(t, err)
-				require.NoError(t, restarted.Connect(t.Context()))
-				defer restarted.Shutdown(t.Context())
+				require.NoError(t, restarted.Start(t.Context(), func() {}))
 				var count int
 				require.NoError(t, db.QueryRow("SELECT count(*) FROM inbox").Scan(&count))
 				assert.Equal(t, 1, count)
@@ -149,10 +144,10 @@ func TestMissingScopeFailsOnlyTheCall(t *testing.T) {
 	m, err := New([]ServerConfig{config}, repo, &discardNoticeInbox{}, hub, slog.New(slog.DiscardHandler))
 	require.NoError(t, err)
 	done := make(chan error, 1)
-	require.NoError(t, m.Connect(t.Context()))
 	go func() { done <- m.Start(t.Context(), func() { t.Error("the owner got a notice") }) }()
 	defer func() { require.NoError(t, m.Shutdown(t.Context())); require.NoError(t, <-done) }()
 	client := hubClient(t, hub, "owner")
+	waitForTools(t, client, "wiki_echo")
 	initializations := f.initializations.Load()
 
 	f.runtimeStatus.Store(http.StatusForbidden)
@@ -162,6 +157,28 @@ func TestMissingScopeFailsOnlyTheCall(t *testing.T) {
 	f.runtimeStatus.Store(0)
 	assert.Equal(t, "ok", elicitationCall(t, client, "wiki_echo", `{}`, false))
 	assert.Equal(t, initializations, f.initializations.Load(), "the session stays open")
+}
+
+func TestExpiryDisablesConnectedServer(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.refresh = ""
+	repo := loginRepo(t)
+	config := ServerConfig{Name: "wiki", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
+	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	tokens, err := restoreTokens(t.Context(), config, repo)
+	require.NoError(t, err)
+	hub, err := toolhub.New()
+	require.NoError(t, err)
+	defer hub.Shutdown(t.Context())
+	r := &remote{config: config, tokens: tokens, hub: hub, inbox: &discardNoticeInbox{}, client: mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil), logger: slog.New(slog.DiscardHandler)}
+	require.NoError(t, r.connect(t.Context()))
+	tokens.saved.Expiry = time.Now().Add(100 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var notified int
+	require.NoError(t, r.run(ctx, func() { notified++ }))
+	assert.Equal(t, 1, notified)
+	require.ErrorContains(t, tokens.err(), "expired")
 }
 
 func TestForbiddenWithoutScopeChallengeDoesNotInvalidate(t *testing.T) {
@@ -315,11 +332,11 @@ func TestExpiryWarningOnlyWithinThirtyDays(t *testing.T) {
 			hub, err := toolhub.New()
 			require.NoError(t, err)
 			defer hub.Shutdown(t.Context())
-			var logs bytes.Buffer
+			var logs syncBuffer
 			m, err := New([]ServerConfig{config}, repo, &discardNoticeInbox{}, hub, slog.New(slog.NewTextHandler(&logs, nil)))
 			require.NoError(t, err)
-			require.NoError(t, m.Connect(t.Context()))
-			defer m.Shutdown(t.Context())
+			startProxy(t, m)
+			require.Eventually(t, func() bool { return strings.Contains(logs.String(), "MCP server connected") }, 5*time.Second, 10*time.Millisecond)
 			assert.Equal(t, days != 0 && days <= 30, strings.Contains(logs.String(), "MCP login expires without a refresh token"))
 		})
 	}
