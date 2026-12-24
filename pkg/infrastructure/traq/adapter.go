@@ -37,7 +37,7 @@ type adapter struct {
 	name               string
 	config             Config
 	api                *sdk.APIClient
-	http               *http.Client
+	files              *sdk.APIClient
 	history            domain.EventRepository
 	life               lifecycle.Group
 	self               string
@@ -65,12 +65,19 @@ func newAdapter(name string, config Config, history domain.EventRepository) (*ad
 		return nil, errors.New("history repository is required for traQ")
 	}
 	config.Origin = strings.TrimRight(config.Origin, "/")
-	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Timeout: 30 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
 	settings := sdk.NewConfiguration()
 	settings.Servers = sdk.ServerConfigurations{{URL: config.Origin + "/api/v3"}}
 	settings.DefaultHeader["Authorization"] = "Bearer " + config.AccessToken
-	settings.HTTPClient = client
-	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), http: client, history: history, snapshots: make(map[string]map[string]time.Time)}, nil
+	settings.HTTPClient = &client
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	// The wait starts while the kernel can still hold unsent bytes of an upload on a slow link.
+	transport.ResponseHeaderTimeout = 2 * time.Minute
+	fileClient := client
+	fileClient.Timeout, fileClient.Transport = 0, transport
+	fileSettings := *settings
+	fileSettings.HTTPClient = &fileClient
+	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), files: sdk.NewAPIClient(&fileSettings), history: history, snapshots: make(map[string]map[string]time.Time)}, nil
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)

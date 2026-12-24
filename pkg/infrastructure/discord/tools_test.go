@@ -361,8 +361,8 @@ func TestFiles(t *testing.T) {
 		}
 		return false
 	})
-	transport := a.client.HTTPClient().Transport
-	a.client.HTTPClient().Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+	transport := a.files.HTTPClient().Transport
+	a.files.HTTPClient().Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Host == "cdn.discordapp.com" {
 			clone := r.Clone(r.Context())
 			u := *r.URL
