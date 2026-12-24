@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -68,7 +70,11 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	if history == nil {
 		return nil, errors.New("history repository is required for Slack")
 	}
-	botOptions := append(append([]sdk.Option{}, options...), sdk.OptionAppLevelToken(config.AppToken))
+	// A stalled response would hold the serial event loop. Unlike http.Client.Timeout, this leaves file transfers unlimited.
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.ResponseHeaderTimeout = 30 * time.Second
+	options = append([]sdk.Option{sdk.OptionHTTPClient(&http.Client{Transport: transport})}, options...)
+	botOptions := append(slices.Clone(options), sdk.OptionAppLevelToken(config.AppToken))
 	bot := sdk.New(config.BotToken, botOptions...)
 	reader := bot
 	if config.UserToken != "" {
