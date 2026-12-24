@@ -27,10 +27,11 @@ import (
 )
 
 func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
-	for _, scenario := range []string{"401", "401-no-refresh", "step-up", "expiry", "expired-startup"} {
+	for _, scenario := range []string{"401", "401-no-refresh", "step-up-startup", "expiry", "expired-startup"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newOAuthFixture(t)
-			f.insufficientScope = scenario == "step-up"
+			startup := strings.HasSuffix(scenario, "-startup")
+			f.insufficientScope = scenario == "step-up-startup"
 			if scenario == "expiry" || scenario == "expired-startup" || scenario == "401-no-refresh" {
 				f.refresh = ""
 			}
@@ -56,6 +57,9 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
 			m, err := New([]ServerConfig{config}, repo, inbox, hub, slog.New(slog.DiscardHandler))
 			require.NoError(t, err)
+			if scenario == "step-up-startup" {
+				f.runtimeStatus.Store(http.StatusForbidden)
+			}
 			require.NoError(t, m.Connect(t.Context()))
 			r := m.(*manager).remotes[0]
 			if scenario == "expiry" {
@@ -70,14 +74,11 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			if scenario == "401" || scenario == "401-no-refresh" {
 				f.runtimeStatus.Store(http.StatusUnauthorized)
 			}
-			if scenario == "step-up" {
-				f.runtimeStatus.Store(http.StatusForbidden)
-			}
-			if scenario != "expiry" && scenario != "expired-startup" {
+			if scenario != "expiry" && !startup {
 				result, err := owner.CallTool(t.Context(), &mcp.CallToolParams{Name: "wiki_echo", Arguments: map[string]any{}})
 				require.NoError(t, err)
 				require.True(t, result.IsError)
-				assert.Contains(t, result.Content[0].(*mcp.TextContent).Text, "run mcp-login wiki")
+				assert.Contains(t, result.Content[0].(*mcp.TextContent).Text, "run noctiluca mcp-login wiki")
 			}
 			select {
 			case err := <-done:
@@ -90,17 +91,17 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			items, err := inbox.Active(t.Context())
 			require.NoError(t, err)
 			require.Len(t, items, 1)
-			assert.Contains(t, items[0].Payload.Notice, "run mcp-login wiki")
+			assert.Contains(t, items[0].Payload.Notice, "run noctiluca mcp-login wiki")
 			assert.Equal(t, "owner-notice", items[0].Payload.Context.TaskName)
-			if scenario == "step-up" {
-				assert.Contains(t, items[0].Payload.Notice, `check mcp_servers.scopes for "write"`)
+			if scenario == "step-up-startup" {
+				assert.Contains(t, items[0].Payload.Notice, `add "write" to mcp_servers.scopes`)
 			}
 			assert.NotContains(t, items[0].Payload.Notice, "secret-value")
 			newSession := hubClient(t, hub, "new")
 			listed, err := newSession.ListTools(t.Context(), nil)
 			require.NoError(t, err)
 			assert.Empty(t, listed.Tools)
-			if scenario != "expired-startup" {
+			if !startup {
 				_, err := owner.CallTool(t.Context(), &mcp.CallToolParams{Name: "wiki_echo", Arguments: map[string]any{}})
 				require.ErrorContains(t, err, "unknown tool")
 			}
@@ -129,6 +130,38 @@ func TestRuntimeAuthFailureDisablesAndNotifiesOnce(t *testing.T) {
 			assert.EqualValues(t, 1, f.registrations.Load(), "runtime must never register")
 		})
 	}
+}
+
+func TestMissingScopeFailsOnlyTheCall(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.insufficientScope = true
+	f.mcp.AddTool(&mcp.Tool{Name: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "ok"}}}, nil
+	})
+	repo := loginRepo(t)
+	config := ServerConfig{Name: "wiki", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
+	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	hub, err := toolhub.New()
+	require.NoError(t, err)
+	hubDone := make(chan error, 1)
+	go func() { hubDone <- hub.Start(t.Context()) }()
+	defer func() { require.NoError(t, hub.Shutdown(t.Context())); require.NoError(t, <-hubDone) }()
+	m, err := New([]ServerConfig{config}, repo, &discardNoticeInbox{}, hub, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	require.NoError(t, m.Connect(t.Context()))
+	go func() { done <- m.Start(t.Context(), func() { t.Error("the owner got a notice") }) }()
+	defer func() { require.NoError(t, m.Shutdown(t.Context())); require.NoError(t, <-done) }()
+	client := hubClient(t, hub, "owner")
+	initializations := f.initializations.Load()
+
+	f.runtimeStatus.Store(http.StatusForbidden)
+	text := elicitationCall(t, client, "wiki_echo", `{}`, true)
+	assert.Contains(t, text, `add "write" to mcp_servers.scopes`)
+	assert.Contains(t, text, "run noctiluca mcp-login wiki")
+	f.runtimeStatus.Store(0)
+	assert.Equal(t, "ok", elicitationCall(t, client, "wiki_echo", `{}`, false))
+	assert.Equal(t, initializations, f.initializations.Load(), "the session stays open")
 }
 
 func TestForbiddenWithoutScopeChallengeDoesNotInvalidate(t *testing.T) {
@@ -183,7 +216,7 @@ func TestRefreshErrorsOnlyInvalidateRejectedGrants(t *testing.T) {
 			assert.Equal(t, tc.permanent, source.err() != nil)
 			_, err = source.Token()
 			if tc.permanent {
-				require.ErrorContains(t, err, "run mcp-login")
+				require.ErrorContains(t, err, "run noctiluca mcp-login")
 				assert.Equal(t, 1, calls)
 			} else {
 				require.NoError(t, err)

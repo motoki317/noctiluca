@@ -116,10 +116,14 @@ func (s *tokenSource) refreshRejected(bearer string) error {
 
 func (s *tokenSource) failLocked(reason string) error {
 	if s.failure == nil {
-		s.failure = fmt.Errorf("MCP server %s: %s; run mcp-login %s, then restart noctiluca", s.server, reason, s.server)
+		s.failure = s.loginError(reason)
 		close(s.failed)
 	}
 	return s.failure
+}
+
+func (s *tokenSource) loginError(reason string) error {
+	return fmt.Errorf("MCP server %s: %s; run noctiluca mcp-login %s, then restart noctiluca", s.server, reason, s.server)
 }
 
 func (s *tokenSource) fail(reason string) error {
