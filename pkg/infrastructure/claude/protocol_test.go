@@ -149,6 +149,36 @@ func TestAutonomousTurnWithoutInput(t *testing.T) {
 	require.True(t, s.Idle())
 }
 
+func TestSubagentTaskStartsNoMainTurn(t *testing.T) {
+	var p parser
+	done := []domain.ModelEventKind{domain.ModelEventBackgroundDone}
+	turn := []domain.ModelEventKind{domain.ModelEventBackgroundDone, domain.ModelEventTurnStarted}
+	for _, tc := range []struct {
+		line  string
+		kinds []domain.ModelEventKind
+	}{
+		{`{"type":"system","subtype":"task_started","task_id":"subagent","is_backgrounded":true}`, nil},
+		{`{"type":"system","subtype":"task_started","task_id":"background","is_backgrounded":true,"parent_task_id":"subagent"}`, nil},
+		{`{"type":"system","subtype":"task_notification","task_id":"background","status":"completed"}`, done},
+		{`{"type":"system","subtype":"task_started","task_id":"nested","is_backgrounded":false,"parent_task_id":"subagent"}`, nil},
+		{`{"type":"system","subtype":"task_started","task_id":"foreground","is_backgrounded":false,"parent_task_id":"nested"}`, nil},
+		{`{"type":"system","subtype":"task_notification","task_id":"foreground","status":"completed"}`, done},
+		{`{"type":"system","subtype":"task_notification","task_id":"nested","status":"completed"}`, done},
+		{`{"type":"system","subtype":"task_started","task_id":"outlives-parent","is_backgrounded":true,"parent_task_id":"subagent"}`, nil},
+		{`{"type":"system","subtype":"task_notification","task_id":"subagent","status":"completed"}`, turn},
+		{`{"type":"result","subtype":"success"}`, []domain.ModelEventKind{domain.ModelEventTurnFinished}},
+		{`{"type":"system","subtype":"task_notification","task_id":"outlives-parent","status":"completed"}`, turn},
+	} {
+		f, err := parseFrame([]byte(tc.line))
+		require.NoError(t, err)
+		var kinds []domain.ModelEventKind
+		for _, event := range p.events(f, nil) {
+			kinds = append(kinds, event.Kind)
+		}
+		require.Equal(t, tc.kinds, kinds, tc.line)
+	}
+}
+
 func TestInputLifecycle(t *testing.T) {
 	var p parser
 	pending := map[string]int64{"input": 1, "refused": 2, "discarded": 3, "cancelled": 4}

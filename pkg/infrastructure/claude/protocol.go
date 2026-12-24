@@ -32,6 +32,7 @@ type frame struct {
 	Status          string   `json:"status"`
 	Summary         string   `json:"summary"`
 	TaskID          string   `json:"task_id"`
+	ParentTaskID    string   `json:"parent_task_id"`
 	UUID            string   `json:"uuid"`
 	LocalCommand    string   `json:"local_command"`
 	CompactResult   string   `json:"compact_result"`
@@ -131,6 +132,7 @@ type parser struct {
 	active      bool
 	command     string
 	tasks       map[string]struct{}
+	parents     map[string]string // the parent of each running task, including foreground tasks
 	compactUUID string
 	compacting  bool
 }
@@ -220,6 +222,10 @@ func (p *parser) events(f frame, pending map[string]int64) []domain.ModelEvent {
 				p.tasks[task.TaskID] = struct{}{}
 			}
 		case "task_started":
+			if p.parents == nil {
+				p.parents = make(map[string]string)
+			}
+			p.parents[f.TaskID] = f.ParentTaskID
 			if !f.IsBackgrounded {
 				break
 			}
@@ -228,13 +234,16 @@ func (p *parser) events(f frame, pending map[string]int64) []domain.ModelEvent {
 			}
 			p.tasks[f.TaskID] = struct{}{}
 		case "task_notification":
+			_, parentRunning := p.parents[p.parents[f.TaskID]]
 			delete(p.tasks, f.TaskID)
-		}
-		// After a background task finishes, the CLI starts a turn by itself, without input.
-		if f.Subtype == "task_notification" {
+			delete(p.parents, f.TaskID)
 			events = append(events, domain.ModelEvent{Kind: domain.ModelEventBackgroundDone, Text: fmt.Sprintf("%s (%s): %s", f.TaskID, f.Status, f.Summary)})
-			p.command = ""
-			start()
+			// The CLI gives the result to the subagent that started the task while that subagent runs.
+			// Otherwise it starts a main turn by itself, without input.
+			if !parentRunning {
+				p.command = ""
+				start()
+			}
 		}
 	// Only result ends a turn. message_stop also appears between tool calls.
 	case "result":
