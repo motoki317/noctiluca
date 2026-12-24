@@ -49,7 +49,7 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 		info.ThreadAt = thread.Time()
 		if root {
 			if m, err := a.api.GetMessage(channel, thread, rest.WithCtx(ctx)); err == nil {
-				info.ThreadText = m.Content
+				info.ThreadText = messageText(*m)
 				info.ThreadAt = m.CreatedAt
 			}
 		}

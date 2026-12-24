@@ -136,7 +136,7 @@ func (a *adapter) message(ctx context.Context, m sdk.Message, edited bool) (*dom
 		}
 	}
 	e := &domain.InboundEvent{SourceKey: a.name + ":m:" + m.ID.String(), Kind: domain.InboundEventMessage, Conversation: location.conversation, Parent: location.parent,
-		MessageRef: Conversation(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct, Sender: sender(m.Author, m.Member), Text: m.Content, MentionsMe: mentions, ReceivedAt: m.CreatedAt,
+		MessageRef: Conversation(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct, Sender: sender(m.Author, m.Member), Text: messageText(m), MentionsMe: mentions, ReceivedAt: m.CreatedAt,
 		Attachments: a.attachments(m)}
 	if edited {
 		if m.EditedTimestamp == nil {
