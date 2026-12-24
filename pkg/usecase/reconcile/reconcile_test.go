@@ -364,43 +364,45 @@ func TestMainExitRedeliversUnstartedInput(t *testing.T) {
 }
 
 func TestMainContextNudge(t *testing.T) {
-	f := newDeliveryRig(t, Config{})
-	f.start(t)
-	id := f.enqueue(t, "room", "unmeasured")
-	s := take(t, f.model.opened)
-	require.Equal(t, "unmeasured", take(t, s.inputs).Text)
-	f.status(t, id, domain.InboxDone)
-
-	for _, tc := range []struct {
-		tokens int64
-		text   string
-		want   string
-	}{
-		{199999, "below", "below"},
-		{200000, "threshold", prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200}) + "\n\nthreshold"},
-		{201999, "above", prompts.Render("context", prompts.Context{Tokens: 201, Threshold: 200}) + "\n\nabove"},
-		{100000, "compacted", "compacted"},
-	} {
-		s.tokens.Store(tc.tokens)
-		id := f.enqueue(t, "room", tc.text)
-		require.Equal(t, tc.want, take(t, s.inputs).Text)
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{})
+		f.start(t)
+		id := f.enqueue(t, "room", "unmeasured")
+		s := take(t, f.model.opened)
+		require.Equal(t, "unmeasured", take(t, s.inputs).Text)
 		f.status(t, id, domain.InboxDone)
-	}
 
-	s.tokens.Store(200000)
-	ctx := t.Context()
-	item := taskItem("repeat", "task on retry")
-	item.Status = domain.InboxDispatched
-	id, err := f.inbox.Enqueue(ctx, item)
-	require.NoError(t, err)
-	dead, err := f.inbox.Fail(ctx, id, "test failure", 3, time.Now())
-	require.NoError(t, err)
-	require.False(t, dead)
-	f.runner.Notify()
-	require.Equal(t, prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200})+"\n\n"+
-		"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
-		"task on retry", take(t, s.inputs).Text)
-	f.status(t, id, domain.InboxDone)
+		for _, tc := range []struct {
+			tokens int64
+			text   string
+			want   string
+		}{
+			{199999, "below", "below"},
+			{200000, "threshold", prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200}) + "\n\nthreshold"},
+			{201999, "above", prompts.Render("context", prompts.Context{Tokens: 201, Threshold: 200}) + "\n\nabove"},
+			{100000, "compacted", "compacted"},
+		} {
+			s.tokens.Store(tc.tokens)
+			id := f.enqueue(t, "room", tc.text)
+			require.Equal(t, tc.want, take(t, s.inputs).Text)
+			f.status(t, id, domain.InboxDone)
+		}
+
+		s.tokens.Store(200000)
+		ctx := t.Context()
+		item := taskItem("repeat", "task on retry")
+		item.Status = domain.InboxDispatched
+		id, err := f.inbox.Enqueue(ctx, item)
+		require.NoError(t, err)
+		dead, err := f.inbox.Fail(ctx, id, "test failure", 3, time.Now())
+		require.NoError(t, err)
+		require.False(t, dead)
+		f.runner.Notify()
+		require.Equal(t, prompts.Render("context", prompts.Context{Tokens: 200, Threshold: 200})+"\n\n"+
+			"An earlier attempt at this input failed: test failure. Check what it already did before you repeat a step.\n\n"+
+			"task on retry", take(t, s.inputs).Text)
+		f.status(t, id, domain.InboxDone)
+	})
 }
 
 func TestModelWithoutCompaction(t *testing.T) {

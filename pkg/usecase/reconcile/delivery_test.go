@@ -148,31 +148,33 @@ func TestAlarmRequiresFiveFields(t *testing.T) {
 }
 
 func TestRejectedSteerLeavesCurrentTurnRunning(t *testing.T) {
-	f := newDeliveryRig(t, Config{Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
-		if item.Payload.Input.Text == "rejected" {
-			return domain.UserInput{}, domain.ErrRejected
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeliveryRig(t, Config{Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
+			if item.Payload.Input.Text == "rejected" {
+				return domain.UserInput{}, domain.ErrRejected
+			}
+			return item.Payload.Input, nil
+		}})
+		f.start(t)
+		first := f.enqueue(t, "room", "accepted")
+		s := take(t, f.model.opened)
+		take(t, s.inputs)
+		f.status(t, first, domain.InboxDone)
+		next := f.enqueue(t, "room", "rejected")
+		f.status(t, next, domain.InboxDead)
+		f.turn(t, true)
+		select {
+		case <-s.closed:
+			t.Fatal("rejected input killed accepted turn")
+		default:
 		}
-		return item.Payload.Input, nil
-	}})
-	f.start(t)
-	first := f.enqueue(t, "room", "accepted")
-	s := take(t, f.model.opened)
-	take(t, s.inputs)
-	f.status(t, first, domain.InboxDone)
-	next := f.enqueue(t, "room", "rejected")
-	f.status(t, next, domain.InboxDead)
-	f.turn(t, true)
-	select {
-	case <-s.closed:
-		t.Fatal("rejected input killed accepted turn")
-	default:
-	}
-	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-	f.turn(t, false)
-	third := f.enqueue(t, "room", "third accepted")
-	require.Equal(t, "third accepted", take(t, s.inputs).Text)
-	f.status(t, third, domain.InboxDone)
-	require.Empty(t, f.model.opened)
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+		f.turn(t, false)
+		third := f.enqueue(t, "room", "third accepted")
+		require.Equal(t, "third accepted", take(t, s.inputs).Text)
+		f.status(t, third, domain.InboxDone)
+		require.Empty(t, f.model.opened)
+	})
 }
 
 func TestSuccessfulDeliverySurvivesShutdown(t *testing.T) {
