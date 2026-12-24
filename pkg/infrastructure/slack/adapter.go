@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -49,6 +48,7 @@ type adapter struct {
 	acceptConversation func(domain.ConversationRef) bool
 	life               lifecycle.Group
 	bot, reader        *sdk.Client
+	uploads, downloads *sdk.Client
 	history            domain.EventRepository
 	selfUser, selfBot  string
 	socketEvents       <-chan socketmode.Event
@@ -61,18 +61,24 @@ func New(name string, config Config, history domain.EventRepository, options ...
 }
 
 func newAdapter(name string, config Config, history domain.EventRepository, options ...sdk.Option) *adapter {
-	// A stalled response would hold the serial event loop. Unlike http.Client.Timeout, this leaves file transfers unlimited.
+	connect := func(token string, client *http.Client) *sdk.Client {
+		defaults := []sdk.Option{sdk.OptionHTTPClient(client), sdk.OptionAppLevelToken(config.AppToken)}
+		return sdk.New(token, append(defaults, options...)...)
+	}
+	// A stalled response would hold the serial event loop.
+	api := &http.Client{Timeout: 30 * time.Second}
+	// On a slow link, the kernel can still be sending upload bytes when this timeout starts.
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = 30 * time.Second
-	options = append([]sdk.Option{sdk.OptionHTTPClient(&http.Client{Transport: transport})}, options...)
-	botOptions := append(slices.Clone(options), sdk.OptionAppLevelToken(config.AppToken))
-	bot := sdk.New(config.BotToken, botOptions...)
-	reader := bot
+	transport.ResponseHeaderTimeout = 2 * time.Minute
+	files := &http.Client{Transport: transport}
+
+	bot, uploads := connect(config.BotToken, api), connect(config.BotToken, files)
+	reader, downloads := bot, uploads
 	if config.UserToken != "" {
-		reader = sdk.New(config.UserToken, options...)
+		reader, downloads = connect(config.UserToken, api), connect(config.UserToken, files)
 	}
 	socket := socketmode.New(bot)
-	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
+	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, uploads: uploads, downloads: downloads, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
 }
 
 func (a *adapter) Start(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
