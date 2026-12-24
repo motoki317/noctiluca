@@ -181,6 +181,41 @@ func TestShutdownConnectedBeforeStart(t *testing.T) {
 	}
 }
 
+func TestConnectDoesNotWaitForEventStream(t *testing.T) {
+	f := newOAuthFixture(t)
+	f.mcp.AddTool(&mcp.Tool{Name: "echo", InputSchema: json.RawMessage(`{"type":"object"}`)}, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{}, nil
+	})
+	repo := loginRepo(t)
+	config := ServerConfig{Name: "tracker", URL: f.server.URL + "/mcp", Scopes: []string{"read"}}
+	require.NoError(t, Login(t.Context(), config, "", repo, browser(t), nil))
+	release := make(chan struct{})
+	defer close(release)
+	handler := f.server.Config.Handler
+	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet && r.URL.Path == "/mcp" {
+			<-release
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+	hub, err := toolhub.New()
+	require.NoError(t, err)
+	defer hub.Shutdown(t.Context())
+	m, err := New([]ServerConfig{config}, repo, &unusedInbox{}, hub, slog.New(slog.DiscardHandler))
+	require.NoError(t, err)
+	done := make(chan error, 1)
+	go func() { done <- m.Connect(t.Context()) }()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Connect waits for the event stream")
+	}
+	defer m.Shutdown(t.Context())
+	assert.NotNil(t, m.(*manager).remotes[0].session)
+}
+
 type blockedTokens struct {
 	domain.OAuthTokenRepository
 	entered chan struct{}

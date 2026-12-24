@@ -205,7 +205,12 @@ func (r *remote) connect(ctx context.Context) error {
 	client := oauthHTTPClient(r.config.URL)
 	client.Transport = authorizedTransport(r.config.URL, r.tokens, client.Transport)
 	client.Timeout = 0
-	session, err := r.client.Connect(connectCtx, &mcp.StreamableClientTransport{Endpoint: r.config.URL, HTTPClient: client}, nil)
+	session, err := r.client.Connect(connectCtx, &mcp.StreamableClientTransport{
+		Endpoint:   r.config.URL,
+		HTTPClient: client,
+		// The SDK opens this stream during Connect but ignores connectCtx, so a server that never answers would block startup.
+		DisableStandaloneSSE: true,
+	}, nil)
 	if err != nil {
 		return fmt.Errorf("MCP connection failed: %w", err)
 	}
