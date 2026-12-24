@@ -12,6 +12,7 @@ import (
 	"github.com/slack-go/slack/slackevents"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/retry"
 )
 
 const (
@@ -93,8 +94,13 @@ func (a *adapter) backfillTarget(ctx context.Context, ref domain.ConversationRef
 }
 
 func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consume func(context.Context, domain.InboundEvent) error) error {
+	var retries retry.Budget
 	for _, target := range targets {
-		messages, err := a.readBackfill(ctx, target)
+		var messages []sdk.Message
+		err := retries.Do(ctx, transient, func() (err error) {
+			messages, err = a.readBackfill(ctx, target)
+			return err
+		})
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -117,6 +123,14 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 		}
 	}
 	return nil
+}
+
+func transient(err error) bool {
+	if response, ok := errors.AsType[sdk.SlackErrorResponse](err); ok {
+		return slices.Contains([]string{"fatal_error", "internal_error", "ratelimited", "request_timeout", "service_unavailable"}, response.Err)
+	}
+	response, _ := errors.AsType[sdk.StatusCodeError](err)
+	return retry.Transient(response.Code, err)
 }
 
 func formatTimestamp(at time.Time) string {

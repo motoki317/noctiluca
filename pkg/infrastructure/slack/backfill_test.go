@@ -484,9 +484,11 @@ func TestChannelJoinBackfill(t *testing.T) {
 
 func TestBackfillContinuesAfterReadFailure(t *testing.T) {
 	at := time.Now().Add(-time.Hour)
+	failures := 0
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
 		if r.Form.Get("channel") == "CFAIL" {
+			failures++
 			fmt.Fprint(w, `{"ok":false,"error":"channel_not_found"}`)
 		} else {
 			backfillPage(t, w, []sdk.Message{historyMessage(at.Add(time.Minute), "missed channel")}, false, "")
@@ -501,6 +503,7 @@ func TestBackfillContinuesAfterReadFailure(t *testing.T) {
 		return nil
 	}))
 	require.Equal(t, []string{"missed channel"}, got)
+	require.Equal(t, 1, failures)
 }
 
 func TestBackfillConsumerFailure(t *testing.T) {
@@ -511,4 +514,37 @@ func TestBackfillConsumerFailure(t *testing.T) {
 	want := errors.New("persistence unavailable")
 	err := a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at, until: time.Now()}}, func(context.Context, domain.InboundEvent) error { return want })
 	require.ErrorIs(t, err, want)
+}
+
+func TestBackfillRetriesTransientReadFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(http.ResponseWriter)
+	}{
+		{"server error", func(w http.ResponseWriter) { w.WriteHeader(http.StatusServiceUnavailable) }},
+		{"platform error", func(w http.ResponseWriter) { fmt.Fprint(w, `{"ok":false,"error":"internal_error"}`) }},
+		{"truncated body", func(w http.ResponseWriter) { fmt.Fprint(w, `{"ok":true,`) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				at := time.Now().Add(-time.Hour)
+				calls := 0
+				bot := sdk.New("xoxb-test", sdk.OptionAPIURL("https://example.test/"),
+					sdk.OptionHTTPClient(&http.Client{Transport: uploadTransport(func(w http.ResponseWriter, _ *http.Request) {
+						if calls++; calls <= 2 {
+							tc.fail(w)
+							return
+						}
+						backfillPage(t, w, []sdk.Message{historyMessage(at.Add(time.Minute), "missed")}, false, "")
+					})}))
+				a := &adapter{name: "slack", bot: bot, reader: bot}
+				var got []string
+				require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "DTEST", since: at, until: time.Now()}}, func(_ context.Context, event domain.InboundEvent) error {
+					got = append(got, event.Text)
+					return nil
+				}))
+				require.Equal(t, []string{"missed"}, got)
+			})
+		})
+	}
 }

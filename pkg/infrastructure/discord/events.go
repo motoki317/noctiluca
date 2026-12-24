@@ -14,6 +14,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/retry"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -273,6 +274,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 	} else {
 		conversations = append([]domain.Conversation{{Ref: Conversation(a.name, dm.ID().String(), ""), Direct: true}}, conversations...)
 	}
+	var retries retry.Budget
 	seen := make(map[domain.ConversationRef]bool)
 	for _, conversation := range conversations {
 		ref := conversation.Ref
@@ -283,7 +285,11 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 		if ctx.Err() != nil {
 			return nil
 		}
-		events, err := a.backfillChannel(ctx, ref)
+		var events []domain.InboundEvent
+		err := retries.Do(ctx, transient, func() (err error) {
+			events, err = a.backfillChannel(ctx, ref)
+			return err
+		})
 		if err != nil {
 			channel, _, _ := a.destination(ref)
 			a.warnLookup(ctx, channel, 0, err)
@@ -299,6 +305,17 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 		}
 	}
 	return nil
+}
+
+func transient(err error) bool {
+	return retry.Transient(httpStatus(err), err)
+}
+
+func httpStatus(err error) int {
+	if response, ok := errors.AsType[*rest.Error](err); ok && response.Response != nil {
+		return response.Response.StatusCode
+	}
+	return 0
 }
 
 func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRef) ([]domain.InboundEvent, error) {
@@ -402,11 +419,6 @@ func (a *adapter) warnLookup(ctx context.Context, channel, message snowflake.ID,
 	if errors.As(err, &lookup) {
 		operation = lookup.operation
 	}
-	status := 0
-	var response *rest.Error
-	if errors.As(err, &response) && response.Response != nil {
-		status = response.Response.StatusCode
-	}
 	slog.WarnContext(ctx, "Discord lookup failed", "adapter", a.name, "operation", operation,
-		"channel_id", channel.String(), "message_id", message.String(), "http_status", status)
+		"channel_id", channel.String(), "message_id", message.String(), "http_status", httpStatus(err))
 }
