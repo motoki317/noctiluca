@@ -65,24 +65,9 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 	}
 	defer finish()
 	a.started = time.Now()
-	me, response, err := a.api.MeAPI.GetMe(ctx).Execute()
-	if ctx.Err() != nil {
-		return nil
-	}
-	if err != nil {
-		return apiError("authenticate traQ bot", response, err)
-	}
-	if !validID(me.Id) {
-		return errors.New("traQ returned an invalid bot user ID")
-	}
-	a.self = me.Id
 	delay := time.Second
 	for ctx.Err() == nil {
-		endpoint := "ws" + strings.TrimPrefix(a.config.Origin, "http") + "/api/v3/bots/ws"
-		conn, response, err := websocket.DefaultDialer.DialContext(ctx, endpoint, http.Header{"Authorization": []string{"Bearer " + a.config.AccessToken}})
-		if response != nil && response.Body != nil {
-			_ = response.Body.Close()
-		}
+		conn, err := a.dial(ctx)
 		if err == nil {
 			delay = time.Second
 			err = a.connected(ctx, conn, consume)
@@ -92,13 +77,11 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 			if !errors.Is(err, errReconnect) {
 				return err
 			}
-		} else if response != nil && (response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden) {
-			return apiError("connect traQ WebSocket", response, err)
 		}
 		if ctx.Err() != nil {
 			return nil
 		}
-		slog.WarnContext(ctx, "traQ WebSocket reconnecting", "entry", a.name, "retry_in", delay)
+		slog.WarnContext(ctx, "traQ WebSocket reconnecting", "entry", a.name, "error", err, "retry_in", delay)
 		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
@@ -109,6 +92,28 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 		delay = min(delay*2, 30*time.Second)
 	}
 	return nil
+}
+
+func (a *adapter) dial(ctx context.Context) (*websocket.Conn, error) {
+	if a.self == "" {
+		me, response, err := a.api.MeAPI.GetMe(ctx).Execute()
+		if err != nil {
+			return nil, apiError("authenticate traQ bot", response, err)
+		}
+		if !validID(me.Id) {
+			return nil, errors.New("traQ returned an invalid bot user ID")
+		}
+		a.self = me.Id
+	}
+	endpoint := "ws" + strings.TrimPrefix(a.config.Origin, "http") + "/api/v3/bots/ws"
+	conn, response, err := websocket.DefaultDialer.DialContext(ctx, endpoint, http.Header{"Authorization": []string{"Bearer " + a.config.AccessToken}})
+	if response != nil && response.Body != nil {
+		_ = response.Body.Close()
+	}
+	if err != nil {
+		return nil, apiError("connect traQ WebSocket", response, err)
+	}
+	return conn, nil
 }
 
 func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume func(context.Context, domain.InboundEvent) error) error {
