@@ -3,9 +3,12 @@ package traq
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -164,4 +167,45 @@ func TestBackfillMatchesLiveChannelDelivery(t *testing.T) {
 			}
 		})
 	}
+}
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestBackfillRetriesTransientReadFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, err := newAdapter("team", Config{Origin: "https://example.org", AccessToken: "test-token"}, &historyFake{})
+		require.NoError(t, err)
+		a.self = "bot"
+		at := time.Now().Add(-time.Minute)
+		calls := make(map[string]int)
+		a.api.GetConfig().HTTPClient.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			w.Header().Set("Content-Type", "application/json")
+			calls[r.URL.Path]++
+			switch calls[r.URL.Path] {
+			case 1:
+				return nil, &net.OpError{Op: "dial", Err: errors.New("network unreachable")}
+			case 2:
+				w.WriteHeader(http.StatusBadGateway)
+				return w.Result(), nil
+			}
+			switch r.URL.Path {
+			case "/api/v3/channels/room/bots":
+				respond(t, w, []sdk.BotUser{{Id: "agent", BotUserId: "bot"}})
+			case "/api/v3/channels/room/messages":
+				respond(t, w, []sdk.Message{restMessage("missed", "room", "text", at)})
+			case "/api/v3/users/human":
+				respond(t, w, sdk.UserDetail{Id: "human"})
+			}
+			return w.Result(), nil
+		})
+		var got []string
+		require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "room", since: at.Add(-time.Hour), until: time.Now()}}, func(_ context.Context, event domain.InboundEvent) error {
+			got = append(got, event.SourceKey)
+			return nil
+		}))
+		require.Equal(t, []string{"team:m:missed"}, got)
+	})
 }

@@ -3,12 +3,14 @@ package traq
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	sdk "github.com/traPtitech/go-traq"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/retry"
 )
 
 const (
@@ -68,29 +70,51 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 	return targets
 }
 
+func transient(err error) bool {
+	failure, ok := errors.AsType[*lookupError](err)
+	return ok && retry.Transient(failure.status, err)
+}
+
 func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consume func(context.Context, domain.InboundEvent) error) error {
+	var retries retry.Budget
 	for _, target := range targets {
 		if ctx.Err() != nil {
 			return errReconnect
 		}
 		botInChannel := target.direct
 		if !target.direct {
-			bots, response, err := a.api.ChannelAPI.GetChannelBots(ctx, target.channel).Execute()
+			var bots []sdk.BotUser
+			err := retries.Do(ctx, transient, func() error {
+				result, response, err := a.api.ChannelAPI.GetChannelBots(ctx, target.channel).Execute()
+				if err != nil {
+					return apiError("read traQ channel bots", response, err)
+				}
+				bots = result
+				return nil
+			})
 			if err != nil {
 				if ctx.Err() != nil {
 					return errReconnect
 				}
-				a.warnLookup(ctx, "read traQ channel bots", apiError("read traQ channel bots", response, err), "channel_id", target.channel)
+				a.warnLookup(ctx, "read traQ channel bots", err, "channel_id", target.channel)
 			} else {
 				botInChannel = slices.ContainsFunc(bots, func(bot sdk.BotUser) bool { return bot.BotUserId == a.self })
 			}
 		}
-		messages, response, err := a.api.MessageAPI.GetMessages(ctx, target.channel).Since(target.since).Until(target.until).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
+		var messages []sdk.Message
+		err := retries.Do(ctx, transient, func() error {
+			result, response, err := a.api.MessageAPI.GetMessages(ctx, target.channel).Since(target.since).Until(target.until).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
+			if err != nil {
+				return apiError("backfill traQ messages", response, err)
+			}
+			messages = result
+			return nil
+		})
 		if err != nil {
 			if ctx.Err() != nil {
 				return errReconnect
 			}
-			a.warnLookup(ctx, "backfill traQ messages", apiError("backfill traQ messages", response, err), "channel_id", target.channel)
+			a.warnLookup(ctx, "backfill traQ messages", err, "channel_id", target.channel)
 			continue
 		}
 		if len(messages) > backfillLimit {
@@ -113,7 +137,11 @@ func (a *adapter) backfill(ctx context.Context, targets []backfillTarget, consum
 			if !botInChannel && !mentions {
 				continue
 			}
-			user, err := a.lookupUser(ctx, message.UserId)
+			var user domain.Sender
+			err := retries.Do(ctx, transient, func() (err error) {
+				user, err = a.lookupUser(ctx, message.UserId)
+				return err
+			})
 			if err != nil {
 				if ctx.Err() != nil {
 					return errReconnect
