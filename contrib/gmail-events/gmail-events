@@ -22,4 +22,6 @@ if [[ $(jq '.messages | length' <<<"$history") -gt 0 ]]; then
       http://127.0.0.1:8790/events/gmail
 fi
 # Advance the cursor only after noctiluca accepted the post.
-echo "$next" > "$cursor"
+# An interrupted write must not empty the cursor, because the next run would then skip mail.
+echo "$next" > "$cursor.new"
+mv "$cursor.new" "$cursor"
