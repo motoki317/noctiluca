@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/slack-go/slack"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -594,6 +595,15 @@ func TestSetStatus(t *testing.T) {
 	var schema struct{ Enum []string }
 	require.NoError(t, json.Unmarshal(status, &schema))
 	require.ElementsMatch(t, []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}, schema.Enum)
+
+	var input jsonschema.Schema
+	require.NoError(t, json.Unmarshal(namedTool(t, &adapter{name: "slack"}, "slack_set_status").InputSchema, &input))
+	resolved, err := input.Resolve(nil)
+	require.NoError(t, err)
+	args := map[string]any{"channel": "CTEST", "thread_ts": "1.0", "status": "active", "title": "Fix 12"}
+	require.NoError(t, resolved.Validate(args))
+	args["title"] = "Fix #12"
+	require.Error(t, resolved.Validate(args))
 
 	type call struct{ path, status, title string }
 	var calls []call

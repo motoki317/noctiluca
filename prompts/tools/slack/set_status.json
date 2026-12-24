@@ -26,6 +26,7 @@
         "description": "Short thread title. Slack rejects #.",
         "maxLength": 200,
         "minLength": 1,
+        "pattern": "^[^#]*$",
         "type": "string"
       }
     },
