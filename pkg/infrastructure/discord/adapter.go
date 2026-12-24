@@ -61,7 +61,7 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	options = append(options, rest.WithLogger(logger), rest.WithRateLimiterConfigOpts(rest.WithRateLimiterLogger(logger)))
 	client := rest.NewClient(config.Token, options...)
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// The wait starts while the kernel can still hold unsent bytes of an upload on a slow link.
+	// On a slow link, the kernel can still be sending upload bytes when this timeout starts.
 	transport.ResponseHeaderTimeout = 2 * time.Minute
 	files := rest.NewClient(config.Token, append(options, rest.WithHTTPClient(&http.Client{Transport: transport}), rest.WithRateLimiter(client.RateLimiter()))...)
 	return &adapter{ownerID: ownerID, name: name, config: config, history: history, client: client, api: rest.New(client), files: rest.New(files), createGateway: gateway.New,

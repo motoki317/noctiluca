@@ -57,7 +57,7 @@ func newAdapter(name string, config Config, history domain.EventRepository) *ada
 	settings.DefaultHeader["Authorization"] = "Bearer " + config.AccessToken
 	settings.HTTPClient = &client
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// The wait starts while the kernel can still hold unsent bytes of an upload on a slow link.
+	// On a slow link, the kernel can still be sending upload bytes when this timeout starts.
 	transport.ResponseHeaderTimeout = 2 * time.Minute
 	fileClient := client
 	fileClient.Timeout, fileClient.Transport = 0, transport

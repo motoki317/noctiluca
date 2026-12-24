@@ -178,7 +178,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 					}
 				}
 			} else {
-				// Message retries need the ack after consume.
+				// Slack redelivers an event without an ack, so a message is safe in the inbox first.
 				a.acknowledge(ctx, e.Request)
 			}
 		}

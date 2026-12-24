@@ -45,7 +45,7 @@ type Lane string
 
 const (
 	LaneConversation Lane = "conv"
-	// A schedule row gets a schedule header instead of a chat header. The lane does not order dispatch.
+	// LaneTask selects the schedule header. It does not order dispatch.
 	LaneTask Lane = "task"
 )
 

@@ -1,4 +1,3 @@
-// Package retry repeats failed reads of a chat platform.
 package retry
 
 import (
@@ -17,7 +16,6 @@ const limit = time.Minute
 // The backoff doubles without a cap, so one failing conversation leaves part of the budget to the others.
 type Budget struct{ spent time.Duration }
 
-// Do repeats read while transient accepts its error and the budget lasts, and returns the last error.
 func (b *Budget) Do(ctx context.Context, transient func(error) bool, read func() error) error {
 	for delay := time.Second; ; delay *= 2 {
 		start := time.Now()
@@ -40,7 +38,7 @@ func (b *Budget) Do(ctx context.Context, transient func(error) bool, read func()
 	}
 }
 
-// Transient reports whether the same request can succeed later. The status is 0 if no response arrived.
+// The status is 0 if no response arrived.
 func Transient(status int, err error) bool {
 	if status >= http.StatusBadRequest {
 		return status == http.StatusTooManyRequests || status >= http.StatusInternalServerError

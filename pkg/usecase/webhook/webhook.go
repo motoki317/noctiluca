@@ -61,7 +61,7 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 func (s *Server) Shutdown(ctx context.Context) error {
-	// net/http.Server.Shutdown only closes listeners registered by Serve. Close ours if Start never ran.
+	// Shutdown closes only listeners that Serve registered, and Start may never have run.
 	defer s.listener.Close()
 	if err := s.http.Shutdown(ctx); err != nil {
 		return errors.Join(err, s.http.Close())

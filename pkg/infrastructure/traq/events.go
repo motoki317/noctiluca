@@ -155,7 +155,7 @@ func (a *adapter) connected(ctx context.Context, conn *websocket.Conn, consume f
 		if err := a.backfill(backfillCtx, consume); err != nil {
 			return err
 		}
-		// Finish backfill before storing live events so an interrupted backfill cannot be skipped.
+		// A live event stored earlier would move the cursor past messages that an interrupted backfill missed.
 		for {
 			select {
 			case <-ctx.Done():

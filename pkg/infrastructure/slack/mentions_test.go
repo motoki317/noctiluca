@@ -41,7 +41,6 @@ func TestBoundaryValidNames(t *testing.T) {
 	require.ErrorContains(t, err, "Nothing was posted")
 }
 
-// Slack links a bare URL only after whitespace or ASCII punctuation.
 func TestBareURLs(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected %s", r.URL.Path)

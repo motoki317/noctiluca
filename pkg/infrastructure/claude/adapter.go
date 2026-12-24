@@ -1,6 +1,3 @@
-// Claude CLI protocol reference: OpenClaw (MIT), https://github.com/openclaw/openclaw.
-// Go reimplementation. Provenance and license notice: THIRD_PARTY_NOTICES.md.
-
 package claude
 
 import (
@@ -88,7 +85,6 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	// No --bare: bare mode skips the subscription login and ~/.claude.
 	args := []string{"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--replay-user-messages", "--permission-prompt-tool", "stdio"}
 	if config.ResumeToken != "" {

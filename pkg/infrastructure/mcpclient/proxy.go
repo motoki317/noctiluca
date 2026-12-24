@@ -202,7 +202,7 @@ func (m *manager) Start(ctx context.Context, notify func()) error {
 func (r *remote) connect(ctx context.Context) error {
 	connectCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// Clear Client.Timeout so http.Client does not abort the long-lived MCP SSE stream.
+	// Client.Timeout covers the whole response, so it would abort a tool call that runs longer.
 	client := oauthHTTPClient(r.config.URL)
 	client.Transport = authorizedTransport(r.config.URL, r.tokens, client.Transport)
 	client.Timeout = 0

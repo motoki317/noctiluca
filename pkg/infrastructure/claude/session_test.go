@@ -1,6 +1,3 @@
-// Claude CLI protocol reference: OpenClaw (MIT), https://github.com/openclaw/openclaw.
-// Go reimplementation. Provenance and license notice: THIRD_PARTY_NOTICES.md.
-
 package claude
 
 import (
@@ -732,7 +729,7 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	for _, flag := range []string{"--mcp-config", "--allowedTools", "--setting-sources", "--permission-mode", "--strict-mcp-config"} {
 		require.NotContains(t, inv.Args, flag)
 	}
-	require.NotContains(t, joined, "--bare")
+	require.NotContains(t, joined, "--bare", "bare mode skips the subscription login and ~/.claude")
 	require.NotContains(t, joined, "test-bearer")
 	require.True(t, s.Idle())
 	require.Contains(t, joined, "--resume "+savedSessionID)
