@@ -222,10 +222,6 @@ func (a *adapter) Shutdown(ctx context.Context) error {
 	return nil
 }
 
-func Conversation(name, channel, thread string) domain.ConversationRef {
-	return domain.NewConversationRef(name, channel, thread)
-}
-
 func ParseOwnerID(value string) (snowflake.ID, error) {
 	id, err := parseID(value)
 	if err != nil {
@@ -282,7 +278,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 	if err != nil {
 		return "", discordError("open Discord DM failed", err)
 	}
-	return Conversation(a.name, channel.ID().String(), ""), nil
+	return domain.NewConversationRef(a.name, channel.ID().String(), ""), nil
 }
 
 func sender(user sdk.User, member *sdk.Member) domain.Sender {

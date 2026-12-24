@@ -90,7 +90,7 @@ func (a *adapter) location(ctx context.Context, id snowflake.ID) (channelLocatio
 	if err != nil {
 		return channelLocation{}, &lookupError{"GetChannel", err}
 	}
-	location := channelLocation{conversation: Conversation(a.name, id.String(), ""),
+	location := channelLocation{conversation: domain.NewConversationRef(a.name, id.String(), ""),
 		direct: channel.Type() == sdk.ChannelTypeDM || channel.Type() == sdk.ChannelTypeGroupDM}
 	if guild, ok := channel.(sdk.GuildChannel); ok {
 		location.guild = guild.GuildID()
@@ -99,8 +99,8 @@ func (a *adapter) location(ctx context.Context, id snowflake.ID) (channelLocatio
 		if thread.ParentID() == nil {
 			return channelLocation{}, errors.New("thread has no parent in Discord")
 		}
-		location.parent = Conversation(a.name, thread.ParentID().String(), "")
-		location.conversation = Conversation(a.name, thread.ParentID().String(), id.String())
+		location.parent = domain.NewConversationRef(a.name, thread.ParentID().String(), "")
+		location.conversation = domain.NewConversationRef(a.name, thread.ParentID().String(), id.String())
 		location.thread = &thread
 	}
 	a.locationsMu.Lock()
@@ -136,7 +136,7 @@ func (a *adapter) message(ctx context.Context, m sdk.Message, edited bool) (*dom
 		}
 	}
 	e := &domain.InboundEvent{SourceKey: a.name + ":m:" + m.ID.String(), Kind: domain.InboundEventMessage, Conversation: location.conversation, Parent: location.parent,
-		MessageRef: Conversation(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct, Sender: sender(m.Author, m.Member), Text: messageText(m), MentionsMe: mentions, ReceivedAt: m.CreatedAt,
+		MessageRef: domain.NewConversationRef(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct, Sender: sender(m.Author, m.Member), Text: messageText(m), MentionsMe: mentions, ReceivedAt: m.CreatedAt,
 		Attachments: a.attachments(m)}
 	if edited {
 		if m.EditedTimestamp == nil {
@@ -194,7 +194,7 @@ func (a *adapter) attachments(m sdk.Message) []domain.Attachment {
 }
 
 func (a *adapter) deleted(ctx context.Context, channel, id snowflake.ID) (*domain.InboundEvent, error) {
-	stored, err := a.history.GetInbound(ctx, Conversation(a.name, channel.String(), id.String()))
+	stored, err := a.history.GetInbound(ctx, domain.NewConversationRef(a.name, channel.String(), id.String()))
 	if errors.Is(err, domain.ErrNotFound) {
 		return nil, nil
 	}
@@ -253,7 +253,7 @@ func (a *adapter) reaction(ctx context.Context, e gateway.EventMessageReactionAd
 		emoji += ":" + e.Emoji.ID.String()
 	}
 	return &domain.InboundEvent{SourceKey: a.name + ":r:" + e.MessageID.String() + ":" + e.UserID.String() + ":" + emoji,
-		Kind: domain.InboundEventReaction, Conversation: location.conversation, Parent: location.parent, MessageRef: Conversation(a.name, e.ChannelID.String(), e.MessageID.String()), Direct: location.direct,
+		Kind: domain.InboundEventReaction, Conversation: location.conversation, Parent: location.parent, MessageRef: domain.NewConversationRef(a.name, e.ChannelID.String(), e.MessageID.String()), Direct: location.direct,
 		Sender: sender(user, e.Member), Text: prompts.Render("discord-reaction", prompts.DiscordReaction{Emoji: *e.Emoji.Name, Message: e.MessageID.String()}), ReceivedAt: time.Now()}, nil
 }
 
@@ -272,7 +272,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 	if err != nil {
 		a.warnLookup(ctx, 0, 0, &lookupError{"CreateDMChannel", err})
 	} else {
-		conversations = append([]domain.Conversation{{Ref: Conversation(a.name, dm.ID().String(), ""), Direct: true}}, conversations...)
+		conversations = append([]domain.Conversation{{Ref: domain.NewConversationRef(a.name, dm.ID().String(), ""), Direct: true}}, conversations...)
 	}
 	var retries retry.Budget
 	threads, err := a.history.ListThreads(ctx, a.name, time.Now().Add(-backfillWindow))

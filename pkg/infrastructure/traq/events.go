@@ -194,7 +194,7 @@ func (a *adapter) dispatch(ctx context.Context, frame envelope, consume func(con
 		return nil
 	}
 	direct := strings.HasPrefix(frame.Type, "DIRECT_")
-	event := domain.InboundEvent{Conversation: Conversation(a.name, m.Channel, ""), MessageRef: Conversation(a.name, m.Channel, m.ID), Direct: direct, Kind: domain.InboundEventMessage, Text: m.Text, ReceivedAt: m.CreatedAt, SourceKey: a.name + ":m:" + m.ID}
+	event := domain.InboundEvent{Conversation: domain.NewConversationRef(a.name, m.Channel, ""), MessageRef: domain.NewConversationRef(a.name, m.Channel, m.ID), Direct: direct, Kind: domain.InboundEventMessage, Text: m.Text, ReceivedAt: m.CreatedAt, SourceKey: a.name + ":m:" + m.ID}
 	switch {
 	case strings.HasSuffix(frame.Type, "_DELETED"):
 		if validID(m.UserID) {
@@ -331,7 +331,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if channel == "" {
 			continue
 		}
-		ref := Conversation(a.name, channel, "")
+		ref := domain.NewConversationRef(a.name, channel, "")
 		if a.acceptConversation != nil && !a.acceptConversation(ref) {
 			previous[key] = stamp.UpdatedAt
 			continue
@@ -354,7 +354,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if ctx.Err() != nil {
 			return nil
 		}
-		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + key, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: Conversation(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
+		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + key, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: domain.NewConversationRef(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
 		if err := consume(ctx, event); err != nil {
 			return err
 		}

@@ -207,7 +207,7 @@ func TestInboundNotifications(t *testing.T) {
 			}, false)
 			a.selfUser, a.selfBot = "USELF", "BSELF"
 			a.SetConversationFilter(func(ref domain.ConversationRef) bool {
-				return ref == Conversation("slack", "CTEST", "") || ref == Conversation("slack", "DTEST", "")
+				return ref == domain.NewConversationRef("slack", "CTEST", "") || ref == domain.NewConversationRef("slack", "DTEST", "")
 			})
 			parsed, err := slackevents.ParseEvent(json.RawMessage(`{"type":"event_callback","event":`+tc.event+`}`), slackevents.OptionNoVerifyToken())
 			require.NoError(t, err)
@@ -225,7 +225,7 @@ func TestInboundNotifications(t *testing.T) {
 			}
 			if tc.name == "DM edit" {
 				require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
-				require.Equal(t, Conversation("slack", "DTEST", ""), event.Conversation)
+				require.Equal(t, domain.NewConversationRef("slack", "DTEST", ""), event.Conversation)
 			}
 			if tc.name == "reaction on agent" {
 				require.Equal(t, domain.SenderHuman, event.Sender.Kind)

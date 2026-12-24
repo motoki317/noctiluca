@@ -127,7 +127,7 @@ func (a *adapter) Tools() []domain.Tool {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	ref := Conversation(a.name, in.Channel, in.Thread)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	id, err := a.Send(ctx, ref, message)
 	if err != nil {

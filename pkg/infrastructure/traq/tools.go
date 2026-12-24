@@ -175,7 +175,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
-	ref := Conversation(a.name, in.Channel, in.Quote)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Quote)
 	// File IDs are UUIDs, so the final URL length is known before upload.
 	if _, _, err := a.messageText(ref, domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: "00000000-0000-0000-0000-000000000000"}}}); err != nil {
 		return nil, err
@@ -227,7 +227,7 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	ref := Conversation(a.name, in.Channel, in.Quote)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Quote)
 	message := domain.OutboundMessage{Text: in.Text}
 	id, err := a.Send(ctx, ref, message)
 	if err != nil {

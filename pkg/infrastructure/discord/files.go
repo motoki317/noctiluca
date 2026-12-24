@@ -114,7 +114,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
 	if !stat.Mode().IsRegular() || stat.Size() == 0 {
 		return nil, errors.New("upload requires a nonempty regular file")
 	}
-	ref := Conversation(a.name, in.Channel, in.Thread)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
 	created, err := a.post(ctx, ref, in.Text, []*sdk.File{{Name: filepath.Base(in.Path), Reader: file}})
 	if err != nil {
 		return nil, err

@@ -90,7 +90,7 @@ func seedConversations(t *testing.T, a *adapter, channels ...string) {
 	for _, channel := range channels {
 		accepted := true
 		save(t, a, domain.InboundEvent{
-			Kind: domain.InboundEventMessage, Conversation: Conversation(a.name, channel, ""), Accepted: &accepted,
+			Kind: domain.InboundEventMessage, Conversation: domain.NewConversationRef(a.name, channel, ""), Accepted: &accepted,
 			Sender: domain.Sender{ID: "200", Kind: domain.SenderHuman}, Text: "stored message", ReceivedAt: time.Now().Add(-25 * time.Hour),
 		})
 	}
@@ -134,7 +134,7 @@ func TestMessagesAndThreadParticipation(t *testing.T) {
 			}
 			require.NotNil(t, e)
 			assert.Equal(t, "chat:m:600", e.SourceKey)
-			assert.Equal(t, Conversation("chat", m.ChannelID.String(), "600"), e.MessageRef)
+			assert.Equal(t, domain.NewConversationRef("chat", m.ChannelID.String(), "600"), e.MessageRef)
 			assert.False(t, e.Direct)
 			assert.Equal(t, mode == "mention", e.MentionsMe)
 			if m.ChannelID == 300 {

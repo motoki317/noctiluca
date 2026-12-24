@@ -41,7 +41,7 @@ func TestLocationCacheSharedByLiveAndBackfill(t *testing.T) {
 	for _, channel := range []snowflake.ID{400, 401, 900} {
 		require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageCreate{Message: message(603, channel)}, consume))
 		event := got[len(got)-1]
-		assert.Equal(t, Conversation("chat", channel.String(), ""), event.Conversation)
+		assert.Equal(t, domain.NewConversationRef("chat", channel.String(), ""), event.Conversation)
 		assert.Equal(t, channel == 900, event.Direct)
 		emoji := "test"
 		self := snowflake.ID(100)
@@ -91,7 +91,7 @@ func TestThreadParticipationCache(t *testing.T) {
 				require.NotNil(t, event)
 				assert.Equal(t, domain.ConversationRef("chat:400:300"), event.Conversation)
 				assert.Equal(t, domain.ConversationRef("chat:400:"), event.Parent)
-				assert.Equal(t, Conversation("chat", "300", id.String()), event.MessageRef)
+				assert.Equal(t, domain.NewConversationRef("chat", "300", id.String()), event.MessageRef)
 			}
 			assert.True(t, a.joinedThreads[300])
 			assert.EqualValues(t, 1, channels.Load())

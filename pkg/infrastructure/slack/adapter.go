@@ -158,7 +158,7 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 				if payload, ok := e.Data.(slackevents.EventsAPIEvent); ok {
 					data := payload.InnerEvent.Data
 					if msg, ok := data.(*slackevents.MessageEvent); ok && msg.SubType == sdk.MsgSubTypeChannelJoin && a.isSelf(msg.User, "") {
-						ref := Conversation(a.name, msg.Channel, "")
+						ref := domain.NewConversationRef(a.name, msg.Channel, "")
 						if target, ok := a.backfillTarget(ctx, ref, time.Now()); ok {
 							consumeMention := func(ctx context.Context, event domain.InboundEvent) error {
 								if !event.MentionsMe {
@@ -231,10 +231,6 @@ func (a *adapter) UserGroups(ctx context.Context, ids []string) (map[string][]st
 	return groups, nil
 }
 
-func Conversation(name, channel, thread string) domain.ConversationRef {
-	return domain.NewConversationRef(name, channel, thread)
-}
-
 func (a *adapter) destination(ref domain.ConversationRef) (string, string, error) {
 	name, channel, thread, ok := domain.ParseConversationRef(ref)
 	if !ok || name != a.name || channel == "" || strings.ContainsAny(channel, " \t\n\r") {
@@ -281,7 +277,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 	if err != nil {
 		return "", errors.New("open owner direct message failed")
 	}
-	return Conversation(a.name, channel.ID, ""), nil
+	return domain.NewConversationRef(a.name, channel.ID, ""), nil
 }
 
 func (a *adapter) SetConversationFilter(accept func(domain.ConversationRef) bool) {

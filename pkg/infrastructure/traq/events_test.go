@@ -48,9 +48,9 @@ func TestEventMapping(t *testing.T) {
 	}
 	require.Len(t, events, 5)
 	for _, event := range events {
-		require.Equal(t, Conversation("team", "channel", ""), event.Conversation)
+		require.Equal(t, domain.NewConversationRef("team", "channel", ""), event.Conversation)
 		require.Empty(t, event.Parent)
-		require.Equal(t, Conversation("team", "channel", "message"), event.MessageRef)
+		require.Equal(t, domain.NewConversationRef("team", "channel", "message"), event.MessageRef)
 		require.Equal(t, domain.SenderHuman, event.Sender.Kind)
 		require.Equal(t, "Sender", event.Sender.DisplayName)
 		require.True(t, event.MentionsMe)
@@ -74,7 +74,7 @@ func TestDeletesRecoverAuthor(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected API %s", r.URL.Path) })
 	a.self = "bot"
 	at := time.Now().UTC()
-	known := domain.InboundEvent{MessageRef: Conversation("team", "channel", "known"), Sender: sender("human", "Sender", false)}
+	known := domain.InboundEvent{MessageRef: domain.NewConversationRef("team", "channel", "known"), Sender: sender("human", "Sender", false)}
 	a.history.(*historyFake).inbound = []domain.InboundEvent{known}
 	var events []domain.InboundEvent
 	consume := func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }
@@ -143,7 +143,7 @@ func TestStampSnapshots(t *testing.T) {
 	require.Equal(t, ":no_good: on message posted", events[0].Text)
 	require.Equal(t, domain.SenderHuman, events[0].Sender.Kind)
 	require.Empty(t, events[0].Parent)
-	require.Equal(t, Conversation("team", "channel", ""), events[0].Conversation)
+	require.Equal(t, domain.NewConversationRef("team", "channel", ""), events[0].Conversation)
 	require.EqualValues(t, 1, userReads.Load())
 	require.EqualValues(t, 1, stampReads.Load())
 	require.EqualValues(t, 1, messageReads.Load())
@@ -156,7 +156,7 @@ func TestDeniedStampsSkipSenderAndStampLookup(t *testing.T) {
 	a.posted.Store("posted", "channel")
 	a.direct.Store("channel", "")
 	a.SetConversationFilter(func(ref domain.ConversationRef) bool {
-		return ref == Conversation("team", "accepted", "")
+		return ref == domain.NewConversationRef("team", "accepted", "")
 	})
 	require.NoError(t, a.reactions(t.Context(), payload{MessageID: "posted", Stamps: []sdk.MessageStamp{{StampId: "stamp", UserId: "user", Count: 1, UpdatedAt: time.Now()}}}, func(context.Context, domain.InboundEvent) error { t.Error("denied event consumed"); return nil }))
 }

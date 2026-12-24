@@ -437,7 +437,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput, choices *sdk.ActionB
 		}
 		id = complete.Files[0].ID
 	}
-	if recordErr := a.record(ctx, id, Conversation(a.name, in.Channel, in.Thread), message); recordErr != nil {
+	if recordErr := a.record(ctx, id, domain.NewConversationRef(a.name, in.Channel, in.Thread), message); recordErr != nil {
 		return nil, recordErr
 	}
 	if err != nil {
@@ -509,7 +509,7 @@ func (a *adapter) changeReaction(ctx context.Context, in toolInput) error {
 	}
 	err := a.bot.RemoveReactionContext(ctx, emoji, item)
 	// Invalidate even on error: Slack may have applied the removal before the error response.
-	a.joinedThreads.Delete(Conversation(a.name, in.Channel, in.Timestamp))
+	a.joinedThreads.Delete(domain.NewConversationRef(a.name, in.Channel, in.Timestamp))
 	return err
 }
 
@@ -563,7 +563,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		}
 		return ms.report(r), nil
 	}
-	ref := Conversation(a.name, in.Channel, in.Thread)
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
 	message := domain.OutboundMessage{Text: in.Text}
 	content := sdk.MsgOptionMarkdownText(in.Text)
 	if choices != nil {

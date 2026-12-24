@@ -40,7 +40,7 @@ func (h *historyFake) ListConversations(_ context.Context, _ string) ([]domain.C
 func seedConversations(t *testing.T, a *adapter, channels ...string) {
 	t.Helper()
 	for _, channel := range channels {
-		ref := Conversation(a.name, channel, "")
+		ref := domain.NewConversationRef(a.name, channel, "")
 		history := a.history.(*historyFake)
 		history.conversations = append(history.conversations, domain.Conversation{Ref: ref})
 		a.direct.Store(channel, "")
@@ -127,19 +127,19 @@ func TestSendQuotesAndLimits(t *testing.T) {
 		respond(t, w, restMessage("sent", "channel", request.Content, time.Now()))
 	})
 	for _, target := range []string{"", "request"} {
-		id, err := a.Send(t.Context(), Conversation("team", "channel", target), domain.OutboundMessage{Text: "**hello** @someone", Attachments: []domain.Attachment{{Ref: "file"}}})
+		id, err := a.Send(t.Context(), domain.NewConversationRef("team", "channel", target), domain.OutboundMessage{Text: "**hello** @someone", Attachments: []domain.Attachment{{Ref: "file"}}})
 		require.NoError(t, err)
 		require.Equal(t, "sent", id)
 	}
 	require.Equal(t, "**hello** @someone\n"+a.config.Origin+"/files/file", posted[0])
 	require.Equal(t, posted[0]+"\n"+a.config.Origin+"/messages/request", posted[1])
-	_, err := a.Send(t.Context(), Conversation("team", "channel", ""), domain.OutboundMessage{Text: strings.Repeat("界", 10000)})
+	_, err := a.Send(t.Context(), domain.NewConversationRef("team", "channel", ""), domain.OutboundMessage{Text: strings.Repeat("界", 10000)})
 	require.NoError(t, err)
 	for _, text := range []string{strings.Repeat("界", 10001), string([]byte{0xff})} {
-		_, err := a.Send(t.Context(), Conversation("team", "channel", ""), domain.OutboundMessage{Text: text})
+		_, err := a.Send(t.Context(), domain.NewConversationRef("team", "channel", ""), domain.OutboundMessage{Text: text})
 		require.ErrorContains(t, err, "10000")
 	}
-	_, err = a.Send(t.Context(), Conversation("team", "channel", "request"), domain.OutboundMessage{Text: strings.Repeat("a", 10000)})
+	_, err = a.Send(t.Context(), domain.NewConversationRef("team", "channel", "request"), domain.OutboundMessage{Text: strings.Repeat("a", 10000)})
 	require.ErrorContains(t, err, "10000")
 	for _, ref := range []domain.ConversationRef{"other:channel:", "team:channel", "team:../bad:", "team:channel:bad/message"} {
 		_, err := a.Send(t.Context(), ref, domain.OutboundMessage{Text: "hi"})
@@ -170,8 +170,8 @@ func TestProviders(t *testing.T) {
 	})
 	ref, err := a.DirectMessage(t.Context(), "owner")
 	require.NoError(t, err)
-	require.Equal(t, Conversation("team", "dm", ""), ref)
-	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: Conversation("team", "channel", "root"), MessageRef: Conversation("team", "channel", "message"), Sender: domain.Sender{ID: "owner"}}, true)
+	require.Equal(t, domain.NewConversationRef("team", "dm", ""), ref)
+	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: domain.NewConversationRef("team", "channel", "root"), MessageRef: domain.NewConversationRef("team", "channel", "message"), Sender: domain.Sender{ID: "owner"}}, true)
 	require.Equal(t, "team: channel=channel message_id=message", info.Location)
 	a.config.Owner = "owner"
 	notes := a.ToolNotes(t.Context())
@@ -244,7 +244,7 @@ func TestToolsReadSendAndReact(t *testing.T) {
 	require.JSONEq(t, `{"id":"sent"}`, string(raw))
 	history := a.history.(*historyFake)
 	require.Len(t, history.outbound, 1)
-	require.Equal(t, Conversation("team", "channel", "root"), history.outbound[0].Conversation)
+	require.Equal(t, domain.NewConversationRef("team", "channel", "root"), history.outbound[0].Conversation)
 	_, err = callTool(t, a, "react", map[string]any{"message_id": "found", "stamp": "missing"})
 	require.ErrorContains(t, err, "unknown traQ stamp")
 	before := len(calls)
@@ -370,10 +370,10 @@ func TestErrorsDoNotExposeResponseSecrets(t *testing.T) {
 		w.WriteHeader(403)
 		_, _ = w.Write([]byte("test-token private body"))
 	})
-	_, err := a.Send(t.Context(), Conversation("team", "channel", ""), domain.OutboundMessage{Text: "hi"})
+	_, err := a.Send(t.Context(), domain.NewConversationRef("team", "channel", ""), domain.OutboundMessage{Text: "hi"})
 	require.ErrorContains(t, err, "403")
 	require.NotContains(t, err.Error(), "test-token")
-	require.Equal(t, "channel", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: Conversation("team", "channel", ""), Sender: domain.Sender{ID: ""}}, false).Conversation)
+	require.Equal(t, "channel", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: domain.NewConversationRef("team", "channel", ""), Sender: domain.Sender{ID: ""}}, false).Conversation)
 }
 
 func TestHistoryFailureAfterPost(t *testing.T) {

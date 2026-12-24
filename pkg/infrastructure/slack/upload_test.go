@@ -183,7 +183,7 @@ func TestBroadcastUpload(t *testing.T) {
 				for range tc.wantPosts {
 					expectedCalls = append(expectedCalls, "/chat.postMessage")
 				}
-				sent, historyErr := history.ListOutbound(t.Context(), Conversation("slack", "CTEST", "123.000001"), 10)
+				sent, historyErr := history.ListOutbound(t.Context(), domain.NewConversationRef("slack", "CTEST", "123.000001"), 10)
 				require.NoError(t, historyErr)
 				if tc.wantError != "" {
 					require.ErrorContains(t, err, tc.wantError)

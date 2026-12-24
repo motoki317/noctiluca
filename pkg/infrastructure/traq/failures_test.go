@@ -86,7 +86,7 @@ func TestEventLookupFailureSkipsEvent(t *testing.T) {
 type cursorFailure struct{ domain.EventRepository }
 
 func (h cursorFailure) LatestMessageTime(ctx context.Context, ref domain.ConversationRef) (time.Time, error) {
-	if ref == Conversation("team", "bad", "") {
+	if ref == domain.NewConversationRef("team", "bad", "") {
 		return time.Time{}, errors.New("private text test-token")
 	}
 	return h.EventRepository.LatestMessageTime(ctx, ref)

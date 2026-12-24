@@ -452,7 +452,7 @@ func TestSendUploadAndHistory(t *testing.T) {
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
-	sends, err := a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
+	sends, err := a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
 	require.Equal(t, "123.000002", sends[1].ID)
@@ -467,12 +467,12 @@ func TestSendUploadAndHistory(t *testing.T) {
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
 	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
-	sends, err = a.history.ListOutbound(t.Context(), Conversation(name, "CTEST", "123.000001"), 10)
+	sends, err = a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	require.NoError(t, a.record(ctx, "already-posted", Conversation(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
+	require.NoError(t, a.record(ctx, "already-posted", domain.NewConversationRef(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
 }
 
 func TestReact(t *testing.T) {

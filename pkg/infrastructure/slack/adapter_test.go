@@ -71,7 +71,7 @@ func TestSendAndGroups(t *testing.T) {
 			w.WriteHeader(500)
 		}
 	}, true)
-	id, err := a.Send(t.Context(), Conversation("slack", "CTEST", "123.000001"), domain.OutboundMessage{Text: markdown})
+	id, err := a.Send(t.Context(), domain.NewConversationRef("slack", "CTEST", "123.000001"), domain.OutboundMessage{Text: markdown})
 	require.NoError(t, err)
 	require.Equal(t, "124.000001", id)
 	groups, err := a.UserGroups(t.Context(), []string{"GTEST"})
@@ -126,8 +126,8 @@ func TestMessageSourceReferences(t *testing.T) {
 		event, ok := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: tc.channel, User: "U", TimeStamp: "2.3", ThreadTimeStamp: tc.thread})
 		require.True(t, ok)
 		require.Equal(t, tc.channel == "DTEST", event.Direct)
-		require.Equal(t, Conversation("slack", tc.channel, "2.3"), event.MessageRef)
-		require.Equal(t, Conversation("slack", tc.channel, tc.thread), event.Conversation)
+		require.Equal(t, domain.NewConversationRef("slack", tc.channel, "2.3"), event.MessageRef)
+		require.Equal(t, domain.NewConversationRef("slack", tc.channel, tc.thread), event.Conversation)
 	}
 }
 
@@ -140,7 +140,7 @@ func TestDeletedMessageKeepsSenderAndThread(t *testing.T) {
 	require.True(t, event.Deleted)
 	require.Equal(t, domain.InboundEventMessageEdited, event.Kind)
 	require.Equal(t, "UMEMBER", event.Sender.ID)
-	require.Equal(t, Conversation("slack", "CTEST", "1.000001"), event.Conversation)
+	require.Equal(t, domain.NewConversationRef("slack", "CTEST", "1.000001"), event.Conversation)
 	require.Empty(t, event.Text)
 }
 

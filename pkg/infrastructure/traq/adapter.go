@@ -84,10 +84,6 @@ var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func validID(id string) bool { return idPattern.MatchString(id) }
 
-func Conversation(name, channel, message string) domain.ConversationRef {
-	return domain.NewConversationRef(name, channel, message)
-}
-
 func (a *adapter) destination(ref domain.ConversationRef) (string, string, error) {
 	name, channel, message, ok := domain.ParseConversationRef(ref)
 	if !ok || name != a.name || !validID(channel) || (message != "" && !validID(message)) {
@@ -152,7 +148,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 		return "", errors.New("traQ returned an invalid direct message channel ID")
 	}
 	a.direct.Store(result.Id, user)
-	return Conversation(a.name, result.Id, ""), nil
+	return domain.NewConversationRef(a.name, result.Id, ""), nil
 }
 
 func (a *adapter) SetConversationFilter(accept func(domain.ConversationRef) bool) {

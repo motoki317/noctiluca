@@ -103,8 +103,8 @@ func (a *adapter) choose(ctx context.Context, callback sdk.InteractionCallback, 
 	var accepted bool
 	event := domain.InboundEvent{
 		SourceKey: a.name + ":choice:" + channel + ":" + ts, Accepted: &accepted, Kind: domain.InboundEventMessage,
-		Conversation: Conversation(a.name, channel, cmp.Or(m.ThreadTimestamp, ts)), Parent: Conversation(a.name, channel, ""),
-		MessageRef: Conversation(a.name, channel, choiceRefPrefix+ts), Direct: strings.HasPrefix(channel, "D"),
+		Conversation: domain.NewConversationRef(a.name, channel, cmp.Or(m.ThreadTimestamp, ts)), Parent: domain.NewConversationRef(a.name, channel, ""),
+		MessageRef: domain.NewConversationRef(a.name, channel, choiceRefPrefix+ts), Direct: strings.HasPrefix(channel, "D"),
 		Sender: domain.Sender{ID: user, Kind: domain.SenderHuman}, ReceivedAt: time.Now(),
 		Text: prompts.Render("slack-click", prompts.Click{User: user, Choice: action.Value, Message: ts}),
 	}
