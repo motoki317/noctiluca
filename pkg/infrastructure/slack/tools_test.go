@@ -40,6 +40,15 @@ func namedTool(t *testing.T, a *adapter, name string) domain.Tool {
 	return domain.Tool{}
 }
 
+func inputSchema(t *testing.T, tool domain.Tool) *jsonschema.Resolved {
+	t.Helper()
+	var schema jsonschema.Schema
+	require.NoError(t, json.Unmarshal(tool.InputSchema, &schema))
+	resolved, err := schema.Resolve(nil)
+	require.NoError(t, err)
+	return resolved
+}
+
 func TestReadTools(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
@@ -591,19 +600,17 @@ func TestEdit(t *testing.T) {
 }
 
 func TestSetStatus(t *testing.T) {
-	status := namedTool(t, &adapter{name: "slack"}, "slack_set_status").Arguments().Properties["status"]
+	tool := namedTool(t, &adapter{name: "slack"}, "slack_set_status")
+	status := tool.Arguments().Properties["status"]
 	var schema struct{ Enum []string }
 	require.NoError(t, json.Unmarshal(status, &schema))
 	require.ElementsMatch(t, []string{sdk.AgentSessionStatusProcessing, sdk.AgentSessionStatusActive}, schema.Enum)
 
-	var input jsonschema.Schema
-	require.NoError(t, json.Unmarshal(namedTool(t, &adapter{name: "slack"}, "slack_set_status").InputSchema, &input))
-	resolved, err := input.Resolve(nil)
-	require.NoError(t, err)
+	input := inputSchema(t, tool)
 	args := map[string]any{"channel": "CTEST", "thread_ts": "1.0", "status": "active", "title": "Fix 12"}
-	require.NoError(t, resolved.Validate(args))
+	require.NoError(t, input.Validate(args))
 	args["title"] = "Fix #12"
-	require.Error(t, resolved.Validate(args))
+	require.Error(t, input.Validate(args))
 
 	type call struct{ path, status, title string }
 	var calls []call

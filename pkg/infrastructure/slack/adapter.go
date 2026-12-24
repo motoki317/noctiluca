@@ -162,13 +162,8 @@ func (a *adapter) Start(ctx context.Context, consume func(context.Context, domai
 							}
 						}
 					} else if event, ok := a.inbound(ctx, data); ok {
-						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" {
+						if callback, ok := payload.Data.(*slackevents.EventsAPICallbackEvent); ok && event.SourceKey == "" && callback.EventID != "" {
 							event.SourceKey = a.name + ":" + callback.EventID
-						}
-						if event.SourceKey == "" || event.SourceKey == a.name+":" {
-							if e.Request != nil {
-								event.SourceKey = a.name + ":" + e.Request.EnvelopeID
-							}
 						}
 						if err := consume(ctx, event); err != nil {
 							return err

@@ -42,7 +42,7 @@ type toolInput struct {
 	Title           string   `json:"title"`
 	Remove          bool     `json:"remove"`
 	Emoji           string   `json:"emoji"`
-	Choices         labels   `json:"choices"`
+	Choices         []string `json:"choices"`
 }
 
 func (a *adapter) ToolNotes(ctx context.Context) string {

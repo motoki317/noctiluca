@@ -3,7 +3,6 @@ package slack
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	sdk "github.com/slack-go/slack"
 
@@ -22,33 +20,17 @@ import (
 const (
 	choicesID       = "noctiluca_choices"
 	chosenID        = "noctiluca_chosen"
-	maxChoices      = 5
-	maxLabel        = 75
 	choiceRefPrefix = "choice-"
 )
 
-type labels []string
-
-func (c *labels) UnmarshalJSON(data []byte) error {
-	var labels []string
-	if err := json.Unmarshal(data, &labels); err != nil || labels == nil {
-		return errors.New("choices must be a list of strings")
-	}
-	*c = labels
-	return nil
-}
-
 func choiceBlock(labels []string) (*sdk.ActionBlock, error) {
-	if labels == nil {
+	if len(labels) == 0 {
 		return nil, nil
-	}
-	if len(labels) == 0 || len(labels) > maxChoices {
-		return nil, fmt.Errorf("provide 1 to %d labels for choices", maxChoices)
 	}
 	var buttons []sdk.BlockElement
 	for i, label := range labels {
-		if strings.TrimSpace(label) == "" || utf8.RuneCountInString(label) > maxLabel {
-			return nil, fmt.Errorf("choice %d must be nonblank and at most %d characters", i+1, maxLabel)
+		if strings.TrimSpace(label) == "" {
+			return nil, fmt.Errorf("choice %d must be nonblank", i+1)
 		}
 		buttons = append(buttons, sdk.NewButtonBlockElement(strconv.Itoa(i), label, sdk.NewTextBlockObject("plain_text", label, false, false)))
 	}
