@@ -49,8 +49,8 @@ func TestHandleWriteDeadline(t *testing.T) {
 		elapsed time.Duration
 		wantErr error
 	}{
-		{phase: "shutdown", name: "slow", delay: 10 * time.Second, elapsed: 10 * time.Second},
-		{phase: "running", name: "hung", elapsed: 30 * time.Second, wantErr: context.DeadlineExceeded},
+		{phase: "shutdown", name: "slow", delay: time.Minute, elapsed: time.Minute},
+		{phase: "running", name: "hung", elapsed: domain.WriteTimeout, wantErr: context.DeadlineExceeded},
 		{phase: "running", name: "error", delay: time.Second, err: writeErr, elapsed: time.Second, wantErr: writeErr},
 	} {
 		t.Run(tc.phase+"/"+tc.name, func(t *testing.T) {

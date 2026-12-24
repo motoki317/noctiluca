@@ -384,11 +384,9 @@ func (r *Reconciler) pump(ctx context.Context, p *process, token string, endpoin
 	}
 }
 
-const handleWriteTimeout = 30 * time.Second
-
 func (r *Reconciler) handle(runCtx context.Context, out result) error {
 	// Record the delivery even after shutdown cancels ctx, or recovery sends the row again.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(runCtx), handleWriteTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(runCtx), domain.WriteTimeout)
 	defer cancel()
 	p := out.process
 	if out.kind != sessionActionRequested && r.live[p.key] != p {
