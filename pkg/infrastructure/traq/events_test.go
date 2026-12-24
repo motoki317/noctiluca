@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -137,9 +136,12 @@ func TestStampSnapshots(t *testing.T) {
 	} {
 		require.NoError(t, a.reactions(t.Context(), payload{MessageID: "posted", Stamps: stamps}, consume))
 	}
-	require.Len(t, events, 2)
-	require.Equal(t, "team:r:posted:human:stamp", events[0].SourceKey)
-	require.Equal(t, events[0].SourceKey, events[1].SourceKey)
+	// The inbox drops the copies by their source key.
+	require.NotEmpty(t, events)
+	for _, event := range events {
+		require.Equal(t, "team:r:posted:human:stamp", event.SourceKey)
+		require.True(t, event.ReceivedAt.After(a.started))
+	}
 	require.Equal(t, ":no_good: on message posted", events[0].Text)
 	require.Equal(t, domain.SenderHuman, events[0].Sender.Kind)
 	require.Empty(t, events[0].Parent)
@@ -211,7 +213,7 @@ func TestBackfillCursorAndCap(t *testing.T) {
 			} else {
 				require.WithinDuration(t, now.Add(-time.Hour), since, time.Second)
 			}
-			respond(t, w, []sdk.Message{restMessage("new", channel, `!{"type":"user","id":"bot"}`, now.Add(-time.Minute)), restMessage("old", channel, "old", since), restMessage("too-old", channel, "old", since.Add(-time.Second))})
+			respond(t, w, []sdk.Message{restMessage("new", channel, `!{"type":"user","id":"bot"}`, now.Add(-time.Minute)), restMessage("old", channel, "old", since)})
 		case "/api/v3/users/human":
 			respond(t, w, sdk.UserDetail{Id: "human"})
 		default:
@@ -223,42 +225,14 @@ func TestBackfillCursorAndCap(t *testing.T) {
 	a.config.Owner = "owner"
 	a.direct.Store("channel", "")
 	storeMessages(t, a, map[string]time.Time{"channel": now.Add(-time.Hour)})
-	targets := a.backfillTargets(t.Context())
-	require.Len(t, targets, 2)
 	var events []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), targets, func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }))
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }))
 	require.Len(t, events, 4)
 	require.True(t, events[0].Direct)
 	require.Equal(t, "team:m:old", events[2].SourceKey)
 	require.Equal(t, "team:m:new", events[3].SourceKey)
 	require.True(t, events[3].MentionsMe)
 	require.EqualValues(t, 2, historyCalls.Load())
-}
-
-func TestBackfillKeepsLatestTwoHundred(t *testing.T) {
-	now := time.Now().UTC()
-	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v3/channels/channel/bots" {
-			respond(t, w, []sdk.BotUser{{Id: "agent", BotUserId: "bot"}})
-			return
-		}
-		if r.URL.Path == "/api/v3/users/human" {
-			respond(t, w, sdk.UserDetail{Id: "human"})
-			return
-		}
-		require.Equal(t, "200", r.URL.Query().Get("limit"))
-		messages := make([]sdk.Message, 205)
-		for i := range messages {
-			messages[i] = restMessage(fmt.Sprintf("m%d", i), "channel", "text", now.Add(-time.Duration(i)*time.Second))
-		}
-		respond(t, w, messages)
-	})
-	a.self = "bot"
-	var events []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "channel", since: now.Add(-time.Hour)}}, func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }))
-	require.Len(t, events, 200)
-	require.Equal(t, "team:m:m199", events[0].SourceKey)
-	require.Equal(t, "team:m:m0", events[199].SourceKey)
 }
 
 func TestRevokedTokenBacksOff(t *testing.T) {

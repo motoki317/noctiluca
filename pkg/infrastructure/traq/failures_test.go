@@ -127,7 +127,7 @@ func TestBackfillLookupFailureSkipsTarget(t *testing.T) {
 				a.history = cursorFailure{a.history}
 			}
 			var events []domain.InboundEvent
-			require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
+			require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 				events = append(events, event)
 				return nil
 			}))

@@ -65,9 +65,7 @@ func TestBackfillStoredConversations(t *testing.T) {
 	storeMessages(t, a, map[string]time.Time{"room": old, "owner_dm": old, "peer_dm": old})
 	got := make(map[domain.ConversationRef]bool)
 	var order []domain.ConversationRef
-	targets := a.backfillTargets(t.Context())
-	require.Len(t, targets, 3)
-	require.NoError(t, a.backfill(t.Context(), targets, func(_ context.Context, event domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 		order = append(order, event.Conversation)
 		got[event.Conversation] = event.Direct
 		return nil
@@ -99,16 +97,13 @@ func TestBackfillListFailureStillIncludesOwner(t *testing.T) {
 	})
 	a.config.Owner = "owner"
 	a.history = conversationListFailure{a.history}
-	targets := a.backfillTargets(t.Context())
-	require.Len(t, targets, 1)
-	require.Equal(t, "dm", targets[0].channel)
-	require.True(t, targets[0].direct)
 	var got []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), targets, func(_ context.Context, event domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 		got = append(got, event)
 		return nil
 	}))
 	require.Len(t, got, 1)
+	require.Equal(t, domain.ConversationRef("team:dm:"), got[0].Conversation)
 	require.True(t, got[0].Direct)
 }
 
@@ -156,9 +151,9 @@ func TestBackfillMatchesLiveChannelDelivery(t *testing.T) {
 					w.WriteHeader(http.StatusNotFound)
 				}
 			})
-			target := backfillTarget{channel: "room", direct: tc.direct, since: at.Add(-time.Hour)}
+			a.history.(*historyFake).conversations = []domain.Conversation{{Ref: "team:room:", Direct: tc.direct}}
 			var ids []string
-			require.NoError(t, a.backfill(t.Context(), []backfillTarget{target}, func(_ context.Context, event domain.InboundEvent) error {
+			require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 				_, _, id, ok := domain.ParseConversationRef(event.MessageRef)
 				require.True(t, ok)
 				require.Equal(t, tc.direct, event.Direct)
@@ -184,6 +179,7 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newAdapter("team", Config{Origin: "https://example.org", AccessToken: "test-token"}, &historyFake{})
 		a.self = "bot"
+		seedConversations(t, a, "room")
 		at := time.Now().Add(-time.Minute)
 		calls := make(map[string]int)
 		a.api.GetConfig().HTTPClient.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
@@ -208,7 +204,7 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 			return w.Result(), nil
 		})
 		var got []string
-		require.NoError(t, a.backfill(t.Context(), []backfillTarget{{channel: "room", since: at.Add(-time.Hour)}}, func(_ context.Context, event domain.InboundEvent) error {
+		require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 			got = append(got, event.SourceKey)
 			return nil
 		}))
@@ -238,7 +234,7 @@ func TestBackfillIncludesMessagesAheadOfLocalClock(t *testing.T) {
 	})
 	seedConversations(t, a, "room")
 	var got []domain.InboundEvent
-	require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
+	require.NoError(t, a.backfill(t.Context(), func(_ context.Context, event domain.InboundEvent) error {
 		got = append(got, event)
 		return nil
 	}))

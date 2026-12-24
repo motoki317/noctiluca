@@ -47,7 +47,6 @@ type adapter struct {
 	posted             sync.Map
 	stamps             sync.Map
 	acceptConversation func(domain.ConversationRef) bool
-	snapshots          map[string]map[string]time.Time
 }
 
 func newAdapter(name string, config Config, history domain.EventRepository) *adapter {
@@ -64,7 +63,7 @@ func newAdapter(name string, config Config, history domain.EventRepository) *ada
 	fileClient.Timeout, fileClient.Transport = 0, transport
 	fileSettings := *settings
 	fileSettings.HTTPClient = &fileClient
-	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), files: sdk.NewAPIClient(&fileSettings), history: history, snapshots: make(map[string]map[string]time.Time)}
+	return &adapter{name: name, config: config, api: sdk.NewAPIClient(settings), files: sdk.NewAPIClient(&fileSettings), history: history}
 }
 
 var idPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
