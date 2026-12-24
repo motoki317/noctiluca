@@ -52,13 +52,13 @@ func elicitationProxyClient(t *testing.T, server *mcp.Server, stateless bool) *m
 	})
 	manager, err := New([]ServerConfig{config}, repo, repository.NewInboxRepository(db), hub, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		assert.NoError(t, manager.Shutdown(ctx))
-	})
-	require.NoError(t, manager.Connect(t.Context()))
-	return hubClient(t, hub, "owner")
+	startProxy(t, manager)
+	client := hubClient(t, hub, "owner")
+	require.Eventually(t, func() bool {
+		listed, err := client.ListTools(t.Context(), nil)
+		return err == nil && len(listed.Tools) > 0 && listed.Tools[0].Name != "workspace_connecting"
+	}, 5*time.Second, 10*time.Millisecond)
+	return client
 }
 
 func elicitationCall(t *testing.T, client *mcp.ClientSession, name string, args string, isError bool) string {

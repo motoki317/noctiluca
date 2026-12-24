@@ -94,7 +94,6 @@ type manager struct {
 	inbox      domain.InboxRepository
 	hub        domain.ToolHub
 	logger     *slog.Logger
-	remotes    []*remote
 }
 
 type remote struct {
@@ -127,13 +126,14 @@ func New(configs []ServerConfig, repository domain.OAuthTokenRepository, inbox d
 	return &manager{configs: configs, repository: repository, inbox: inbox, hub: hub, logger: logger}, nil
 }
 
-func (m *manager) Connect(ctx context.Context) error {
+func (m *manager) Start(ctx context.Context, notify func()) error {
 	ctx, finish, err := m.life.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer finish()
 
+	g, ctx := errgroup.WithContext(ctx)
 	for _, config := range m.configs {
 		tokens, err := restoreTokens(ctx, config, m.repository)
 		if errors.Is(err, domain.ErrNotFound) {
@@ -142,9 +142,10 @@ func (m *manager) Connect(ctx context.Context) error {
 		}
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				break
 			}
-			return errors.New("could not load MCP login")
+			m.logger.WarnContext(ctx, "Could not load MCP login", "server", config.Name)
+			continue
 		}
 		r := &remote{config: config, hub: m.hub, inbox: m.inbox, logger: m.logger, tokens: tokens, loginID: tokens.registration.LoginID, changed: make(chan struct{}, 1)}
 		if expiry := r.tokens.expiresWithoutRefresh(); !expiry.IsZero() && !expiry.After(time.Now().Add(30*24*time.Hour)) {
@@ -174,33 +175,14 @@ func (m *manager) Connect(ctx context.Context) error {
 				return next(ctx, method, request)
 			}
 		})
-		m.remotes = append(m.remotes, r)
-		if err := r.connect(ctx); err != nil {
-			if r.tokens.err() != nil {
-				if err := r.disable(ctx, nil); err != nil {
-					return err
-				}
-				continue
-			}
-			r.logger.WarnContext(ctx, "MCP server connection failed; will retry", "server", config.Name, "error", err)
+		text := prompts.Render("mcp-connecting", config.Name)
+		connecting := domain.Tool{Name: config.Name + "_connecting", Description: text, InputSchema: json.RawMessage(`{"type":"object"}`), OnDemand: true, Handler: func(context.Context, json.RawMessage) (json.RawMessage, error) {
+			return nil, errors.New(text)
+		}}
+		if err := m.hub.SetSource("external:"+config.Name, []domain.Tool{connecting}); err != nil {
+			m.logger.WarnContext(ctx, "Could not list the MCP server as connecting", "server", config.Name, "error", err)
 		}
-	}
-	return ctx.Err()
-}
-
-func (m *manager) Start(ctx context.Context, notify func()) error {
-	ctx, finish, beginErr := m.life.Begin(ctx)
-	if beginErr != nil {
-		return beginErr
-	}
-	defer finish()
-
-	g, ctx := errgroup.WithContext(ctx)
-	for _, r := range m.remotes {
 		g.Go(func() error { return r.run(ctx, notify) })
-	}
-	if len(m.remotes) == 0 {
-		<-ctx.Done()
 	}
 	return g.Wait()
 }
@@ -493,7 +475,7 @@ func (r *remote) disable(ctx context.Context, notify func()) error {
 	r.logger.WarnContext(ctx, "Skipping MCP server until re-login", "server", r.config.Name, "error", reason)
 	key := "mcp-auth:" + r.config.Name + ":" + r.loginID
 	_, err := r.inbox.Enqueue(ctx, domain.NewOwnerNotice(key, reason))
-	if err == nil && notify != nil {
+	if err == nil {
 		notify()
 	}
 	return err
@@ -510,13 +492,4 @@ func retryAfter(ctx context.Context, delay time.Duration) bool {
 	}
 }
 
-func (m *manager) Shutdown(ctx context.Context) error {
-	if err := m.life.Shutdown(ctx); err != nil {
-		return err
-	}
-	var result error
-	for _, r := range m.remotes {
-		result = errors.Join(result, r.close())
-	}
-	return result
-}
+func (m *manager) Shutdown(ctx context.Context) error { return m.life.Shutdown(ctx) }

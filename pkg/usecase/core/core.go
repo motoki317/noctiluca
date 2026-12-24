@@ -120,11 +120,6 @@ func (c *core) Start(ctx context.Context) (result error) {
 			result = nil
 		}
 	}()
-	if c.external != nil {
-		if err := c.external.Connect(ctx); err != nil {
-			slog.WarnContext(ctx, "External tools unavailable", "error", err)
-		}
-	}
 	var initialGroups sync.WaitGroup
 	for _, instance := range c.messaging.instances {
 		if provider, ok := instance.config.Adapter.(domain.UserGroupProvider); ok && len(instance.groupIDs) > 0 {

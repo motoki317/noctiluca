@@ -45,7 +45,6 @@ type ToolHub interface {
 
 type ExternalTools interface {
 	Shutdown(context.Context) error
-	Connect(ctx context.Context) error
 	Start(ctx context.Context, notify func()) error
 }
 
