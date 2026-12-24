@@ -369,7 +369,7 @@ func TestMainExitRedeliversUnstartedInput(t *testing.T) {
 	f.status(t, id, domain.InboxDone)
 	var attempts int
 	require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
-	require.Zero(t, attempts)
+	require.Equal(t, 1, attempts)
 }
 
 func TestMainContextNudge(t *testing.T) {
