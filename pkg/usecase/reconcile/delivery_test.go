@@ -34,8 +34,25 @@ func newDeliveryRig(t *testing.T, config Config) *deliveryRig {
 	db, err := repository.New(t.Context(), repository.Config{Path: filepath.Join(t.TempDir(), "db")})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	if config.Accept == nil {
+		config.Accept = func(domain.SessionContext) bool { return true }
+	}
+	if config.Prompt == nil {
+		config.Prompt = func(context.Context) (string, error) { return "", nil }
+	}
+	if config.Prepare == nil {
+		config.Prepare = prepareInput
+	}
+	if config.NotifyOwner == nil {
+		config.NotifyOwner = func(context.Context, string) error { return nil }
+	}
 	return &deliveryRig{db: db, inbox: repository.NewInboxRepository(db), sessions: repository.NewSessionRepository(db), model: &modelFake{opened: make(chan *sessionFake, 20)}, config: config}
 }
+
+func prepareInput(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
+	return item.Payload.Input, nil
+}
+
 func (f *deliveryRig) start(t *testing.T) func() {
 	t.Helper()
 	f.hub = &hubFake{closed: make(chan domain.SessionKey, 100)}
@@ -106,37 +123,19 @@ func TestPermanentRejectionHasNoRetryOrNotice(t *testing.T) {
 		return domain.UserInput{}, domain.ErrRejected
 	}})
 	f.start(t)
-	for _, conversation := range []string{"removed", "sender"} {
+	for conversation, want := range map[string]string{"removed": "session no longer has an accept rule", "sender": domain.ErrRejected.Error()} {
 		id := f.enqueue(t, conversation, conversation)
 		f.status(t, id, domain.InboxDead)
 		var attempts int
-		require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", id).Scan(&attempts))
+		var reason string
+		require.NoError(t, f.db.QueryRow("SELECT attempts,last_error FROM inbox WHERE id=?", id).Scan(&attempts, &reason))
 		require.Zero(t, attempts)
+		require.Equal(t, want, reason)
 	}
+	require.Empty(t, f.model.opened)
 	var count int
 	require.NoError(t, f.db.QueryRow("SELECT count(*) FROM inbox WHERE source_key LIKE 'failure:%'").Scan(&count))
 	require.Zero(t, count)
-}
-
-func TestConversationInputRequiresAcceptRuleBeforeOpen(t *testing.T) {
-	var prepared atomic.Int32
-	f := newDeliveryRig(t, Config{
-		Accept: func(info domain.SessionContext) bool { return info.Conversation != "removed" },
-		Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
-			prepared.Add(1)
-			return item.Payload.Input, nil
-		},
-	})
-	f.start(t)
-	id := f.enqueue(t, "removed", "input")
-	f.status(t, id, domain.InboxDead)
-	require.Empty(t, f.model.opened)
-	require.Zero(t, prepared.Load())
-	var attempts int
-	var reason string
-	require.NoError(t, f.db.QueryRow("SELECT attempts,last_error FROM inbox WHERE id=?", id).Scan(&attempts, &reason))
-	require.Zero(t, attempts)
-	require.Equal(t, "session no longer has an accept rule", reason)
 }
 
 func TestAlarmRequiresFiveFields(t *testing.T) {
@@ -177,43 +176,6 @@ func TestRejectedSteerLeavesCurrentTurnRunning(t *testing.T) {
 	require.Empty(t, f.model.opened)
 }
 
-func TestInterruptedTurnContinuesOnlyOnce(t *testing.T) {
-	for _, lane := range []domain.Lane{domain.LaneConversation, domain.LaneTask} {
-		t.Run(string(lane), func(t *testing.T) {
-			f := newDeliveryRig(t, Config{})
-			f.start(t)
-			item := TaskItem("interrupted", "work", "")
-			if lane == domain.LaneConversation {
-				item.SessionKey, item.Lane = domain.MainSessionKey, domain.LaneConversation
-				item.Payload.Context = domain.SessionContext{Conversation: "room"}
-			}
-			id, err := f.inbox.Enqueue(t.Context(), item)
-			require.NoError(t, err)
-			f.runner.Notify()
-			s := take(t, f.model.opened)
-			take(t, s.inputs)
-			f.status(t, id, domain.InboxDone)
-			close(s.events)
-			s = take(t, f.model.opened)
-			require.Contains(t, take(t, s.inputs).Text, prompts.Render("interrupted", "model process exited"))
-			require.Equal(t, "resume-token", s.config.ResumeToken)
-			require.Eventually(t, func() bool {
-				saved, err := f.sessions.Get(t.Context(), domain.MainSessionKey)
-				return err == nil && saved.Turn != nil && saved.Turn.Continuations == 1
-			}, time.Second, time.Millisecond)
-			close(s.events)
-			require.Eventually(t, func() bool {
-				var n int
-				return f.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key=? AND kind='error'", item.SessionKey).Scan(&n) == nil && n == 2
-			}, time.Second, time.Millisecond)
-			active, err := f.inbox.Active(t.Context())
-			require.NoError(t, err)
-			require.Empty(t, active)
-			require.Empty(t, f.model.opened)
-		})
-	}
-}
-
 func TestSuccessfulDeliverySurvivesShutdown(t *testing.T) {
 	for _, notice := range []bool{false, true} {
 		t.Run(map[bool]string{false: "input", true: "notice"}[notice], func(t *testing.T) {
@@ -250,9 +212,9 @@ func TestDeliveryFailuresKeepBackoff(t *testing.T) {
 		t.Run(map[bool]string{false: "input", true: "notice"}[notice], func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				notes := make(chan string, 4)
-				started := make(chan time.Time, 4)
+				started := make(chan time.Time, maxAttempts)
 				fail := func() error { started <- time.Now(); return errors.New("delivery failed") }
-				cfg := Config{RetryDelay: 100 * time.Millisecond, MaxAttempts: 3}
+				cfg := Config{}
 				cfg.NotifyOwner = func(_ context.Context, text string) error {
 					if text == "owner note" {
 						return fail()
@@ -271,22 +233,22 @@ func TestDeliveryFailuresKeepBackoff(t *testing.T) {
 				require.NoError(t, err)
 				f.runner.Notify()
 				var retry time.Time
-				for attempt := 1; attempt <= cfg.MaxAttempts; attempt++ {
+				for attempt := 1; attempt <= maxAttempts; attempt++ {
 					at := take(t, started)
 					if attempt > 1 {
 						require.True(t, retry.Equal(at))
 					}
-					f.status(t, id, map[bool]domain.InboxStatus{false: domain.InboxPending, true: domain.InboxDead}[attempt == cfg.MaxAttempts && !notice])
+					f.status(t, id, map[bool]domain.InboxStatus{false: domain.InboxPending, true: domain.InboxDead}[attempt == maxAttempts && !notice])
 					var attempts int
 					require.NoError(t, f.db.QueryRow("SELECT attempts,retry_at FROM inbox WHERE id=?", id).Scan(&attempts, &retry))
 					require.Equal(t, attempt, attempts)
-					require.True(t, retry.Equal(at.Add(cfg.RetryDelay*time.Duration(1<<(attempt-1)))))
-					if attempt < cfg.MaxAttempts {
+					require.True(t, retry.Equal(at.Add(retryDelay*time.Duration(1<<(attempt-1)))))
+					if attempt < maxAttempts {
 						time.Sleep(time.Until(retry))
 					}
 				}
 				if !notice {
-					require.Contains(t, take(t, notes), "failed after 3 attempts: delivery failed")
+					require.Contains(t, take(t, notes), "failed after 8 attempts: delivery failed")
 				}
 				synctest.Wait()
 				stop()
@@ -328,4 +290,62 @@ func TestOwnerNoticesArriveOnceAfterLongOutage(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, active)
 	})
+}
+
+func TestConversationInputRequiresAcceptRuleBeforeOpen(t *testing.T) {
+	var prepared atomic.Int32
+	f := newDeliveryRig(t, Config{
+		Accept: func(info domain.SessionContext) bool { return info.Conversation != "removed" },
+		Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
+			prepared.Add(1)
+			return item.Payload.Input, nil
+		},
+	})
+	f.start(t)
+	id := f.enqueue(t, "removed", "input")
+	f.status(t, id, domain.InboxDead)
+	require.Empty(t, f.model.opened)
+	require.Zero(t, prepared.Load())
+	var attempts int
+	var reason string
+	require.NoError(t, f.db.QueryRow("SELECT attempts,last_error FROM inbox WHERE id=?", id).Scan(&attempts, &reason))
+	require.Zero(t, attempts)
+	require.Equal(t, "session no longer has an accept rule", reason)
+}
+
+func TestInterruptedTurnContinuesOnlyOnce(t *testing.T) {
+	for _, lane := range []domain.Lane{domain.LaneConversation, domain.LaneTask} {
+		t.Run(string(lane), func(t *testing.T) {
+			f := newDeliveryRig(t, Config{})
+			f.start(t)
+			item := taskItem("interrupted", "work")
+			if lane == domain.LaneConversation {
+				item.SessionKey, item.Lane = domain.MainSessionKey, domain.LaneConversation
+				item.Payload.Context = domain.SessionContext{Conversation: "room"}
+			}
+			id, err := f.inbox.Enqueue(t.Context(), item)
+			require.NoError(t, err)
+			f.runner.Notify()
+			s := take(t, f.model.opened)
+			take(t, s.inputs)
+			f.status(t, id, domain.InboxDone)
+			close(s.events)
+			s = take(t, f.model.opened)
+			require.Contains(t, take(t, s.inputs).Text, prompts.Render("interrupted", "model process exited"))
+			require.Equal(t, "resume-token", s.config.ResumeToken)
+			require.Eventually(t, func() bool {
+				saved, err := f.sessions.Get(t.Context(), domain.MainSessionKey)
+				return err == nil && saved.Turn != nil && saved.Turn.Continuations == 1
+			}, time.Second, time.Millisecond)
+			close(s.events)
+			require.Eventually(t, func() bool {
+				var n int
+				return f.db.QueryRow("SELECT count(*) FROM model_events WHERE session_key=? AND kind='error'", item.SessionKey).Scan(&n) == nil && n == 2
+			}, time.Second, time.Millisecond)
+			active, err := f.inbox.Active(t.Context())
+			require.NoError(t, err)
+			require.Empty(t, active)
+			require.Empty(t, f.model.opened)
+		})
+	}
 }

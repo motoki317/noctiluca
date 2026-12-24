@@ -127,7 +127,7 @@ func TestRefusedInputRetriesWithBackoff(t *testing.T) {
 			logs := captureLogs(t)
 			synctest.Test(t, func(t *testing.T) {
 				notes := make(chan string, 2)
-				f := newDeliveryRig(t, Config{RetryDelay: 100 * time.Millisecond, MaxAttempts: 3,
+				f := newDeliveryRig(t, Config{
 					NotifyOwner: func(_ context.Context, note string) error { notes <- note; return nil },
 					Prepare: func(_ context.Context, item domain.InboxItem) (domain.UserInput, error) {
 						return domain.UserInput{Text: "prepared " + item.Payload.Input.Text}, nil
@@ -135,14 +135,14 @@ func TestRefusedInputRetriesWithBackoff(t *testing.T) {
 				})
 				f.model.manualAck = true
 				f.start(t)
-				item := TaskItem("refused", "refused", "")
+				item := taskItem("refused", "refused")
 				item.Lane = lane
 				id, err := f.inbox.Enqueue(t.Context(), item)
 				require.NoError(t, err)
 				f.runner.Notify()
 				s := take(t, f.model.opened)
 				var retryAt time.Time
-				for attempt := 1; attempt <= 3; attempt++ {
+				for attempt := 1; attempt <= maxAttempts; attempt++ {
 					input := take(t, s.inputs)
 					require.Equal(t, id, input.ID)
 					if attempt == 1 {
@@ -165,15 +165,18 @@ func TestRefusedInputRetriesWithBackoff(t *testing.T) {
 					require.NoError(t, f.db.QueryRow("SELECT status,attempts,retry_at,last_error FROM inbox WHERE id=?", id).Scan(&status, &attempts, &retryAt, &failure))
 					require.Equal(t, attempt, attempts)
 					require.Equal(t, "refused", failure)
-					require.True(t, retryAt.Equal(at.Add(f.config.RetryDelay*time.Duration(1<<(attempt-1)))))
-					if attempt < 3 {
+					require.True(t, retryAt.Equal(at.Add(retryDelay*time.Duration(1<<(attempt-1)))))
+					if attempt < maxAttempts {
 						require.Equal(t, domain.InboxPending, status)
 					} else {
 						require.Equal(t, domain.InboxDead, status)
 					}
+					time.Sleep(time.Until(retryAt) - time.Nanosecond)
+					synctest.Wait()
 					require.Empty(t, s.inputs)
+					time.Sleep(time.Until(retryAt))
 				}
-				require.Contains(t, take(t, notes), "failed after 3 attempts: refused")
+				require.Contains(t, take(t, notes), "failed after 8 attempts: refused")
 				synctest.Wait()
 				var notices int
 				require.NoError(t, f.db.QueryRow("SELECT count(*) FROM inbox WHERE source_key LIKE 'failure:%'").Scan(&notices))
@@ -187,7 +190,7 @@ func TestRefusedInputRetriesWithBackoff(t *testing.T) {
 
 func TestRefusedOpeningInputAllowsRestClose(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		f := newDeliveryRig(t, Config{RetryDelay: time.Hour})
+		f := newDeliveryRig(t, Config{})
 		f.model.manualAck, f.model.idle = true, true
 		f.start(t)
 		id := f.enqueue(t, "room", "refused")
@@ -221,7 +224,7 @@ func TestRefusalPreservesOtherInputsTurn(t *testing.T) {
 	for _, openingStarted := range []bool{false, true} {
 		t.Run(map[bool]string{false: "another-unstarted", true: "another-started"}[openingStarted], func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				f := newDeliveryRig(t, Config{RetryDelay: time.Hour})
+				f := newDeliveryRig(t, Config{})
 				f.model.manualAck = true
 				f.start(t)
 				first := f.enqueue(t, "room", "schedule:daily:"+time.Now().Format(time.RFC3339Nano))
@@ -262,7 +265,7 @@ func TestUnstartedTaskRedeliversWithoutContinuation(t *testing.T) {
 		f := newDeliveryRig(t, Config{})
 		f.model.manualAck = true
 		f.start(t)
-		item := TaskItem("unstarted", "original task", "")
+		item := taskItem("unstarted", "original task")
 		id, err := f.inbox.Enqueue(t.Context(), item)
 		require.NoError(t, err)
 		f.runner.Notify()
@@ -418,7 +421,7 @@ func TestUnstartedTaskDoesNotBlockNextTask(t *testing.T) {
 		f := newDeliveryRig(t, Config{})
 		f.model.manualAck, f.model.idle = true, true
 		f.start(t)
-		item := TaskItem("first", "work", "")
+		item := taskItem("first", "work")
 		item.Payload.Continuations = 1
 		id, err := f.inbox.Enqueue(t.Context(), item)
 		require.NoError(t, err)
@@ -429,7 +432,7 @@ func TestUnstartedTaskDoesNotBlockNextTask(t *testing.T) {
 		require.Equal(t, id, saved.Turn.InputID)
 		require.Zero(t, saved.Turn.Continuations)
 		f.status(t, id, domain.InboxDispatched)
-		next, err := f.inbox.Enqueue(t.Context(), TaskItem("next", "next", ""))
+		next, err := f.inbox.Enqueue(t.Context(), taskItem("next", "next"))
 		require.NoError(t, err)
 		f.runner.Notify()
 		require.Equal(t, next, take(t, s.inputs).ID)
@@ -457,7 +460,7 @@ func TestQueuedContinuationRaisesTurnCount(t *testing.T) {
 				s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnStarted}
 				s.events <- domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: first}
 				f.status(t, first, domain.InboxDone)
-				item := TaskItem("continued", "continued", "")
+				item := taskItem("continued", "continued")
 				item.Payload.Continuations = 1
 				id, err := f.inbox.Enqueue(t.Context(), item)
 				require.NoError(t, err)
@@ -494,7 +497,7 @@ func TestLateInputStartDoesNotCountInNextTurn(t *testing.T) {
 		f := newDeliveryRig(t, Config{})
 		f.model.manualAck = true
 		f.start(t)
-		item := TaskItem("continued", "continued", "")
+		item := taskItem("continued", "continued")
 		item.Payload.Continuations = 1
 		first, err := f.inbox.Enqueue(t.Context(), item)
 		require.NoError(t, err)

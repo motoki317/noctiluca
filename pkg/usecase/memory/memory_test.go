@@ -1,7 +1,6 @@
 package memory_test
 
 import (
-	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
 	memoryusecase "github.com/motoki317/noctiluca/pkg/usecase/memory"
 	"github.com/stretchr/testify/require"
@@ -22,14 +20,13 @@ func TestPromptMemoryNotes(t *testing.T) {
 	require.True(t, filepath.IsAbs(store.Dir()))
 	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "owner/rules.md"), []byte("Owner instructions"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(store.Dir(), "core.md"), []byte("Memory index"), 0600))
-	prompt, err := memoryusecase.Prompt(store, "Messaging instructions", func(context.Context, domain.ToolSession) (string, error) { return "Hook instructions", nil })(t.Context(), domain.ToolSession{})
+	prompt, err := memoryusecase.Prompt(t.Context(), store, "Messaging instructions")
 	require.NoError(t, err)
 	require.Contains(t, prompt, strconv.Quote(store.Dir()))
 	require.Contains(t, prompt, "owner/rules.md\nOwner instructions")
 	require.Contains(t, prompt, "core.md\nMemory index")
 	require.Contains(t, prompt, "Messaging instructions")
-	require.Contains(t, prompt, "Hook instructions")
-	prompt, err = memoryusecase.Prompt(nil, "", nil)(t.Context(), domain.ToolSession{})
+	prompt, err = memoryusecase.Prompt(t.Context(), nil, "")
 	require.NoError(t, err)
 	require.Empty(t, prompt)
 }
@@ -38,8 +35,7 @@ func TestPromptRemoteBackup(t *testing.T) {
 	const push = "git push"
 	store, err := memory.New(t.Context(), memory.Config{Path: t.TempDir()})
 	require.NoError(t, err)
-	assemble := memoryusecase.Prompt(store, "", nil)
-	prompt, err := assemble(t.Context(), domain.ToolSession{})
+	prompt, err := memoryusecase.Prompt(t.Context(), store, "")
 	require.NoError(t, err)
 	require.NotContains(t, prompt, push)
 	cmd := exec.Command("git", "-C", store.Dir(), "remote", "add", "backup", t.TempDir())
@@ -50,7 +46,7 @@ func TestPromptRemoteBackup(t *testing.T) {
 	}
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
-	prompt, err = assemble(t.Context(), domain.ToolSession{})
+	prompt, err = memoryusecase.Prompt(t.Context(), store, "")
 	require.NoError(t, err)
 	require.Contains(t, prompt, push)
 }

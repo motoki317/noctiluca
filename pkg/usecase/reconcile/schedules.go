@@ -42,8 +42,8 @@ func nextRun(expression, zone string, now time.Time) (time.Time, error) {
 	}
 	return next, nil
 }
-func TaskItem(name, prompt, workdir string) domain.InboxItem {
-	return domain.InboxItem{SourceKey: "task:" + uuid.NewString(), SessionKey: domain.MainSessionKey, Lane: domain.LaneTask, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: prompt}, Context: domain.SessionContext{TaskName: name, Workdir: workdir}}}
+func taskItem(name, prompt string) domain.InboxItem {
+	return domain.InboxItem{SourceKey: "task:" + uuid.NewString(), SessionKey: domain.MainSessionKey, Lane: domain.LaneTask, ReadyAt: time.Now(), Payload: domain.InboxPayload{Input: domain.UserInput{Text: prompt}, Context: domain.SessionContext{TaskName: name}}}
 }
 
 func NextRun(s domain.Schedule) (time.Time, error) {

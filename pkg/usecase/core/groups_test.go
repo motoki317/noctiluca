@@ -23,53 +23,56 @@ func (m *groupMessaging) UserGroups(ctx context.Context, ids []string) (map[stri
 	return m.groups(ctx, ids)
 }
 
+func fixedGroups(groups map[string][]string) func(context.Context, []string) (map[string][]string, error) {
+	return func(context.Context, []string) (map[string][]string, error) { return groups, nil }
+}
+
 func TestGroupRefreshKeepsSessionAndAcceptsNewUsers(t *testing.T) {
 	type response struct {
 		members []string
 		err     error
 	}
-	responses := make(chan response, 3)
-	responses <- response{members: []string{"owner"}}
-	calls := make(chan []string, 5)
-	provider := func(ctx context.Context, ids []string) (map[string][]string, error) {
-		calls <- ids
-		select {
-		case value := <-responses:
+	synctest.Test(t, func(t *testing.T) {
+		responses := make(chan response, 1)
+		responses <- response{members: []string{"owner"}}
+		calls := make(chan []string, 5)
+		groups := func(_ context.Context, ids []string) (map[string][]string, error) {
+			calls <- ids
+			value := <-responses
 			return map[string][]string{"group": value.members}, value.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
 		}
-	}
-	f := setup(t, Config{}, []Messaging{{Owner: "owner", GroupRefreshInterval: 10 * time.Millisecond, Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Groups: []string{"group"}}}}}, fixtureOptions{groups: provider})
-	require.Equal(t, []string{"group"}, take(t, calls))
-	e := message("test:thread", "owner", "first")
-	e.Parent = "test:room"
-	f.messaging.in <- e
-	s := take(t, f.model.opened)
-	take(t, s.inputs)
-	require.True(t, f.hub.active(domain.MainSessionKey))
-	take(t, calls)
-	responses <- response{err: errors.New("temporary outage")}
-	s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
-	f.messaging.in <- e
-	take(t, s.inputs)
-	require.True(t, f.hub.active(domain.MainSessionKey))
-	take(t, calls)
-	responses <- response{members: []string{"owner", "member"}}
-	take(t, calls)
-	e.Sender.ID = "member"
-	f.messaging.in <- e
-	take(t, s.inputs)
-	require.True(t, f.hub.active(domain.MainSessionKey))
-	select {
-	case <-f.hub.closed:
-		t.Fatal("closed a session after membership expanded")
-	default:
-	}
+		f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Groups: []string{"group"}}}}}, fixtureOptions{groups: groups})
+		require.Equal(t, []string{"group"}, take(t, calls))
+		e := message("test:thread", "owner", "first")
+		e.Parent = "test:room"
+		f.messaging.in <- e
+		s := take(t, f.model.opened)
+		take(t, s.inputs)
+		s.events <- domain.ModelEvent{Kind: domain.ModelEventTurnFinished}
+		synctest.Wait()
+
+		responses <- response{err: errors.New("temporary outage")}
+		time.Sleep(time.Hour)
+		take(t, calls)
+		synctest.Wait()
+		f.messaging.in <- e
+		take(t, s.inputs)
+
+		responses <- response{members: []string{"owner", "member"}}
+		time.Sleep(time.Hour)
+		take(t, calls)
+		synctest.Wait()
+		e.Sender.ID = "member"
+		f.messaging.in <- e
+		take(t, s.inputs)
+		require.True(t, f.hub.active(domain.MainSessionKey))
+		require.Empty(t, f.hub.closed)
+	})
 }
 
 func TestGroupUpdatesKeepSessionAndRejectRemovedUsers(t *testing.T) {
-	f := setup(t, Config{}, []Messaging{{Owner: "owner", UserGroups: map[string][]string{"group": {"owner", "member"}}, Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Groups: []string{"group"}}}}}, fixtureOptions{})
+	f := setup(t, Config{}, []Messaging{{Owner: "owner", Rules: map[domain.ConversationRef]domain.AcceptRule{"test:room": {Groups: []string{"group"}}}}},
+		fixtureOptions{groups: fixedGroups(map[string][]string{"group": {"owner", "member"}})})
 	f.messaging.in <- message("test:room", "member", "first")
 	s := take(t, f.model.opened)
 	take(t, s.inputs)
@@ -91,7 +94,8 @@ func TestGroupUpdatesKeepSessionAndRejectRemovedUsers(t *testing.T) {
 }
 
 func TestEntryTrustRefreshAndRestore(t *testing.T) {
-	f := setup(t, Config{}, []Messaging{{Owner: "owner", Trust: domain.AcceptRule{Groups: []string{"team"}}, UserGroups: map[string][]string{"team": {"owner"}}}}, fixtureOptions{})
+	f := setup(t, Config{}, []Messaging{{Owner: "owner", Trust: domain.AcceptRule{Groups: []string{"team"}}}},
+		fixtureOptions{groups: fixedGroups(map[string][]string{"team": {"owner"}})})
 	e := message("test:direct-thread", "owner", "first")
 	e.Parent = "test:direct"
 	e.Direct = true

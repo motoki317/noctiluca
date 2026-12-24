@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/stretchr/testify/require"
@@ -99,7 +98,6 @@ func TestMessagingConfigurationValidation(t *testing.T) {
 		{"duplicate", []Messaging{{Name: "alpha", Adapter: m}, {Name: "alpha", Adapter: m}}, "duplicate messaging entry"},
 		{"unknown rule", []Messaging{{Name: "alpha", Adapter: m, Rules: map[domain.ConversationRef]domain.AcceptRule{"other:room": {}}}}, "unknown messaging entry"},
 		{"foreign rule", []Messaging{{Name: "alpha", Adapter: m, Rules: map[domain.ConversationRef]domain.AcceptRule{"beta:room": {}}}, {Name: "beta", Adapter: m}}, "does not belong"},
-		{"negative refresh", []Messaging{{Name: "alpha", Adapter: m, GroupRefreshInterval: -time.Second}}, "group refresh interval"},
 		{"unknown group", []Messaging{{Name: "alpha", Adapter: m, Trust: domain.AcceptRule{Groups: []string{"missing"}}}}, "unknown user group"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -139,7 +137,6 @@ func TestMultipleMessagingRoutesInputsAndOwner(t *testing.T) {
 	require.False(t, alpha.filter("beta:room"))
 	require.False(t, beta.filter("alpha:room"))
 	require.False(t, beta.filter("missing:room"))
-	require.NotContains(t, f.hub.tools, "reply")
 	require.NoError(t, impl.notifyOwner(t.Context(), "owner notice"))
 	require.Equal(t, "primary", take(t, beta.dmUsers))
 	require.Equal(t, "owner notice", take(t, beta.out).Message.Text)
@@ -238,8 +235,7 @@ func TestMessagingGroupsAndDirectRulesAreIndependent(t *testing.T) {
 		} {
 			event := message(domain.ConversationRef(name+":"+tc.room), tc.sender, "")
 			event.Direct = tc.direct
-			_, accepted := impl.accepted(event)
-			require.Equal(t, tc.want, accepted, "%s: %+v", name, tc)
+			require.Equal(t, tc.want, impl.accepted(event), "%s: %+v", name, tc)
 		}
 		for _, tc := range []struct {
 			room string

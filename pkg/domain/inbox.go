@@ -100,14 +100,13 @@ type InboxRepository interface {
 	Claim(ctx context.Context, id int64) (bool, error)
 	Fail(ctx context.Context, id int64, failure string, maxAttempts int, retryAt time.Time) (bool, error)
 	FireAlarm(context.Context, Alarm, time.Time, InboxItem) error
-	Fire(ctx context.Context, schedule Schedule, next time.Time, item *InboxItem) error
+	Fire(ctx context.Context, schedule Schedule, next time.Time, item InboxItem) error
 }
 
 type Watch struct {
 	ID       int64     `json:"id"`
 	Command  string    `json:"command"`
 	CWD      string    `json:"cwd"`
-	Item     InboxItem `json:"-"`
 	Deadline time.Time `json:"deadline"`
 }
 

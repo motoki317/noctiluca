@@ -116,18 +116,18 @@ func insertOwnerNotice(ctx context.Context, db executor, source, text string) er
 	_, err := insertInbox(ctx, db, domain.NewOwnerNotice(source, text))
 	return err
 }
-func (r *inboxRepository) Fire(ctx context.Context, schedule domain.Schedule, next time.Time, item *domain.InboxItem) error {
+func (r *inboxRepository) Fire(ctx context.Context, schedule domain.Schedule, next time.Time, item domain.InboxItem) error {
 	return r.fire(ctx, item, `UPDATE schedules SET next_run=? WHERE name=? AND next_run=?`, next.UTC(), schedule.Name, schedule.NextRun.UTC())
 }
 
 func (r *inboxRepository) FireAlarm(ctx context.Context, a domain.Alarm, next time.Time, item domain.InboxItem) error {
 	if next.IsZero() {
-		return r.fire(ctx, &item, `DELETE FROM alarms WHERE id=? AND next_run=?`, a.ID, a.NextRun.UTC())
+		return r.fire(ctx, item, `DELETE FROM alarms WHERE id=? AND next_run=?`, a.ID, a.NextRun.UTC())
 	}
-	return r.fire(ctx, &item, `UPDATE alarms SET next_run=? WHERE id=? AND next_run=?`, next.UTC(), a.ID, a.NextRun.UTC())
+	return r.fire(ctx, item, `UPDATE alarms SET next_run=? WHERE id=? AND next_run=?`, next.UTC(), a.ID, a.NextRun.UTC())
 }
 
-func (r *inboxRepository) fire(ctx context.Context, item *domain.InboxItem, query string, args ...any) error {
+func (r *inboxRepository) fire(ctx context.Context, item domain.InboxItem, query string, args ...any) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -141,8 +141,8 @@ func (r *inboxRepository) fire(ctx context.Context, item *domain.InboxItem, quer
 	if err != nil {
 		return err
 	}
-	if n > 0 && item != nil {
-		if _, err := insertInbox(ctx, tx, *item); err != nil {
+	if n > 0 {
+		if _, err := insertInbox(ctx, tx, item); err != nil {
 			return err
 		}
 	}
@@ -153,7 +153,7 @@ type watchRepository struct{ db *sql.DB }
 
 func NewWatchRepository(db *sql.DB) domain.WatchRepository { return &watchRepository{db} }
 func (r *watchRepository) Add(ctx context.Context, w domain.Watch) (int64, error) {
-	raw, err := json.Marshal(w.Item)
+	raw, err := json.Marshal(domain.InboxItem{SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation})
 	if err != nil {
 		return 0, err
 	}
@@ -176,7 +176,7 @@ func (r *watchRepository) Add(ctx context.Context, w domain.Watch) (int64, error
 	return id, tx.Commit()
 }
 func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,item,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL ORDER BY deadline, id`)
+	rows, err := r.db.QueryContext(ctx, `SELECT id,command,cwd,deadline FROM watches LEFT JOIN watch_deadlines ON id=watch_id WHERE outcome IS NULL ORDER BY deadline, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -185,11 +185,7 @@ func (r *watchRepository) Unfinished(ctx context.Context) ([]domain.Watch, error
 	for rows.Next() {
 		var w domain.Watch
 		var deadline sql.NullTime
-		var raw string
-		if err := rows.Scan(&w.ID, &w.Command, &w.CWD, &raw, &deadline); err != nil {
-			return nil, err
-		}
-		if err := json.Unmarshal([]byte(raw), &w.Item); err != nil {
+		if err := rows.Scan(&w.ID, &w.Command, &w.CWD, &deadline); err != nil {
 			return nil, err
 		}
 		w.Deadline = deadline.Time

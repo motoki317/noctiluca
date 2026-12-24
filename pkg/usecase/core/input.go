@@ -21,7 +21,7 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 		return domain.UserInput{}, fmt.Errorf("%w: %w", domain.ErrRejected, err)
 	}
 	c.mu.Lock()
-	_, accepted := c.accepted(*event)
+	accepted := c.accepted(*event)
 	groupsPending := instance.groupsPending
 	c.mu.Unlock()
 	if !accepted && groupsPending {

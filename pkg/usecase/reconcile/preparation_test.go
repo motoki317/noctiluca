@@ -55,11 +55,9 @@ func TestPreparationHasBoundBeforeModelOpens(t *testing.T) {
 func TestPromptHasBoundBeforeModelOpens(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan time.Time, 1)
-		notes := make(chan string, 2)
 		var calls atomic.Int32
-		f := newDeliveryRig(t, Config{MaxAttempts: 1,
-			NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil },
-			Prompt: func(ctx context.Context, _ domain.ToolSession) (string, error) {
+		f := newDeliveryRig(t, Config{
+			Prompt: func(ctx context.Context) (string, error) {
 				if calls.Add(1) == 1 {
 					deadline, ok := ctx.Deadline()
 					started <- deadline
@@ -84,13 +82,14 @@ func TestPromptHasBoundBeforeModelOpens(t *testing.T) {
 		require.WithinDuration(t, at.Add(operationTimeout), take(t, started), 0)
 		require.Empty(t, f.model.opened)
 		time.Sleep(operationTimeout)
-		f.status(t, id, domain.InboxDead)
-		require.Contains(t, take(t, notes), "context deadline exceeded")
+		f.status(t, id, domain.InboxPending)
+		var reason string
+		require.NoError(t, f.db.QueryRow("SELECT last_error FROM inbox WHERE id=?", id).Scan(&reason))
+		require.Contains(t, reason, "context deadline exceeded")
 		require.Empty(t, f.model.opened)
-		next := f.enqueue(t, "room", "next")
 		s := take(t, f.model.opened)
 		require.Contains(t, s.config.SystemPrompt, "tool notes")
-		f.status(t, next, domain.InboxDone)
+		f.status(t, id, domain.InboxDone)
 	})
 }
 
@@ -98,7 +97,7 @@ func TestOwnerNoticeTimeoutIsRetried(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := make(chan time.Time, 2)
 		notes := make(chan string, 2)
-		f := newDeliveryRig(t, Config{RetryDelay: 100 * time.Millisecond, MaxAttempts: 2,
+		f := newDeliveryRig(t, Config{
 			NotifyOwner: func(ctx context.Context, text string) error {
 				if text != "blocked" {
 					notes <- text

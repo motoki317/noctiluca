@@ -48,7 +48,7 @@ func TestFailedTurnNotifiesOnceForSeveralInputs(t *testing.T) {
 		notes := make(chan string, 4)
 		f := newDeliveryRig(t, Config{NotifyOwner: func(_ context.Context, text string) error { notes <- text; return nil }})
 		for _, source := range []string{"chat:1", "schedule:daily:1", "watch:1", "alarm:1"} {
-			item := TaskItem("daily", source, "")
+			item := taskItem("daily", source)
 			item.SourceKey = source
 			_, err := f.inbox.Enqueue(t.Context(), item)
 			require.NoError(t, err)
@@ -170,7 +170,7 @@ func TestInterruptedPreparationRecoversAfterRestart(t *testing.T) {
 		var attempts int
 		require.NoError(t, f.db.QueryRow("SELECT attempts FROM inbox WHERE id=?", blocked).Scan(&attempts))
 		require.Zero(t, attempts)
-		f.config.Prepare = nil
+		f.config.Prepare = prepareInput
 		f.start(t)
 		s = take(t, f.model.opened)
 		require.Equal(t, "resume-token", s.config.ResumeToken)

@@ -19,8 +19,6 @@ import (
 )
 
 type Config struct {
-	RetryDelay   time.Duration
-	MaxAttempts  int
 	Workdir      string
 	Jobs         []domain.Schedule
 	EventsListen string
@@ -48,7 +46,7 @@ type core struct {
 	done             chan struct{}
 }
 
-func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub domain.ToolHub, events domain.EventRepository, sessions domain.SessionRepository, prompt domain.PromptAssembler, schedules domain.ScheduleRepository, watches domain.WatchRepository, external domain.ExternalTools, memory domain.MemoryStore, inbox domain.InboxRepository) (domain.Core, error) {
+func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub domain.ToolHub, events domain.EventRepository, sessions domain.SessionRepository, schedules domain.ScheduleRepository, watches domain.WatchRepository, external domain.ExternalTools, memory domain.MemoryStore, inbox domain.InboxRepository) (domain.Core, error) {
 	if model == nil || hub == nil || events == nil || sessions == nil || schedules == nil || inbox == nil {
 		return nil, errors.New("core dependencies are required")
 	}
@@ -81,8 +79,8 @@ func New(config Config, messaging []Messaging, model domain.ModelAdapter, hub do
 			})
 		}
 	}
-	c.reconciler = reconcile.New(reconcile.Config{Workdir: config.Workdir, RetryDelay: config.RetryDelay, MaxAttempts: config.MaxAttempts, Prepare: c.prepare, Prompt: func(ctx context.Context, session domain.ToolSession) (string, error) {
-		return memoryusecase.Prompt(memory, c.toolNotes(ctx), prompt)(ctx, session)
+	c.reconciler = reconcile.New(reconcile.Config{Workdir: config.Workdir, Prepare: c.prepare, Prompt: func(ctx context.Context) (string, error) {
+		return memoryusecase.Prompt(ctx, memory, c.toolNotes(ctx))
 	}, Accept: c.acceptSession, NotifyOwner: c.notifyOwner}, inbox, schedules, sessions, events, model, hub)
 	c.watcher = watch.New(watches, hub, c.reconciler.Notify)
 	tools := c.reconciler.Tools()
@@ -187,10 +185,10 @@ func (c *core) Shutdown(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
-func (c *core) accepted(event domain.InboundEvent) (rule, bool) {
+func (c *core) accepted(event domain.InboundEvent) bool {
 	r, ok := c.findRule(channel(event))
 	if !ok || event.Conversation == "" || (r.requireMention && !notifies(event)) {
-		return r, false
+		return false
 	}
 	switch event.Sender.Kind {
 	case domain.SenderHuman:
@@ -198,9 +196,9 @@ func (c *core) accepted(event domain.InboundEvent) (rule, bool) {
 	case domain.SenderBot:
 		_, ok = r.bots[event.Sender.ID]
 	default:
-		return r, false
+		return false
 	}
-	return r, ok || r.anySender
+	return ok || r.anySender
 }
 
 // notifies reports whether a person gets a notification for event, given the
@@ -216,7 +214,7 @@ func (c *core) receive(ctx context.Context, event domain.InboundEvent) error {
 		event.SourceKey = uuid.NewString()
 	}
 	c.mu.Lock()
-	_, accepted := c.accepted(event)
+	accepted := c.accepted(event)
 	c.mu.Unlock()
 	receipt := event.Accepted
 	if receipt != nil && !accepted {
@@ -229,7 +227,7 @@ func (c *core) receive(ctx context.Context, event domain.InboundEvent) error {
 	if now := time.Now(); readyAt.After(now) {
 		readyAt = now
 	}
-	item := domain.InboxItem{SourceKey: event.SourceKey, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: readyAt, Payload: domain.InboxPayload{Event: &event, Context: domain.SessionContext{Conversation: channel(event), Direct: event.Direct, Workdir: c.config.Workdir}}}
+	item := domain.InboxItem{SourceKey: event.SourceKey, SessionKey: domain.MainSessionKey, Lane: domain.LaneConversation, ReadyAt: readyAt, Payload: domain.InboxPayload{Event: &event, Context: domain.SessionContext{Conversation: channel(event)}}}
 	if !accepted {
 		item.Status = domain.InboxDone
 	}
