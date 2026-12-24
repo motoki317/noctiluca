@@ -132,3 +132,26 @@ END;`)
 	_, err = db.ExecContext(t.Context(), insertEvent, "new message")
 	require.NoError(t, err)
 }
+
+func TestOpenRemovesUnusedIndexes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.db")
+	db, err := repository.New(t.Context(), repository.Config{Path: path})
+	require.NoError(t, err)
+	_, err = db.ExecContext(t.Context(), `CREATE INDEX IF NOT EXISTS events_time ON events(received_at, id);
+CREATE INDEX sends_time ON sends(sent_at, id);
+CREATE INDEX model_events_time ON model_events(recorded_at, id);
+INSERT INTO model_events(session_key, kind, text, tool_call, error, recorded_at)
+	VALUES ('main', 'text', 'streamed', 'null', '', '2026-01-01T00:00:00.000000000Z')`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	db, err = repository.New(t.Context(), repository.Config{Path: path})
+	require.NoError(t, err)
+	defer db.Close()
+	var indexes, rows int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM sqlite_schema WHERE type='index' AND name IN ('events_time', 'sends_time', 'model_events_time')),
+		(SELECT count(*) FROM model_events WHERE kind='text')`).Scan(&indexes, &rows))
+	require.Zero(t, indexes)
+	require.Equal(t, 1, rows)
+}
