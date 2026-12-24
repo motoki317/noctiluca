@@ -228,7 +228,7 @@ func (s *session) read(stdout io.ReadCloser, dir, bearer string) {
 			s.warnCompactionFailure()
 		}
 		if !compactionFinished && !wasIdle && s.idle() && len(events) == 0 {
-			events = append(events, idleTransitionEvent())
+			events = append(events, domain.ModelEvent{Kind: domain.ModelEventBackgroundDone})
 		}
 		s.wakeRequestedCompaction()
 		s.mu.Unlock()
@@ -293,10 +293,6 @@ func (s *session) runCompaction() {
 			s.compactIfReady()
 		}
 	}
-}
-
-func idleTransitionEvent() domain.ModelEvent {
-	return domain.ModelEvent{Kind: domain.ModelEventBackgroundDone}
 }
 
 func (s *session) compactIfReady() {

@@ -22,7 +22,7 @@ import (
 	"github.com/motoki317/noctiluca/prompts"
 )
 
-const MinimumVersion = "2.1.316"
+const minimumVersion = "2.1.316"
 
 var subagentNotes = prompts.Render("claude", nil)
 
@@ -127,14 +127,14 @@ func checkVersion(ctx context.Context, output string) error {
 	if err != nil {
 		return err
 	}
-	minimum, _ := parseVersion(MinimumVersion)
+	minimum, _ := parseVersion(minimumVersion)
 	if slices.Compare(version[:], minimum[:]) < 0 {
-		return fmt.Errorf("claude version must be at least %s", MinimumVersion)
+		return fmt.Errorf("claude version must be at least %s", minimumVersion)
 	}
 	// A newer version only warns, because the CLI updates itself.
 	if version[0] > minimum[0] || version[1] > minimum[1] {
 		slog.WarnContext(ctx, "Claude major or minor version exceeds the measured version; verify stream protocol compatibility",
-			"version", fields[0], "measured_version", MinimumVersion)
+			"version", fields[0], "measured_version", minimumVersion)
 	}
 	return nil
 }

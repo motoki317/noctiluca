@@ -33,7 +33,6 @@ type frame struct {
 	Summary         string   `json:"summary"`
 	TaskID          string   `json:"task_id"`
 	ParentTaskID    string   `json:"parent_task_id"`
-	UUID            string   `json:"uuid"`
 	LocalCommand    string   `json:"local_command"`
 	CompactResult   string   `json:"compact_result"`
 	CompactMetadata struct {
@@ -238,7 +237,7 @@ func (p *parser) events(f frame, pending map[string]int64) []domain.ModelEvent {
 				start()
 			}
 		}
-	// Only result ends a turn. message_stop also appears between tool calls.
+	// message_stop also appears between tool calls, so it does not end a turn.
 	case "result":
 		if f.failedResult() {
 			// CLI error bodies can contain prompts, credentials, or tool output.

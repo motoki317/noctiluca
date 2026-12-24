@@ -85,7 +85,7 @@ func TestCLIHelper(t *testing.T) {
 				_ = syscall.Pause()
 			}
 		}
-		fmt.Println(MinimumVersion + " (Claude Code)")
+		fmt.Println(minimumVersion + " (Claude Code)")
 		os.Exit(0)
 	}
 	get := func(flag string) string {
