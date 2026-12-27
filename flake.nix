@@ -15,7 +15,7 @@
           pname = "noctiluca";
           version = revision;
           src = self;
-          vendorHash = "sha256-tgrsewmu04JxUUjLBFoUXQeZQchWOfX0uG9R7j0o9ak=";
+          vendorHash = "sha256-8T+tjiWej0Dq9jGKuouMSH6D7zgB2qP3Edqyxrzybpo=";
           env.CGO_ENABLED = "0";
           subPackages = [ "cmd/noctiluca" ];
           ldflags = [ "-s" "-w" "-X main.version=${revision}" "-X main.revision=${revision}" ];
