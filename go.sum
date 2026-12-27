@@ -79,6 +79,8 @@ github.com/subosito/gotenv v1.6.0 h1:9NlTDc1FTs4qu0DDq7AEtTPNw6SVm7uBMsUCUjABIf8
 github.com/subosito/gotenv v1.6.0/go.mod h1:Dk4QP5c2W3ibzajGcXpNraDfq2IrhjMIvMSWPKKo0FU=
 github.com/traPtitech/go-traq v0.0.0-20261218024255-c71eb50c0f2e h1:wxzRKGmWDtDH0z3VsZVTvo+dFWnpPjYdtQMKT1iAWm0=
 github.com/traPtitech/go-traq v0.0.0-20261218024255-c71eb50c0f2e/go.mod h1:6+9VIUxohWmRJI0ra/Au7IRMSSFxwxyNAr6sOuM1l2w=
+github.com/traPtitech/go-traq v0.0.0-20261226123603-298c190f9710 h1:ARPDiLY6AWgZnFCUgZWJj0LTfu7i3TkwSdVkeUL2pWg=
+github.com/traPtitech/go-traq v0.0.0-20261226123603-298c190f9710/go.mod h1:6+9VIUxohWmRJI0ra/Au7IRMSSFxwxyNAr6sOuM1l2w=
 github.com/yosida95/uritemplate/v3 v3.0.2 h1:Ed3Oyj9yrmi9087+NczuL5BwkIc4wvTb5zIM+UJPGz4=
 github.com/yosida95/uritemplate/v3 v3.0.2/go.mod h1:ILOh0sOhIJR3+L/8afwt/kE++YT040gmv5BQTMR2HP4=
 go.yaml.in/yaml/v3 v3.0.4/go.mod h1:DhzuOOF2ATzADvBadXxruRBLzYTpT36CKvDb3+aBEFg=
