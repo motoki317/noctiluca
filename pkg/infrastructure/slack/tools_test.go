@@ -327,15 +327,20 @@ func TestReadToolsAttachments(t *testing.T) {
 
 func TestDownloadRawBytes(t *testing.T) {
 	body := []byte{0, 255, 0x89, 'P', 'N', 'G', '\r', '\n'}
+	tokens := map[string]string{"FDM": "xoxb-test", "FTEST": "xoxp-test"}
 	fail := false
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/files.info":
 			require.NoError(t, r.ParseForm())
-			require.Equal(t, "xoxp-test", r.Form.Get("token"))
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file": map[string]string{"id": "FTEST", "url_private_download": "http://" + r.Host + "/download"}})
-		case "/download":
-			require.Equal(t, "Bearer xoxp-test", r.Header.Get("Authorization"))
+			fileID := r.Form.Get("file")
+			if r.Form.Get("token") != tokens[fileID] {
+				_, _ = io.WriteString(w, `{"ok":false,"error":"file_not_found"}`)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "file": map[string]string{"id": fileID, "url_private_download": "http://" + r.Host + "/" + fileID}})
+		case "/FDM", "/FTEST":
+			assert.Equal(t, "Bearer "+tokens[r.URL.Path[1:]], r.Header.Get("Authorization"))
 			if fail {
 				w.WriteHeader(403)
 				return
@@ -345,13 +350,20 @@ func TestDownloadRawBytes(t *testing.T) {
 			t.Errorf("unexpected API %s", r.URL.Path)
 		}
 	}, true)
-	path := filepath.Join(t.TempDir(), "raw.png")
-	invoke(t, a, "slack_download_file", map[string]string{"file_id": "FTEST", "path": path})
-	got, err := os.ReadFile(path)
-	require.NoError(t, err)
-	require.Equal(t, body, got)
-	_, err = a.download(t.Context(), toolInput{FileID: "FTEST", Path: path})
-	require.ErrorIs(t, err, os.ErrExist)
+	for _, tc := range []struct{ name, fileID string }{
+		{"bot only", "FDM"},
+		{"user only", "FTEST"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "raw.png")
+			invoke(t, a, "slack_download_file", map[string]string{"file_id": tc.fileID, "path": path})
+			got, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, body, got)
+			_, err = a.download(t.Context(), toolInput{FileID: tc.fileID, Path: path})
+			require.ErrorIs(t, err, os.ErrExist)
+		})
+	}
 	t.Run("missing parent directories", func(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "a", "b", "file")
@@ -367,8 +379,8 @@ func TestDownloadRawBytes(t *testing.T) {
 		}
 	})
 	fail = true
-	path = filepath.Join(t.TempDir(), "denied.png")
-	_, err = a.download(t.Context(), toolInput{FileID: "FTEST", Path: path})
+	path := filepath.Join(t.TempDir(), "denied.png")
+	_, err := a.download(t.Context(), toolInput{FileID: "FTEST", Path: path})
 	require.Error(t, err)
 	_, err = os.Stat(path)
 	require.ErrorIs(t, err, os.ErrNotExist)

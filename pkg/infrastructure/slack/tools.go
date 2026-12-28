@@ -293,7 +293,7 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
-	file, _, _, err := a.reader.GetFileInfoContext(ctx, in.FileID, 0, 0)
+	file, files, err := a.fileInfo(ctx, in.FileID)
 	if err != nil {
 		return nil, slackError("read Slack file failed", err)
 	}
@@ -308,7 +308,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	defer out.Close()
-	if err := a.downloads.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
+	if err := files.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
 		_ = out.Close()
 		_ = os.Remove(in.Path)
 		return nil, slackError("download Slack file failed", err)
@@ -372,7 +372,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput, choices *sdk.ActionB
 		if err != nil {
 			return nil, slackError("get Slack upload URL failed", err)
 		}
-		err = a.uploads.UploadToURL(ctx, sdk.UploadToURLParameters{UploadURL: ticket.UploadURL, Reader: u.file, Filename: u.params.FileName})
+		err = a.botFiles.UploadToURL(ctx, sdk.UploadToURLParameters{UploadURL: ticket.UploadURL, Reader: u.file, Filename: u.params.FileName})
 		if err != nil {
 			return nil, slackError("upload Slack file failed", err)
 		}
@@ -413,7 +413,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput, choices *sdk.ActionB
 	wait, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	for _, file := range complete.Files {
-		info, infoErr := a.uploadInfo(wait, file.ID)
+		info, _, infoErr := a.fileInfo(wait, file.ID)
 		if infoErr != nil {
 			files = append(files, map[string]string{"id": file.ID, "warning": prompts.Render("slack-upload", nil)})
 			if id == "" {
@@ -458,21 +458,21 @@ func (a *adapter) waitForShare(ctx context.Context, in toolInput, file *sdk.File
 		case <-time.After(time.Second):
 		}
 		var err error
-		file, err = a.uploadInfo(ctx, file.ID)
+		file, _, err = a.fileInfo(ctx, file.ID)
 		if err != nil {
 			return "", slackError("read Slack file failed", err)
 		}
 	}
 }
 
-func (a *adapter) uploadInfo(ctx context.Context, fileID string) (*sdk.File, error) {
-	// The user token may lack access to files the bot uploads.
+func (a *adapter) fileInfo(ctx context.Context, fileID string) (*sdk.File, *sdk.Client, error) {
 	info, _, _, err := a.bot.GetFileInfoContext(ctx, fileID, 0, 0)
 	var sdkErr sdk.SlackErrorResponse
-	if a.reader != a.bot && errors.As(err, &sdkErr) && sdkErr.Err == "missing_scope" {
+	if a.reader != a.bot && errors.As(err, &sdkErr) && (sdkErr.Err == "missing_scope" || sdkErr.Err == "file_not_found") {
 		info, _, _, err = a.reader.GetFileInfoContext(ctx, fileID, 0, 0)
+		return info, a.userFiles, err
 	}
-	return info, err
+	return info, a.botFiles, err
 }
 
 func (a *adapter) broadcastImages(ctx context.Context, in toolInput, blocks []sdk.Block) (string, error) {
