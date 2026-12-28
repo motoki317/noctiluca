@@ -48,7 +48,8 @@ type adapter struct {
 	acceptConversation func(domain.ConversationRef) bool
 	life               lifecycle.Group
 	bot, reader        *sdk.Client
-	uploads, downloads *sdk.Client
+	botFiles           *sdk.Client
+	userFiles          *sdk.Client
 	history            domain.EventRepository
 	selfUser, selfBot  string
 	socketEvents       <-chan socketmode.Event
@@ -72,13 +73,13 @@ func newAdapter(name string, config Config, history domain.EventRepository, opti
 	transport.ResponseHeaderTimeout = 2 * time.Minute
 	files := &http.Client{Transport: transport}
 
-	bot, uploads := connect(config.BotToken, api), connect(config.BotToken, files)
-	reader, downloads := bot, uploads
+	bot, botFiles := connect(config.BotToken, api), connect(config.BotToken, files)
+	reader, userFiles := bot, botFiles
 	if config.UserToken != "" {
-		reader, downloads = connect(config.UserToken, api), connect(config.UserToken, files)
+		reader, userFiles = connect(config.UserToken, api), connect(config.UserToken, files)
 	}
 	socket := socketmode.New(bot)
-	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, uploads: uploads, downloads: downloads, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
+	return &adapter{name: name, owner: config.Owner, bot: bot, reader: reader, botFiles: botFiles, userFiles: userFiles, history: history, socketEvents: socket.Events, runSocket: socket.RunContext, ack: socket.AckCtx}
 }
 
 func (a *adapter) Start(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
