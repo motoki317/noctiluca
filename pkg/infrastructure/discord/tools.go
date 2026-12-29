@@ -167,10 +167,15 @@ func (a *adapter) read(ctx context.Context, in toolInput) (any, error) {
 	views := make([]messageView, 0, len(ms))
 	var oldest snowflake.ID
 	for _, m := range ms {
-		views = append(views, a.view(ctx, loc.guild, m))
 		if oldest == 0 || m.ID < oldest {
 			oldest = m.ID
 		}
+		view := a.view(ctx, loc.guild, m)
+		// Discord's own messages, such as a join, a pin, or the copy of a thread's starter, look like empty posts.
+		if view.Text == "" && m.Type != sdk.MessageTypeDefault && m.Type != sdk.MessageTypeReply {
+			continue
+		}
+		views = append(views, view)
 	}
 	result["messages"] = views
 	result["next_before"] = ""
