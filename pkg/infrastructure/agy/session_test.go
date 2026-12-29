@@ -93,6 +93,8 @@ func launch(t *testing.T, resume, model string, done func()) *peer {
 	require.NoError(t, err)
 	defer ln.Close()
 	require.NoError(t, ln.SetDeadline(time.Now().Add(5*time.Second)))
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("NOCTILUCA_ACP_SOCKET", path)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	bin, err := os.Executable()
@@ -303,7 +305,7 @@ func TestOpen(t *testing.T) {
 						r := p.result()
 						require.ErrorContains(t, r.err, "storage unavailable")
 						require.Nil(t, r.s)
-						require.NoDirExists(t, workerDir)
+						require.DirExists(t, workerDir)
 						return
 					}
 				}
@@ -623,7 +625,7 @@ func TestClose(t *testing.T) {
 		t.Fatal("Close exceeded shutdown budget")
 	}
 	require.Less(t, time.Since(start), 3500*time.Millisecond)
-	require.NoDirExists(t, p.invocation.Args[len(p.invocation.Args)-1])
+	require.DirExists(t, p.invocation.Args[len(p.invocation.Args)-1])
 	require.Positive(t, p.invocation.Child)
 	require.Eventually(t, func() bool {
 		return childExited(p.invocation.Child)
@@ -758,13 +760,21 @@ func TestMalformedResponseRefusesInput(t *testing.T) {
 	require.ErrorContains(t, p.event(domain.ModelEventError, 0).Err, "invalid ACP frame")
 }
 
-func TestSpawnFailureRemovesWorkerDirectory(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("TMPDIR", dir)
-	a := New([]string{filepath.Join(dir, "missing")}, "")
-	_, err := a.Open(t.Context(), domain.ModelSessionConfig{})
+func TestWorkerReplacement(t *testing.T) {
+	p := launch(t, "", "", nil)
+	p.open()
+	path := filepath.Join(p.invocation.Args[5], ".agents", "agents", "worker.md")
+	require.NoError(t, os.WriteFile(path, []byte("older worker"), 0600))
+	old := path + ".old"
+	require.NoError(t, os.Link(path, old))
+
+	a := New([]string{filepath.Join(p.config.Workdir, "missing")}, "")
+	_, err := a.Open(t.Context(), p.config)
 	require.Error(t, err)
-	entries, err := os.ReadDir(dir)
+	current, err := os.ReadFile(path)
 	require.NoError(t, err)
-	require.Empty(t, entries)
+	require.Equal(t, workerFile, current)
+	previous, err := os.ReadFile(old)
+	require.NoError(t, err)
+	require.Equal(t, "older worker", string(previous))
 }
