@@ -151,11 +151,19 @@ func TestBackfillRetryDoesNotSkipMessagesBeforeAnEdit(t *testing.T) {
 }
 
 func TestDirectReactionsToHumanMessages(t *testing.T) {
-	a := testAdapter(t, Config{}, nil)
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/users/201" {
+			return false
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return true
+	})
 	emoji := "👍"
 	human := snowflake.ID(200)
 	e, err := a.reaction(t.Context(), gateway.EventMessageReactionAdd{UserID: 201, ChannelID: 900, MessageID: 600, MessageAuthorID: &human, Emoji: sdk.PartialEmoji{Name: &emoji}})
 	require.NoError(t, err)
 	require.NotNil(t, e)
 	assert.True(t, e.Direct)
+	assert.Equal(t, "201", e.Sender.ID)
+	assert.Equal(t, "<@201>", e.Sender.DisplayName)
 }

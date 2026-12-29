@@ -329,7 +329,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		user, err := a.lookupUser(ctx, stamp.UserId)
 		if err != nil {
 			a.warnLookup(ctx, "read traQ user", err, "channel_id", channel, "message_id", body.MessageID, "user_id", stamp.UserId, "stamp_id", stamp.StampId)
-			continue
+			user = domain.Sender{ID: stamp.UserId, Kind: domain.SenderHuman}
 		}
 		if ctx.Err() != nil {
 			return nil

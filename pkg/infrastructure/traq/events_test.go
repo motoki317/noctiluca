@@ -197,7 +197,9 @@ func TestStampOnDirectMessage(t *testing.T) {
 		case "/api/v3/channels":
 			respond(t, w, sdk.ChannelList{Public: []sdk.Channel{}, Dm: []sdk.DMChannel{{Id: "dm", UserId: "human"}}})
 		case "/api/v3/users/human":
-			respond(t, w, sdk.UserDetail{Id: "human", Bot: true})
+			w.WriteHeader(http.StatusNotFound)
+		case "/api/v3/users/otherbot":
+			respond(t, w, sdk.UserDetail{Id: "otherbot", Bot: true})
 		case "/api/v3/stamps/stamp":
 			respond(t, w, sdk.Stamp{Id: "stamp", Name: "eyes"})
 		default:
@@ -207,11 +209,16 @@ func TestStampOnDirectMessage(t *testing.T) {
 	})
 	a.self = "bot"
 	a.started = time.Now().Add(-time.Hour)
-	require.NoError(t, a.reactions(t.Context(), payload{MessageID: "posted", Stamps: []sdk.MessageStamp{{StampId: "stamp", UserId: "human", Count: 1, UpdatedAt: time.Now()}}}, func(_ context.Context, event domain.InboundEvent) error {
+	kinds := map[string]domain.SenderKind{}
+	require.NoError(t, a.reactions(t.Context(), payload{MessageID: "posted", Stamps: []sdk.MessageStamp{
+		{StampId: "stamp", UserId: "human", Count: 1, UpdatedAt: time.Now()},
+		{StampId: "stamp", UserId: "otherbot", Count: 1, UpdatedAt: time.Now()},
+	}}, func(_ context.Context, event domain.InboundEvent) error {
 		require.True(t, event.Direct)
-		require.Equal(t, domain.SenderBot, event.Sender.Kind)
+		kinds[event.Sender.ID] = event.Sender.Kind
 		return nil
 	}))
+	require.Equal(t, map[string]domain.SenderKind{"human": domain.SenderHuman, "otherbot": domain.SenderBot}, kinds)
 }
 
 func TestBackfillCursorAndCap(t *testing.T) {
