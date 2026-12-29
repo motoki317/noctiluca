@@ -258,11 +258,7 @@ func (a *adapter) reaction(ctx context.Context, e gateway.EventMessageReactionAd
 		Sender: sender(user, e.Member), Text: prompts.Render("discord-reaction", prompts.DiscordReaction{Emoji: *e.Emoji.Name, Message: e.MessageID.String()}), ReceivedAt: time.Now()}, nil
 }
 
-const (
-	backfillWindow   = 24 * time.Hour
-	backfillLimit    = 200
-	backfillPageSize = 100
-)
+const backfillPageSize = 100
 
 func (a *adapter) backfill(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
 	conversations, err := a.history.ListConversations(ctx, a.name)
@@ -276,7 +272,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 		conversations = append([]domain.Conversation{{Ref: domain.NewConversationRef(a.name, dm.ID().String(), ""), Direct: true}}, conversations...)
 	}
 	var retries retry.Budget
-	threads, err := a.history.ListThreads(ctx, a.name, time.Now().Add(-backfillWindow))
+	threads, err := a.history.ListThreads(ctx, a.name, time.Now().Add(-domain.BackfillWindow))
 	if err != nil {
 		a.warnLookup(ctx, 0, 0, &lookupError{"ListThreads", err})
 	}
@@ -338,28 +334,14 @@ func (a *adapter) backfillChannel(ctx context.Context, ref domain.ConversationRe
 	if _, err := a.location(ctx, channel); err != nil {
 		return nil, err
 	}
-	oldest := time.Now().Add(-backfillWindow)
-	since := oldest
-	last, err := a.history.LatestMessageTime(ctx, ref)
+	oldest := time.Now().Add(-domain.BackfillWindow)
+	since, err := domain.MissedSince(ctx, a.history, ref, oldest)
 	if err != nil {
-		return nil, &lookupError{"LatestMessageTime", err}
-	}
-	if thread != 0 && last.IsZero() {
-		// Posts from before the agent's first send were not for it. Replies between its sends were.
-		sent, err := a.history.ListOutbound(ctx, ref, backfillLimit)
-		if err != nil {
-			return nil, &lookupError{"ListOutbound", err}
-		}
-		if len(sent) > 0 {
-			last = sent[len(sent)-1].SentAt
-		}
-	}
-	if last.After(since) {
-		since = last
+		return nil, &lookupError{"MissedSince", err}
 	}
 	var events []domain.InboundEvent
 	var before snowflake.ID
-	for count := 0; count < backfillLimit; {
+	for count := 0; count < domain.BackfillLimit; {
 		page, err := a.api.GetMessages(channel, 0, before, 0, backfillPageSize, rest.WithCtx(ctx))
 		if err != nil {
 			return nil, &lookupError{"GetMessages", err}

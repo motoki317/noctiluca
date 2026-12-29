@@ -13,11 +13,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/util/retry"
 )
 
-const (
-	backfillWindow = 24 * time.Hour
-	backfillLimit  = 200
-)
-
 func (a *adapter) backfill(ctx context.Context, consume func(context.Context, domain.InboundEvent) error) error {
 	conversations, err := a.history.ListConversations(ctx, a.name)
 	if err != nil {
@@ -29,7 +24,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 	} else {
 		conversations = append([]domain.Conversation{{Ref: ref, Direct: true}}, conversations...)
 	}
-	oldest := time.Now().Add(-backfillWindow)
+	oldest := time.Now().Add(-domain.BackfillWindow)
 	seen := make(map[domain.ConversationRef]bool)
 	var retries retry.Budget
 	for _, conversation := range conversations {
@@ -46,14 +41,10 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 			a.warnLookup(ctx, "resolve traQ backfill conversation", err)
 			continue
 		}
-		last, err := a.history.LatestMessageTime(ctx, ref)
+		since, err := domain.MissedSince(ctx, a.history, ref, oldest)
 		if err != nil {
 			a.warnLookup(ctx, "read traQ backfill cursor", err, "channel_id", channel)
 			continue
-		}
-		since := oldest
-		if last.After(since) {
-			since = last
 		}
 		botInChannel := conversation.Direct
 		if !conversation.Direct {
@@ -77,7 +68,7 @@ func (a *adapter) backfill(ctx context.Context, consume func(context.Context, do
 		}
 		var messages []sdk.Message
 		err = retries.Do(ctx, transient, func() error {
-			result, response, err := a.api.MessageAPI.GetMessages(ctx, channel).Since(since).Inclusive(true).Limit(backfillLimit).Order("desc").Execute()
+			result, response, err := a.api.MessageAPI.GetMessages(ctx, channel).Since(since).Inclusive(true).Limit(domain.BackfillLimit).Order("desc").Execute()
 			if err != nil {
 				return apiError("backfill traQ messages", response, err)
 			}

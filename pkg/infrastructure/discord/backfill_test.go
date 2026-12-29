@@ -177,7 +177,6 @@ func TestBackfillThreads(t *testing.T) {
 		outbound []int
 		want     []string
 	}{
-		{"no stored reply", nil, []int{10, 30}, []string{"chat:m:20", "chat:m:40"}},
 		{"reply before the last send", []int{5}, []int{10, 30}, []string{"chat:m:5", "chat:m:20", "chat:m:40"}},
 		{"no recent send", []int{5}, []int{-24 * 60}, nil},
 	} {

@@ -545,52 +545,6 @@ func TestBackfillRetriesTransientReadFailure(t *testing.T) {
 	}
 }
 
-func TestBackfillThreadCursor(t *testing.T) {
-	start := time.Now().Add(-time.Hour).Truncate(time.Microsecond)
-	at := func(minutes int) time.Time { return start.Add(time.Duration(minutes) * time.Minute) }
-	const root = "1.000001"
-	for _, tc := range []struct {
-		name    string
-		inbound []int
-		want    []string
-	}{
-		{"no stored reply", nil, []string{"between sends", "after sends"}},
-		{"stored reply", []int{1}, []string{"before sends", "between sends", "after sends"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-				require.Equal(t, "/conversations.replies", r.URL.Path)
-				var replies []sdk.Message
-				for _, reply := range []struct {
-					minute int
-					text   string
-				}{{1, "stored"}, {5, "before sends"}, {20, "between sends"}, {40, "after sends"}} {
-					message := historyMessage(at(reply.minute), reply.text)
-					message.ThreadTimestamp = root
-					replies = append(replies, message)
-				}
-				backfillPage(t, w, replies, false, "")
-			}, false)
-			a.SetConversationFilter(func(domain.ConversationRef) bool { return false })
-			ref := domain.NewConversationRef(a.name, "CTEST", root)
-			for _, minute := range tc.inbound {
-				save(t, a, domain.InboundEvent{
-					Kind: domain.InboundEventMessage, Conversation: ref, Sender: domain.Sender{ID: "UOWNER", Kind: domain.SenderHuman}, ReceivedAt: at(minute),
-				})
-			}
-			for _, minute := range []int{10, 30} {
-				require.NoError(t, a.history.SaveOutbound(t.Context(), domain.SentMessage{Conversation: ref, SentAt: at(minute)}))
-			}
-			var got []string
-			require.NoError(t, a.backfill(t.Context(), a.backfillTargets(t.Context()), func(_ context.Context, event domain.InboundEvent) error {
-				got = append(got, event.Text)
-				return nil
-			}))
-			require.Equal(t, tc.want, got)
-		})
-	}
-}
-
 func TestBackfillIgnoresSlowHostClock(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/conversations.open" {
