@@ -4,7 +4,7 @@
 
 A lightweight wrapper that lets your coding agent live in your chat and learn by itself.
 
-Instead of a separate agent per channel, noctiluca brings one agent to Slack, Discord, and more, so it knows every conversation you have with it. Each night, it updates its own memory from your corrections.
+Bring Claude Code, Codex, FreeHand, agy, or OpenCode to Slack, Discord, and more. One agent shares the context of all your conversations. Each night, it updates its own memory from your corrections.
 
 For details, read the [docs](https://noctiluca.toki317.dev), starting with [Design](https://noctiluca.toki317.dev/design.html) and [Quickstart](https://noctiluca.toki317.dev/quickstart.html).
 

@@ -11,7 +11,7 @@ messaging:
         env: SLACK_BOT_TOKEN
     trust: {}  # only you start turns. Without trust, anyone can
 model:
-  type: claude  # or codex, freehand, agy, pi
+  type: claude  # or codex, freehand, agy, opencode, pi
   command:
     - claude
     - --strict-mcp-config  # without your own MCP servers
