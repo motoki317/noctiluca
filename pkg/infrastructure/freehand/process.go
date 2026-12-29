@@ -21,9 +21,9 @@ func (s *session) command(ctx context.Context, args ...string) (*exec.Cmd, *outp
 	// FreeHand handles SIGINT by closing open tool calls in the transcript.
 	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
 	cmd.WaitDelay = processWaitDelay
-	stderr := &output.Tail{Bearer: s.hub.BearerToken}
-	cmd.Stderr = stderr
-	return cmd, stderr
+	var stderr output.Tail
+	stderr.CaptureStderr(cmd, s.hub.BearerToken)
+	return cmd, &stderr
 }
 
 func waitCommand(cmd *exec.Cmd) error {

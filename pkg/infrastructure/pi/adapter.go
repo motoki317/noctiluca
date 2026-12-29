@@ -71,9 +71,8 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 	cmd.Env = c.ToolHub.AppendEnv(cmd.Environ())
 	cmd.ExtraFiles = []*os.File{prompt}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stderr := &output.Tail{Bearer: c.ToolHub.BearerToken}
-	cmd.Stderr = stderr
-	cmd.WaitDelay = 250 * time.Millisecond
+	var stderr output.Tail
+	stderr.CaptureStderr(cmd, credentials(c.ToolHub.BearerToken)...)
 	stdout, out, err := os.Pipe()
 	if err != nil {
 		return nil, err
@@ -95,7 +94,7 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 	s := &session{ctx: life, cancel: cancel, id: id, bearer: c.ToolHub.BearerToken, onCompact: c.OnCompactionDone,
 		events: make(chan domain.ModelEvent, 64), wake: make(chan struct{}, 1), done: make(chan struct{})}
 	ready := make(chan error, 1)
-	go s.run(cmd, stdin, stdout, stderr, ready)
+	go s.run(cmd, stdin, stdout, &stderr, ready)
 	select {
 	case err = <-ready:
 	case <-ctx.Done():
@@ -123,7 +122,7 @@ func (s *session) run(cmd *exec.Cmd, stdin io.WriteCloser, stdout *os.File, stde
 		err := cmd.Wait()
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		if err != nil {
-			slog.WarnContext(s.ctx, "Pi exited", "error", err, "stderr", s.redact(stderr.String()))
+			slog.WarnContext(s.ctx, "Pi exited", "error", err, "stderr", stderr.String())
 		}
 		// Detached shells can inherit the pipe. Allow final acknowledgements to drain first.
 		_ = stdout.SetReadDeadline(time.Now().Add(time.Second))

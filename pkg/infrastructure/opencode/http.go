@@ -23,11 +23,12 @@ type server struct {
 	exited                         chan struct{}
 }
 
+func (s *server) credentials() []string {
+	return []string{s.bearer, s.password, os.Getenv("OPENCODE_API_KEY")}
+}
+
 func (s *server) redact(text string) string {
-	for _, secret := range []string{s.bearer, s.password, os.Getenv("OPENCODE_API_KEY")} {
-		text = output.Redact(text, secret)
-	}
-	return text
+	return output.Redact(text, s.credentials()...)
 }
 
 var client = http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -63,9 +64,9 @@ func (s *server) request(ctx context.Context, path string, body any) (io.ReadClo
 			_, _ = io.Copy(io.Discard, res.Body)
 			return nil, errMissing
 		}
-		tail := output.Tail{Bearer: s.bearer}
+		tail := output.Tail{Secrets: s.credentials()}
 		_, _ = io.Copy(&tail, res.Body)
-		slog.WarnContext(ctx, "OpenCode request failed", "status", res.StatusCode, "body", s.redact(tail.String()))
+		slog.WarnContext(ctx, "OpenCode request failed", "status", res.StatusCode, "body", tail.String())
 		return nil, fmt.Errorf("opencode: HTTP %d", res.StatusCode)
 	}
 	return res.Body, nil

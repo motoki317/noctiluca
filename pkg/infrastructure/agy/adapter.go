@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -44,7 +45,8 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		return nil, fmt.Errorf("write agy worker: %w", err)
 	}
 	args := []string{"--process-per-session", "--add-dir", workerDir}
-	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub)
+	var stderr output.Tail
+	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub, &stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -57,6 +59,7 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		close(w.closeSent)
 		w.cancel()
 		<-w.done
+		stderr.WarnStartup(ctx, "agy")
 		return nil, err
 	}
 	return newSession(ctx, w, id, c.OnCompactionDone), nil
@@ -87,7 +90,7 @@ func writeWorker() (string, error) {
 func (a *adapter) open(ctx context.Context, w *wire, c domain.ModelSessionConfig) (string, error) {
 	var init initializeResult
 	if err := w.call(ctx, "initialize", object{"protocolVersion": 1, "clientCapabilities": object{}}, &init); err != nil {
-		return "", fmt.Errorf("initialize %q: command must start an ACP server (agy acp): %w", a.command, err)
+		return "", fmt.Errorf("initialize %q: command must start an ACP server (agy acp): %w; check noctiluca's log", a.command, err)
 	}
 	if err := init.check(ctx); err != nil {
 		return "", err

@@ -45,8 +45,12 @@ func (f *frame) decode(data []byte) bool {
 	return f.Type != "message_start" && f.Type != "message_end" || json.Unmarshal(envelope.Message, &f.Message) == nil
 }
 
+func credentials(bearer string) []string {
+	return []string{bearer, os.Getenv("OPENCODE_API_KEY")}
+}
+
 func (s *session) redact(text string) string {
-	return output.Redact(output.Redact(text, s.bearer), os.Getenv("OPENCODE_API_KEY"))
+	return output.Redact(text, credentials(s.bearer)...)
 }
 
 func (s *session) handle(f frame) {

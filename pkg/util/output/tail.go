@@ -1,20 +1,45 @@
 package output
 
-import "strings"
+import (
+	"context"
+	"log/slog"
+	"os/exec"
+	"strings"
+	"time"
+)
 
-func Redact(text, bearer string) string {
-	if bearer == "" {
-		return text
+func Redact(text string, secrets ...string) string {
+	for _, secret := range secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, "[redacted]")
+		}
 	}
-	return strings.ReplaceAll(text, bearer, "[redacted]")
+	return text
 }
 
 const Limit = 4096
 
 type Tail struct {
-	Bearer string
-	Cut    bool
-	data   []byte
+	Secrets []string
+	Cut     bool
+	data    []byte
+}
+
+func (t *Tail) CaptureStderr(cmd *exec.Cmd, secrets ...string) {
+	t.Secrets = secrets
+	cmd.Stderr = t
+	if cmd.WaitDelay == 0 {
+		cmd.WaitDelay = 250 * time.Millisecond
+	}
+}
+
+func (t *Tail) WarnStartup(ctx context.Context, cli string) {
+	if ctx.Err() != nil {
+		return
+	}
+	if text := strings.TrimSpace(t.String()); text != "" {
+		slog.WarnContext(ctx, "CLI startup failed", "cli", cli, "stderr", text)
+	}
 }
 
 func (t *Tail) Write(p []byte) (int, error) {
@@ -22,7 +47,10 @@ func (t *Tail) Write(p []byte) (int, error) {
 	if len(t.data)+n > Limit {
 		t.Cut = true
 	}
-	limit := Limit + len(t.Bearer)
+	limit := Limit
+	for _, secret := range t.Secrets {
+		limit = max(limit, Limit+len(secret))
+	}
 	if len(p) >= limit {
 		t.data = append(t.data[:0], p[len(p)-limit:]...)
 	} else {
@@ -38,11 +66,14 @@ func (t *Tail) Write(p []byte) (int, error) {
 func (t *Tail) String() string {
 	text := string(t.data)
 	start := max(0, len(text)-Limit)
-	if start > 0 && t.Bearer != "" {
-		end := min(len(text), start+len(t.Bearer)-1)
-		if match := strings.LastIndex(text[:end], t.Bearer); match >= 0 && match+len(t.Bearer) > start {
+	for _, secret := range t.Secrets {
+		if start == 0 || secret == "" {
+			continue
+		}
+		end := min(len(text), start+len(secret)-1)
+		if match := strings.LastIndex(text[:end], secret); match >= 0 && match+len(secret) > start {
 			start = match
 		}
 	}
-	return Redact(text[start:], t.Bearer)
+	return Redact(text[start:], t.Secrets...)
 }

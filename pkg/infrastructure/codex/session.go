@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -163,6 +164,9 @@ func (s *session) loop() error {
 		case <-s.wake:
 		case f, ok := <-s.frames:
 			if !ok {
+				if s.readErr == errExited {
+					return fmt.Errorf("%w; check `codex login status`", errExited)
+				}
 				return s.readErr
 			}
 			if interrupt != "" && f.Method == "" && string(f.ID) == interrupt {

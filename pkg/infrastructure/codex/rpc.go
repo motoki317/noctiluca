@@ -21,6 +21,8 @@ import (
 	"github.com/motoki317/noctiluca/pkg/util/output"
 )
 
+var errExited = errors.New("codex app-server exited unexpectedly")
+
 type object = map[string]any
 
 type frame struct {
@@ -37,7 +39,7 @@ type rpcError struct {
 
 func (e *rpcError) Error() string { return fmt.Sprintf("codex RPC error %d", e.Code) }
 
-func startSession(ctx context.Context, a *adapter, c domain.ModelSessionConfig) (*session, error) {
+func startSession(ctx context.Context, a *adapter, c domain.ModelSessionConfig, stderr *output.Tail) (*session, error) {
 	cmd := exec.Command(a.command[0], a.command[1:]...)
 	cmd.Dir = c.Workdir
 	cmd.Env = c.ToolHub.AppendEnv(cmd.Environ())
@@ -48,6 +50,7 @@ func startSession(ctx context.Context, a *adapter, c domain.ModelSessionConfig) 
 	}
 	defer out.Close()
 	cmd.Stdout = out
+	stderr.CaptureStderr(cmd, credentials(c.ToolHub.BearerToken)...)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		stdout.Close()
@@ -94,11 +97,12 @@ func startSession(ctx context.Context, a *adapter, c domain.ModelSessionConfig) 
 	return s, nil
 }
 
+func credentials(bearer string) []string {
+	return []string{bearer, os.Getenv("CODEX_ACCESS_TOKEN"), os.Getenv("OPENAI_API_KEY")}
+}
+
 func (s *session) redact(text string) string {
-	for _, secret := range []string{s.bearer, os.Getenv("CODEX_ACCESS_TOKEN"), os.Getenv("OPENAI_API_KEY")} {
-		text = output.Redact(text, secret)
-	}
-	return text
+	return output.Redact(text, credentials(s.bearer)...)
 }
 
 func (s *session) read(stdout io.Reader) {
@@ -120,7 +124,7 @@ func (s *session) read(stdout io.Reader) {
 			return
 		}
 	}
-	s.readErr = errors.New("codex app-server exited unexpectedly; check `codex login status`")
+	s.readErr = errExited
 	if scan.Err() != nil {
 		s.readErr = fmt.Errorf("read codex stream: %w", scan.Err())
 	}
