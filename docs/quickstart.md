@@ -20,40 +20,23 @@ Save this as `config.yaml`. Replace `U_OWNER_ID` with your Slack member ID (your
 
 ## 3. Set the tokens
 
+Run `claude setup-token` on any machine with Claude Code, and sign in with the URL that it prints. If you do not have Claude Code, [install it](configuration.md#auto-install) first.
+
 ```sh
 touch environment && chmod 600 environment
 ```
 
-Put the Slack tokens in `environment`:
+Put the three tokens in `environment`:
 
 ```ini
 SLACK_APP_TOKEN=xapp-…
 SLACK_BOT_TOKEN=xoxb-…
+CLAUDE_CODE_OAUTH_TOKEN=…
 ```
-
-Install Claude Code and sign in with the URL that it prints:
-
-::: code-group
-
-```sh [Docker]
-docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
-  -v ~/.config/noctiluca:/home/noctiluca \
-  ghcr.io/motoki317/noctiluca bash -c 'noctiluca install && claude setup-token'
-# Add the token to environment as CLAUDE_CODE_OAUTH_TOKEN=<token>
-```
-
-```sh [Binary]
-# Requires Git, Bash, curl and ~/.local/bin on PATH
-mkdir -p ~/.local/bin
-# Or linux_arm64, darwin_arm64
-curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
-  | tar -xz -C ~/.local/bin noctiluca
-noctiluca install && claude auth login
-```
-
-:::
 
 ## 4. Run
+
+If Claude Code is missing where noctiluca runs, noctiluca installs it at startup.
 
 ::: code-group
 
@@ -64,6 +47,11 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
 ```
 
 ```sh [Binary]
+# Requires Git, Bash, curl and ~/.local/bin on PATH
+mkdir -p ~/.local/bin
+# Or linux_arm64, darwin_arm64
+curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
+  | tar -xz -C ~/.local/bin noctiluca
 (set -ae; . ./environment; exec noctiluca run)
 ```
 

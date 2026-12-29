@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,27 +58,23 @@ func TestModelAutoInstall(t *testing.T) {
 	}
 }
 
-func TestInstallWithWrapper(t *testing.T) {
+func TestInstalledModelCLIPath(t *testing.T) {
 	file := fakeCLI(t)
+	require.NoError(t, exec.Command("bash", "-c", modelCLIs["test"].Install).Run())
 	path := os.Getenv("PATH")
+	config, err := loadConfig(writeConfig(t, "model: {type: test, command: [sh], auto_install: false}"))
+	require.NoError(t, err)
+	find := func() string {
+		t.Helper()
+		require.NoError(t, ensureModelCLI(t.Context(), config))
+		found, err := exec.LookPath("test-model")
+		require.NoError(t, err)
+		return found
+	}
+	require.Equal(t, file, find())
+
 	first := filepath.Join(t.TempDir(), "test-model")
 	require.NoError(t, os.WriteFile(first, nil, 0700))
 	t.Setenv("PATH", filepath.Dir(first)+":"+path)
-	const model = "model: {type: test, command: [sh], auto_install: false}"
-	config := writeConfig(t, model+"\nmessaging: unfinished")
-	var out bytes.Buffer
-	cmd := newRootCommand()
-	cmd.SetOut(&out)
-	cmd.SetArgs([]string{"-c", config, "install"})
-	require.NoError(t, cmd.Execute())
-	require.Equal(t, first+"\n", out.String())
-	require.FileExists(t, file)
-
-	t.Setenv("PATH", path)
-	c, err := loadConfig(writeConfig(t, model))
-	require.NoError(t, err)
-	require.NoError(t, ensureModelCLI(t.Context(), c))
-	found, err := exec.LookPath("test-model")
-	require.NoError(t, err)
-	require.Equal(t, file, found)
+	require.Equal(t, first, find())
 }

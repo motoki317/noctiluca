@@ -29,9 +29,20 @@ Without `--config`, every command reads `config.yaml` in the current directory. 
 
 ## Install the model CLI {#auto-install}
 
-`noctiluca run` appends the CLI's install directory to `PATH`, even for a wrapper. A CLI already on `PATH` takes precedence.
+With the default settings, `noctiluca run` installs the latest version of the model CLI if it cannot find the CLI on `PATH`. noctiluca never updates an installed CLI.
 
-If the CLI is missing, the boolean `model.auto_install` controls whether `run` downloads and runs the vendor's installer:
+To install the CLI yourself, for example to sign in before the first start, follow its link. To update it, run its command, and then restart noctiluca:
+
+| CLI | Update |
+|---|---|
+| [Claude Code](https://code.claude.com/docs/en/setup) | `claude update` |
+| [Codex](https://github.com/openai/codex#quickstart) | `codex update` |
+| [FreeHand](https://github.com/microsoft/FreeHand#install) | `freehand update` |
+| [agy](https://antigravity.google/docs/getting-started/?tab=cli) | `agy update` |
+| [OpenCode](https://opencode.ai/docs/) | `opencode upgrade` |
+| [Pi](https://github.com/earendil-works/pi#readme) | `pi update`, or `rm ~/.local/bin/pi` if noctiluca installed it |
+
+The boolean `model.auto_install` controls whether `run` installs a missing CLI:
 
 | `auto_install` | When to install |
 |---|---|
@@ -39,13 +50,7 @@ If the CLI is missing, the boolean `model.auto_install` controls whether `run` d
 | `true` | Even if `model.command` starts with a wrapper |
 | `false` | Never |
 
-To install before signing in or to update, run:
-
-```sh
-noctiluca --config ~/.config/noctiluca/config.yaml install
-```
-
-`install` needs only the `model` block. It always runs the installer, regardless of `auto_install`, and prints the first matching CLI on `PATH`. It never installs a wrapper.
+Before it looks for the CLI, `run` appends the CLI's install directory to `PATH`, even for a wrapper. A CLI already on `PATH` takes precedence.
 
 ## Tokens
 

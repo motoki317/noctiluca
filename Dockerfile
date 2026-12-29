@@ -32,6 +32,7 @@ LABEL org.opencontainers.image.source=https://github.com/motoki317/noctiluca \
       org.opencontainers.image.revision=$REVISION
 USER noctiluca
 WORKDIR /home/noctiluca
-ENV PATH=/home/noctiluca/.local/bin:$PATH
+# The directories that the model CLI installers use.
+ENV PATH=/home/noctiluca/.local/bin:/home/noctiluca/.opencode/bin:$PATH
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["noctiluca", "run"]

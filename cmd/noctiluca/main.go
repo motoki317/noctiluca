@@ -60,28 +60,6 @@ func newRootCommand() *cobra.Command {
 			return app.Start(ctx)
 		},
 	}, &cobra.Command{
-		Use:   "install",
-		Short: "Install or update the configured model CLI",
-		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			config, err := loadConfigFile(configPath, true)
-			if err != nil {
-				return err
-			}
-			cli, err := modelCLIOnPath(config.Model.Type)
-			if err != nil {
-				return err
-			}
-			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
-			defer stop()
-			path, err := installModelCLI(ctx, cli)
-			if err != nil {
-				return err
-			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), path)
-			return err
-		},
-	}, &cobra.Command{
 		Use:   "check-config",
 		Short: "Check the config without starting noctiluca",
 		Args:  cobra.NoArgs,
