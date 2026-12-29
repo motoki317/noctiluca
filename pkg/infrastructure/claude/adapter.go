@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -39,10 +40,18 @@ func New(command []string) domain.ModelAdapter {
 
 func (*adapter) CanCompact() bool { return true }
 
+func credentials(hub domain.MCPEndpoint) []string {
+	return []string{hub.BearerToken, os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"), os.Getenv("ANTHROPIC_API_KEY"), os.Getenv("ANTHROPIC_AUTH_TOKEN")}
+}
+
 func childEnv(hub domain.MCPEndpoint) []string {
 	return hub.AppendEnv(slices.DeleteFunc(os.Environ(), func(entry string) bool {
 		return strings.HasPrefix(entry, "CLAUDECODE=")
 	}))
+}
+
+func (e *initializationExit) missing(token string) bool {
+	return e != nil && token != "" && slices.Contains(e.messages, "No conversation found with session ID: "+token)
 }
 
 func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {
@@ -59,7 +68,9 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		}
 		return err
 	}
-	output, err := version.Output()
+	var stderr output.Tail
+	stderr.CaptureStderr(version, credentials(config.ToolHub)...)
+	versionText, err := version.Output()
 	if version.Process != nil {
 		_ = syscall.Kill(-version.Process.Pid, syscall.SIGKILL)
 	}
@@ -67,9 +78,10 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return nil, errors.New("check claude version failed")
+		stderr.WarnStartup(ctx, "claude")
+		return nil, errors.New("check claude version failed; check noctiluca's log")
 	}
-	if err := checkVersion(ctx, string(output)); err != nil {
+	if err := checkVersion(ctx, string(versionText)); err != nil {
 		return nil, err
 	}
 	args := []string{"--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -86,7 +98,7 @@ func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (d
 	s, err := startSession(ctx, a.command[0], slices.Concat(a.command[1:], args), config)
 	if err != nil {
 		var exited *initializationExit
-		if config.ResumeToken != "" && errors.As(err, &exited) && slices.Contains(exited.messages, "No conversation found with session ID: "+config.ResumeToken) {
+		if errors.As(err, &exited) && exited.missing(config.ResumeToken) {
 			slog.WarnContext(ctx, "Claude conversation is unavailable; starting a fresh session")
 			config.ResumeToken = ""
 			return a.Open(ctx, config)

@@ -150,7 +150,7 @@ func (w *Watcher) run(lifetime context.Context, pending domain.Watch) (json.RawM
 	cmd.Cancel = kill
 	// A descendant must not keep output pipes open after the command exits.
 	cmd.WaitDelay = 100 * time.Millisecond
-	tail := &output.Tail{Bearer: grant.BearerToken}
+	tail := &output.Tail{Secrets: []string{grant.BearerToken}}
 	cmd.Stdout = tail
 	cmd.Stderr = tail
 	if err := cmd.Start(); err != nil {

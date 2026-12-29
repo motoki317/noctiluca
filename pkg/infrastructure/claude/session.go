@@ -20,6 +20,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -32,7 +33,7 @@ type initializationExit struct{ messages []string }
 func (e *initializationExit) Error() string {
 	detail := strings.Join(e.messages, "; ")
 	if detail == "" {
-		detail = authRemedy
+		detail = "check noctiluca's log, then " + authRemedy
 	}
 	return "claude exited before initialization: " + detail
 }
@@ -60,7 +61,8 @@ type session struct {
 	compactFailed    bool
 	contextTokens    int
 
-	initErr *initializationExit
+	initialized bool
+	initErr     *initializationExit
 }
 
 func startSession(ctx context.Context, executable string, args []string, config domain.ModelSessionConfig) (*session, error) {
@@ -79,31 +81,31 @@ func startSession(ctx context.Context, executable string, args []string, config 
 	cmd.Dir, cmd.Env = config.Workdir, childEnv(config.ToolHub)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	s.cmd = cmd
-	input, output, err := os.Pipe()
+	stdinReader, stdinWriter, err := os.Pipe()
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("create claude stdin: %w", err)
 	}
-	s.stdin, cmd.Stdin = output, input
+	s.stdin, cmd.Stdin = stdinWriter, stdinReader
 	stdout, stdoutWriter, err := os.Pipe()
 	if err != nil {
 		cancel()
-		_ = input.Close()
-		_ = output.Close()
+		_ = stdinReader.Close()
+		_ = stdinWriter.Close()
 		return nil, fmt.Errorf("create claude stdout: %w", err)
 	}
 	cmd.Stdout = stdoutWriter
-	// Nil stderr uses the null device, with no copier waiting on descendants.
-	// Raw stderr can contain credentials or tool output, so it never reaches logs.
+	var stderr output.Tail
+	stderr.CaptureStderr(cmd, credentials(config.ToolHub)...)
 	if err := cmd.Start(); err != nil {
 		cancel()
-		_ = input.Close()
-		_ = output.Close()
+		_ = stdinReader.Close()
+		_ = stdinWriter.Close()
 		_ = stdout.Close()
 		_ = stdoutWriter.Close()
 		return nil, errors.New("start claude failed")
 	}
-	_ = input.Close()
+	_ = stdinReader.Close()
 	_ = stdoutWriter.Close()
 	go func() {
 		_ = cmd.Wait()
@@ -136,6 +138,10 @@ func startSession(ctx context.Context, executable string, args []string, config 
 		} else if s.initErr != nil {
 			err = s.initErr
 		}
+		// Logging stderr after initialization can expose private tool output.
+		if !s.initialized && !s.initErr.missing(config.ResumeToken) {
+			stderr.WarnStartup(ctx, "claude")
+		}
 		return nil, fmt.Errorf("initialize claude: %w", err)
 	}
 	return s, nil
@@ -163,7 +169,6 @@ func (s *session) read(stdout io.ReadCloser, bearer string) {
 	scan := bufio.NewScanner(stdout)
 	scan.Buffer(make([]byte, 64<<10), maxFrameSize)
 	var readErr error
-	initialized := false
 	// Read to EOF even after a close, because unread frames can hold a startup error or report started inputs.
 	for scan.Scan() {
 		if len(scan.Bytes()) == 0 {
@@ -188,14 +193,14 @@ func (s *session) read(stdout io.ReadCloser, bearer string) {
 			if f.Response.Subtype != "success" {
 				err = errors.New("claude rejected initialization")
 			} else {
-				initialized = true
+				s.initialized = true
 			}
 			select {
 			case s.ready <- err:
 			default:
 			}
 		}
-		if !initialized && f.failedResult() {
+		if !s.initialized && f.failedResult() {
 			s.initErr = &initializationExit{messages: f.Errors}
 		}
 		if f.Type == "control_request" {

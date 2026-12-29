@@ -19,6 +19,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -36,8 +37,8 @@ type adapter struct {
 func New(command []string, name string) domain.ModelAdapter { return &adapter{command, name} }
 func (*adapter) CanCompact() bool                           { return true }
 
-func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain.ModelSession, error) {
-	ctx, cancel := context.WithCancel(ctx)
+func (a *adapter) Open(parent context.Context, c domain.ModelSessionConfig) (domain.ModelSession, error) {
+	ctx, cancel := context.WithCancel(parent)
 	s := &session{
 		ctx: ctx, cancel: cancel,
 		wake: make(chan struct{}, 1), done: make(chan struct{}), events: make(chan domain.ModelEvent, 64),
@@ -48,7 +49,8 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 	defer stop()
 	abort := context.AfterFunc(initCtx, cancel)
 	var stream *bufio.Scanner
-	err := s.start(ctx, a.command, c)
+	var stderr output.Tail
+	err := s.start(ctx, a.command, c, &stderr)
 	if err == nil {
 		stream, err = s.open(initCtx, c.ResumeToken, a.name)
 	}
@@ -59,6 +61,8 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		cancel()
 		if s.exited != nil {
 			<-s.exited
+			stderr.WarnStartup(parent, "opencode")
+			err = fmt.Errorf("%w; check noctiluca's log", err)
 		}
 		return nil, err
 	}
@@ -82,7 +86,7 @@ func configContent() (string, error) {
 	return string(data), err
 }
 
-func (s *server) start(ctx context.Context, command []string, c domain.ModelSessionConfig) error {
+func (s *server) start(ctx context.Context, command []string, c domain.ModelSessionConfig, stderr *output.Tail) error {
 	content, err := configContent()
 	if err != nil {
 		return err
@@ -111,6 +115,7 @@ func (s *server) start(ctx context.Context, command []string, c domain.ModelSess
 	cmd.Stdout = out
 	cmd.Cancel = stdin.Close
 	cmd.WaitDelay = 2 * time.Second
+	stderr.CaptureStderr(cmd, s.credentials()...)
 	if err := cmd.Start(); err != nil {
 		stdout.Close()
 		stdin.Close()

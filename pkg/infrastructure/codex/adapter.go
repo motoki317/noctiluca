@@ -11,11 +11,13 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -40,7 +42,8 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		return nil, err
 	}
 	c.Workdir = dir
-	s, err := startSession(ctx, a, c)
+	var stderr output.Tail
+	s, err := startSession(ctx, a, c, &stderr)
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +57,10 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain
 		s.cancel()
 		s.stdin.Close()
 		<-s.exited
+		stderr.WarnStartup(ctx, "codex")
+		if errors.Is(err, errExited) || errors.Is(err, syscall.EPIPE) {
+			err = fmt.Errorf("%w; check noctiluca's log, then `codex login status`", err)
+		}
 		return nil, err
 	}
 	go s.run()

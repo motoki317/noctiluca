@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 )
 
@@ -64,7 +65,7 @@ type wire struct {
 	done      chan struct{}
 }
 
-func spawn(ctx context.Context, command, args []string, dir string, hub domain.MCPEndpoint) (*wire, error) {
+func spawn(ctx context.Context, command, args []string, dir string, hub domain.MCPEndpoint, stderr *output.Tail) (*wire, error) {
 	cmd := exec.Command(command[0], slices.Concat(command[1:], args)...)
 	cmd.Dir = dir
 	cmd.Env = hub.AppendEnv(cmd.Environ())
@@ -75,6 +76,7 @@ func spawn(ctx context.Context, command, args []string, dir string, hub domain.M
 	}
 	defer out.Close()
 	cmd.Stdout = out
+	stderr.CaptureStderr(cmd, hub.BearerToken, os.Getenv("GEMINI_API_KEY"), os.Getenv("GOOGLE_API_KEY"))
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		stdout.Close()
