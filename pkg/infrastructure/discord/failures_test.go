@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -157,4 +159,24 @@ func TestBackfillSkipsFailedMessage(t *testing.T) {
 		return nil
 	}))
 	assert.Equal(t, []string{"chat:m:599", "chat:m:601", "chat:e:601:" + edited.Format(time.RFC3339Nano)}, keys)
+}
+
+func TestToolFormError(t *testing.T) {
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(`{"code":50035,"message":"Invalid Form Body","errors":{ "content": "` + strings.Repeat("界", 200) + `" }}`))
+		return true
+	})
+	_, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
+	const prefix = `50035 Invalid Form Body {"content":"`
+	require.EqualError(t, err, "send Discord message failed: Discord HTTP 400: "+prefix+strings.Repeat("界", 200-len(prefix)))
+}
+
+func TestToolNetworkError(t *testing.T) {
+	a := testAdapter(t, Config{}, nil)
+	a.api.HTTPClient().Transport = &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	}}
+	_, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
+	require.EqualError(t, err, "send Discord message failed: dial tcp: connection refused")
 }

@@ -66,6 +66,9 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			result, err := handler(ctx, in)
 			if err != nil {
+				if failure, ok := errors.AsType[*lookupError](err); ok && failure.toolMessage != "" {
+					return nil, fmt.Errorf("%w: %.200s", err, failure.toolMessage)
+				}
 				return nil, err
 			}
 			return json.Marshal(result)
