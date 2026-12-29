@@ -67,7 +67,7 @@ func TestSlowFileTransfer(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "file.bin")
 				if mode == "upload" {
 					require.NoError(t, os.WriteFile(path, make([]byte, 1<<20), 0600))
-					_, err = callTool(t, a, "send", map[string]string{"channel": "400", "path": path})
+					_, err = callTool(t, a, "send", map[string]any{"channel": "400", "paths": []string{path}})
 					require.NoError(t, err)
 					return
 				}

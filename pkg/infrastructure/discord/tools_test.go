@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -223,7 +224,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	assert.JSONEq(t, `{"channel_name":"room","ids":["800"]}`, string(raw))
 	before := len(paths)
 	_, err = callTool(t, a, "send", map[string]string{"channel": "400"})
-	require.EqualError(t, err, "send requires text or path")
+	require.EqualError(t, err, "send requires text or paths")
 	require.Len(t, paths, before)
 	sent, err := a.history.ListOutbound(t.Context(), "chat:400:", 10)
 	require.NoError(t, err)
@@ -413,12 +414,12 @@ func TestFiles(t *testing.T) {
 	_, err = callTool(t, a, "download_file", in)
 	require.Error(t, err)
 	for _, tc := range []struct {
-		args       map[string]string
+		args       map[string]any
 		ref        string
 		attachment string
 	}{
-		{map[string]string{"channel": "400", "path": path}, "chat:400:", "chat:400:800:701"},
-		{map[string]string{"channel": "400", "thread": "300", "path": path, "text": "<@200|reader>"}, "chat:400:300", "chat:300:800:701"},
+		{map[string]any{"channel": "400", "paths": []string{path}}, "chat:400:", "chat:400:800:701"},
+		{map[string]any{"channel": "400", "thread": "300", "paths": []string{path}, "text": "<@200|reader>"}, "chat:400:300", "chat:300:800:701"},
 	} {
 		raw, err := callTool(t, a, "send", tc.args)
 		require.NoError(t, err)
@@ -430,7 +431,7 @@ func TestFiles(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal(raw, &result))
 		assert.Equal(t, "room", result.ChannelName)
-		if tc.args["thread"] != "" {
+		if tc.args["thread"] != nil {
 			assert.Equal(t, "Topic", result.ThreadName)
 		}
 		assert.Equal(t, []string{"800"}, result.IDs)
@@ -440,12 +441,10 @@ func TestFiles(t *testing.T) {
 		require.Len(t, sent, 1)
 		require.Len(t, sent[0].Message.Attachments, 1)
 		assert.Equal(t, tc.attachment, sent[0].Message.Attachments[0].Ref)
-		if tc.args["text"] != "" {
+		if tc.args["text"] != nil {
 			assert.Equal(t, "<@200>", sent[0].Message.Text)
 		}
 	}
-	_, err = callTool(t, a, "send", map[string]string{"channel": "400", "path": t.TempDir()})
-	require.ErrorContains(t, err, "regular file")
 }
 
 func TestPermissionAndCancellationErrors(t *testing.T) {
@@ -620,6 +619,10 @@ func TestSendRejectsUncertainNamesBeforePosting(t *testing.T) {
 }
 
 func TestSendParts(t *testing.T) {
+	paths := []string{filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")}
+	for _, path := range paths {
+		require.NoError(t, os.WriteFile(path, []byte(path), 0600))
+	}
 	for _, fail := range []bool{false, true} {
 		var posts []string
 		a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
@@ -627,7 +630,19 @@ func TestSendParts(t *testing.T) {
 				return false
 			}
 			var post sdk.MessageCreate
-			require.NoError(t, json.NewDecoder(r.Body).Decode(&post))
+			if len(posts) == 0 {
+				require.NoError(t, json.NewDecoder(r.Body).Decode(&post))
+			} else {
+				require.NoError(t, r.ParseMultipartForm(1<<20))
+				defer r.MultipartForm.RemoveAll()
+				require.NoError(t, json.Unmarshal([]byte(r.FormValue("payload_json")), &post))
+				require.Len(t, r.MultipartForm.File, 2)
+				for i, path := range paths {
+					headers := r.MultipartForm.File[fmt.Sprintf("files[%d]", i)]
+					require.Len(t, headers, 1)
+					assert.Equal(t, filepath.Base(path), headers[0].Filename)
+				}
+			}
 			posts = append(posts, post.Content)
 			if fail && len(posts) == 2 {
 				w.WriteHeader(403)
@@ -637,8 +652,13 @@ func TestSendParts(t *testing.T) {
 			writeJSON(t, w, message(snowflake.ID(800+len(posts)), 400))
 			return true
 		})
+		for _, invalid := range [][]string{{}, slices.Repeat(paths[:1], 11), {paths[0], t.TempDir()}} {
+			_, err := callTool(t, a, "send", map[string]any{"channel": "400", "paths": invalid, "text": strings.Repeat("x", 2001)})
+			require.Error(t, err)
+			require.Empty(t, posts)
+		}
 		prefix := strings.Repeat("x", 1998)
-		raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": prefix + "<@200|reader>"})
+		raw, err := callTool(t, a, "send", map[string]any{"channel": "400", "paths": paths, "text": prefix + "<@200|reader>"})
 		if fail {
 			require.ErrorContains(t, err, "801")
 		} else {

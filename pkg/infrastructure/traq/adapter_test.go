@@ -341,7 +341,7 @@ func TestSendMentions(t *testing.T) {
 	t.Run("all unknown names before upload", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "file")
 		require.NoError(t, os.WriteFile(path, []byte("file"), 0600))
-		_, err := callTool(t, a, "send", map[string]string{"channel": "channel", "text": "＠missing @aliceさん @SysAdさん @アリス", "path": path})
+		_, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "＠missing @aliceさん @SysAdさん @アリス", "paths": []string{path}})
 		require.ErrorContains(t, err, "＠missing")
 		require.ErrorContains(t, err, "@SysAdさん")
 		require.ErrorContains(t, err, "@アリス")
@@ -375,11 +375,10 @@ func TestFileTransfer(t *testing.T) {
 			file, header, err := r.FormFile("file")
 			require.NoError(t, err)
 			defer file.Close()
-			require.Equal(t, "upload.bin", header.Filename)
 			bytes, err := io.ReadAll(file)
 			require.NoError(t, err)
 			require.Equal(t, content, bytes)
-			respond(t, w, sdk.FileInfo{Id: "file", Name: "upload.bin", Mime: "application/octet-stream"})
+			respond(t, w, sdk.FileInfo{Id: strings.TrimSuffix(header.Filename, ".bin"), Name: header.Filename, Mime: "application/octet-stream"})
 		case "/api/v3/channels/channel/messages":
 			body, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
@@ -398,39 +397,58 @@ func TestFileTransfer(t *testing.T) {
 	require.Equal(t, content, bytes)
 	upload := filepath.Join(t.TempDir(), "upload.bin")
 	require.NoError(t, os.WriteFile(upload, content, 0600))
-	fileURL := a.config.Origin + "/files/file"
-	for _, tc := range []struct {
-		args    map[string]string
-		content string
-	}{
-		{map[string]string{"channel": "channel", "path": upload}, "\n" + fileURL},
-		{map[string]string{"channel": "channel", "path": upload, "text": "caption", "quote_message_id": "root"}, "caption\n" + fileURL + "\n" + a.config.Origin + "/messages/root"},
-	} {
-		start := len(calls)
-		raw, err := callTool(t, a, "send", tc.args)
-		require.NoError(t, err)
-		require.Equal(t, []string{"POST /api/v3/files", "POST /api/v3/channels/channel/messages"}, calls[start:])
-		require.JSONEq(t, fmt.Sprintf(`{"content":%q,"embed":true}`, tc.content), string(posted))
-		require.JSONEq(t, fmt.Sprintf(`{"id":"file","channel_name":"#team","message_id":"sent","url":%q}`, fileURL), string(raw))
+	input := map[string]any{"channel": "channel", "paths": []string{upload, path}, "text": "caption", "quote_message_id": "root"}
+	raw, err := callTool(t, a, "send", input)
+	require.NoError(t, err)
+	require.Equal(t, []string{"POST /api/v3/files", "POST /api/v3/files", "POST /api/v3/channels/channel/messages"}, calls)
+	first, second := a.config.Origin+"/files/upload", a.config.Origin+"/files/download"
+	require.JSONEq(t, fmt.Sprintf(`{"content":%q,"embed":true}`, "caption\n"+first+"\n"+second+"\n"+a.config.Origin+"/messages/root"), string(posted))
+	require.JSONEq(t, fmt.Sprintf(`{"id":"sent","channel_name":"#team","files":[{"id":"upload","url":%q},{"id":"download","url":%q}]}`, first, second), string(raw))
+	history := a.history.(*historyFake).outbound
+	require.Len(t, history, 1)
+	require.Len(t, history[0].Message.Attachments, 2)
+}
+
+func TestSendReportsUploadedFiles(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "report.txt")
+	require.NoError(t, os.WriteFile(path, []byte("report"), 0600))
+	for _, failAt := range []int{2, 3} {
+		calls := 0
+		a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			if calls == failAt {
+				w.WriteHeader(403)
+				return
+			}
+			respond(t, w, sdk.FileInfo{Id: fmt.Sprintf("file%d", calls), Name: "report.txt"})
+		})
+		_, err := callTool(t, a, "send", map[string]any{"channel": "channel", "paths": []string{path, path}})
+		require.ErrorContains(t, err, "403")
+		require.ErrorContains(t, err, "report.txt")
+		require.ErrorContains(t, err, "file1")
+		require.Equal(t, failAt == 3, strings.Contains(err.Error(), "file2"))
+		require.Empty(t, a.history.(*historyFake).outbound)
 	}
-	require.Len(t, a.history.(*historyFake).outbound, 2)
 }
 
 func TestSendRejectsInvalidInputBeforePosting(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "upload.bin")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "upload.bin")
 	require.NoError(t, os.WriteFile(path, []byte{1}, 0600))
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected traQ call: %s %s", r.Method, r.URL)
 		w.WriteHeader(http.StatusBadRequest)
 	})
 	for _, tc := range []struct {
-		args map[string]string
+		args map[string]any
 		want string
 	}{
-		{map[string]string{"channel": "channel"}, "send requires text or path"},
-		{map[string]string{"channel": "channel", "quote_message_id": "root", "text": " "}, "send requires text or path"},
-		{map[string]string{"channel": "channel", "path": " ", "text": "caption"}, "path is required"},
-		{map[string]string{"channel": "channel", "text": strings.Repeat("界", 10000), "path": path}, "traQ messages must be valid UTF-8 and at most 10000 characters, including file and quote URLs"},
+		{map[string]any{"channel": "channel"}, "send requires text or paths"},
+		{map[string]any{"channel": "channel", "quote_message_id": "root", "text": " "}, "send requires text or paths"},
+		{map[string]any{"channel": "channel", "paths": []string{}, "text": "caption"}, "paths must contain 1 to 10 files"},
+		{map[string]any{"channel": "channel", "paths": slices.Repeat([]string{path}, 11)}, "paths must contain 1 to 10 files"},
+		{map[string]any{"channel": "channel", "paths": []string{path, dir}}, dir + ": upload requires a nonempty regular file"},
+		{map[string]any{"channel": "channel", "text": strings.Repeat("界", 9920), "paths": []string{path, path}}, "traQ messages must be valid UTF-8 and at most 10000 characters, including file and quote URLs"},
 	} {
 		raw, err := callTool(t, a, "send", tc.args)
 		require.EqualError(t, err, tc.want)

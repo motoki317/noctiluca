@@ -76,6 +76,8 @@ func (a *adapter) destination(ref domain.ConversationRef) (string, string, error
 	return channel, message, nil
 }
 
+func (a *adapter) fileURL(id string) string { return a.config.Origin + "/files/" + id }
+
 func (a *adapter) messageText(ref domain.ConversationRef, message domain.OutboundMessage) (string, string, error) {
 	channel, quote, err := a.destination(ref)
 	if err != nil {
@@ -86,7 +88,7 @@ func (a *adapter) messageText(ref domain.ConversationRef, message domain.Outboun
 		if !validID(f.Ref) {
 			return "", "", errors.New("file_id must be a bare traQ file ID")
 		}
-		text += "\n" + a.config.Origin + "/files/" + f.Ref
+		text += "\n" + a.fileURL(f.Ref)
 	}
 	if quote != "" {
 		text += "\n" + a.config.Origin + "/messages/" + quote

@@ -19,18 +19,19 @@ import (
 )
 
 type toolInput struct {
-	Channel string `json:"channel"`
-	Thread  string `json:"thread"`
-	Message string `json:"message"`
-	Text    string `json:"text"`
-	Before  string `json:"before"`
-	Limit   int    `json:"limit"`
-	Query   string `json:"query"`
-	Offset  int    `json:"offset"`
-	FileRef string `json:"file_ref"`
-	Path    string `json:"path"`
-	Emoji   string `json:"emoji"`
-	Remove  bool   `json:"remove"`
+	Channel string   `json:"channel"`
+	Thread  string   `json:"thread"`
+	Message string   `json:"message"`
+	Text    string   `json:"text"`
+	Paths   []string `json:"paths"`
+	Before  string   `json:"before"`
+	Limit   int      `json:"limit"`
+	Query   string   `json:"query"`
+	Offset  int      `json:"offset"`
+	FileRef string   `json:"file_ref"`
+	Path    string   `json:"path"`
+	Emoji   string   `json:"emoji"`
+	Remove  bool     `json:"remove"`
 }
 
 func (a *adapter) ToolNotes(ownerDM string) string {
@@ -61,6 +62,9 @@ func (a *adapter) Tools() []domain.Tool {
 			var in toolInput
 			if err := json.Unmarshal(raw, &in); err != nil {
 				return nil, err
+			}
+			if fields["paths"] != nil && (len(in.Paths) == 0 || len(in.Paths) > 10) {
+				return nil, errors.New("paths must contain 1 to 10 files")
 			}
 			for _, id := range []string{in.Channel, in.Thread, in.Message, in.Before} {
 				if id != "" {
