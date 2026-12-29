@@ -4,15 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 )
 
 const authRemedy = "check `claude auth status`; run `claude /login` if the login expired"
-
-var causeIdentifier = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
 type frame struct {
 	Result          string   `json:"result"`
@@ -89,7 +87,7 @@ func (f frame) resultError() error {
 	}
 	var causes []string
 	for _, value := range []string{subtype, f.TerminalReason, f.APIError} {
-		if causeIdentifier.MatchString(value) {
+		if output.IsCauseIdentifier(value) {
 			causes = append(causes, value)
 		}
 	}
@@ -100,7 +98,7 @@ func (f frame) resultError() error {
 	if detail == "" {
 		detail = authRemedy
 	} else if f.APIErrorStatus != nil && *f.APIErrorStatus == 401 ||
-		f.APIErrorStatus == nil && !causeIdentifier.MatchString(f.APIError) && !causeIdentifier.MatchString(subtype) {
+		f.APIErrorStatus == nil && !output.IsCauseIdentifier(f.APIError) && !output.IsCauseIdentifier(subtype) {
 		detail += "; " + authRemedy
 	}
 	return errors.New("claude turn failed: " + detail)

@@ -2,11 +2,9 @@ package freehand
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"slices"
-	"strings"
 	"syscall"
 	"time"
 
@@ -32,13 +30,6 @@ func waitCommand(cmd *exec.Cmd) error {
 	err := cmd.Wait()
 	// Descendants can retain pipes and the tool hub grant after the CLI exits.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	return err
-}
-
-func commandError(err error, stderr *output.Tail) error {
-	if tail := strings.TrimSpace(stderr.String()); tail != "" {
-		return fmt.Errorf("%w: %s", err, tail)
-	}
 	return err
 }
 
