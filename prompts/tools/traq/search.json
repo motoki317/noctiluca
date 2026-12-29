@@ -1,11 +1,11 @@
 {
-  "description": "Search traQ messages by words, in all channels or in one channel.",
+  "description": "Search traQ messages by words, in public channels or one channel.",
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
       "channel": {
-        "description": "Channel UUID. Leave it out to search all channels.",
+        "description": "Channel UUID. Leave it out to search public channels.",
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
       },

@@ -25,6 +25,7 @@ type envelope struct {
 }
 
 type embedded struct {
+	Raw  string `json:"raw"`
 	Type string `json:"type"`
 	ID   string `json:"id"`
 }
@@ -220,11 +221,7 @@ func (a *adapter) dispatch(ctx context.Context, frame envelope, consume func(con
 		if !validID(m.User.ID) {
 			return nil
 		}
-		name := m.User.DisplayName
-		if name == "" {
-			name = m.User.Name
-		}
-		event.Sender = sender(m.User.ID, name, m.User.Bot)
+		event.Sender = sender(m.User.ID, m.User.Name, m.User.DisplayName, m.User.Bot)
 		a.users.Store(m.User.ID, event.Sender)
 		event.MentionsMe = frame.Type == "MENTION_MESSAGE_CREATED" || a.mentions(m.Text, m.Embedded)
 		if strings.HasSuffix(frame.Type, "_UPDATED") {
@@ -263,17 +260,12 @@ func (a *adapter) mentions(text string, entities []embedded) bool {
 		}
 	}
 	// REST returns embedded mentions in content, without the WebSocket's embedded array.
-	for {
-		index := strings.Index(text, "!{")
-		if index < 0 {
-			return false
-		}
-		text = text[index+1:]
-		var entity embedded
-		if err := json.NewDecoder(strings.NewReader(text)).Decode(&entity); err == nil && entity.Type == "user" && entity.ID == a.self {
+	for _, token := range embedPattern.FindAllString(text, -1) {
+		if entity := parseEmbed(token); entity.Type == "user" && entity.ID == a.self {
 			return true
 		}
 	}
+	return false
 }
 
 func (a *adapter) reactionChannel(ctx context.Context, id string) (string, bool, error) {
@@ -329,15 +321,10 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if a.acceptConversation != nil && !a.acceptConversation(ref) {
 			continue
 		}
-		name, ok := a.stamps.Load(stamp.StampId)
-		if !ok {
-			result, response, err := a.api.StampAPI.GetStamp(ctx, stamp.StampId).Execute()
-			if err != nil {
-				a.warnLookup(ctx, "read traQ stamp", apiError("read traQ stamp", response, err), "channel_id", channel, "message_id", body.MessageID, "user_id", stamp.UserId, "stamp_id", stamp.StampId)
-				continue
-			}
-			name = result.Name
-			a.stamps.Store(stamp.StampId, name)
+		name, err := a.stampName(ctx, stamp.StampId)
+		if err != nil {
+			a.warnLookup(ctx, "read traQ stamp", err, "channel_id", channel, "message_id", body.MessageID, "user_id", stamp.UserId, "stamp_id", stamp.StampId)
+			continue
 		}
 		user, err := a.lookupUser(ctx, stamp.UserId)
 		if err != nil {
@@ -347,7 +334,7 @@ func (a *adapter) reactions(ctx context.Context, body payload, consume func(cont
 		if ctx.Err() != nil {
 			return nil
 		}
-		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + stamp.UserId + ":" + stamp.StampId, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: domain.NewConversationRef(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name.(string), Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
+		event := domain.InboundEvent{SourceKey: a.name + ":r:" + body.MessageID + ":" + stamp.UserId + ":" + stamp.StampId, Kind: domain.InboundEventReaction, Conversation: ref, MessageRef: domain.NewConversationRef(a.name, channel, body.MessageID), Direct: direct, Sender: user, Text: prompts.Render("traq-reaction", prompts.TraQReaction{Stamp: name, Message: body.MessageID}), ReceivedAt: stamp.UpdatedAt}
 		if err := consume(ctx, event); err != nil {
 			return err
 		}

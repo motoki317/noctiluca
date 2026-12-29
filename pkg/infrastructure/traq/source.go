@@ -1,7 +1,10 @@
 package traq
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -9,15 +12,15 @@ import (
 	"github.com/motoki317/noctiluca/prompts"
 )
 
-func sender(id, name string, bot bool) domain.Sender {
+func sender(id, name, display string, bot bool) domain.Sender {
 	kind := domain.SenderHuman
 	if bot {
 		kind = domain.SenderBot
 	}
-	if name == "" {
-		name = id
+	if name != "" {
+		display = cmp.Or(display, name) + " (@" + name + ")"
 	}
-	return domain.Sender{ID: id, DisplayName: name, Kind: kind}
+	return domain.Sender{ID: id, DisplayName: cmp.Or(display, id), Kind: kind}
 }
 
 func (a *adapter) displayName(ctx context.Context, id string) string {
@@ -36,11 +39,7 @@ func (a *adapter) lookupUser(ctx context.Context, id string) (domain.Sender, err
 	if err != nil {
 		return domain.Sender{}, apiError("read traQ user", response, err)
 	}
-	name := result.DisplayName
-	if name == "" {
-		name = result.Name
-	}
-	user := sender(id, name, result.Bot)
+	user := sender(id, result.Name, result.DisplayName, result.Bot)
 	a.users.Store(id, user)
 	return user, nil
 }
@@ -70,6 +69,50 @@ func (a *adapter) channelName(ctx context.Context, id string) string {
 	name := "#" + strings.Join(parts, "/")
 	a.channels.Store(id, name)
 	return name
+}
+
+var embedPattern = regexp.MustCompile(`!\{(?:[^{}"\\]|"(?:[^"\\]|\\.)*")*\}`)
+
+func parseEmbed(token string) embedded {
+	var e embedded
+	if json.Unmarshal([]byte(token[1:]), &e) != nil || !validID(e.ID) {
+		return embedded{}
+	}
+	return e
+}
+
+func (a *adapter) RenderText(ctx context.Context, text string) string {
+	return embedPattern.ReplaceAllStringFunc(text, func(token string) string {
+		e := parseEmbed(token)
+		switch e.Type {
+		case "user":
+			if user, err := a.lookupUser(ctx, e.ID); err == nil {
+				return user.DisplayName
+			}
+		case "channel":
+			name := a.channelName(ctx, e.ID)
+			if name == e.ID {
+				name = e.Raw
+			}
+			return name + " (" + e.ID + ")"
+		case "group":
+		default:
+			return token
+		}
+		return cmp.Or(e.Raw, token)
+	})
+}
+
+func (a *adapter) stampName(ctx context.Context, id string) (string, error) {
+	if cached, ok := a.stamps.Load(id); ok {
+		return cached.(string), nil
+	}
+	result, response, err := a.api.StampAPI.GetStamp(ctx, id).Execute()
+	if err != nil {
+		return "", apiError("read traQ stamp", response, err)
+	}
+	a.stamps.Store(id, result.Name)
+	return result.Name, nil
 }
 
 func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, root bool) domain.SourceInfo {

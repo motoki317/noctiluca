@@ -173,10 +173,10 @@ func TestProviders(t *testing.T) {
 	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: domain.NewConversationRef("team", "channel", "root"), MessageRef: domain.NewConversationRef("team", "channel", "message"), Sender: domain.Sender{ID: "owner"}}, true)
 	require.Equal(t, "team: channel=channel message_id=message", info.Location)
 	require.Equal(t, "#parent/child", info.Conversation)
-	require.Equal(t, "Owner", info.Sender)
+	require.Equal(t, "Owner (@owner)", info.Sender)
 	require.Equal(t, "request", info.ThreadText)
 	require.Equal(t, int64(100), info.ThreadAt.Unix())
-	require.Equal(t, "Owner", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: ref, Sender: domain.Sender{ID: "owner"}}, false).Conversation)
+	require.Equal(t, "Owner (@owner)", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: ref, Sender: domain.Sender{ID: "owner"}}, false).Conversation)
 	groups, err := a.UserGroups(t.Context(), []string{"group"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"member"}, groups["group"])
@@ -185,6 +185,8 @@ func ptr[T any](value T) *T { return &value }
 
 func TestToolsReadSendAndReact(t *testing.T) {
 	at := time.Now()
+	found := restMessage("found", "channel", `hello !{"type":"user","id":"human","raw":"@Alice"} !{"type":"channel","id":"channel","raw":"#old"} !{"type":"group","id":"group","raw":"@SysAd"}`, at)
+	found.Stamps = []sdk.MessageStamp{{StampId: "stamp", UserId: "human", Count: 2}, {StampId: "stamp", UserId: "other", Count: 1}}
 	var calls []string
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, r.Method+" "+r.URL.Path)
@@ -200,13 +202,21 @@ func TestToolsReadSendAndReact(t *testing.T) {
 			require.Equal(t, "2", r.URL.Query().Get("offset"))
 			require.Equal(t, "1", r.URL.Query().Get("limit"))
 			require.Equal(t, "desc", r.URL.Query().Get("order"))
-			respond(t, w, []sdk.Message{restMessage("found", "channel", "hello", at)})
+			plain := found
+			plain.Stamps = nil
+			respond(t, w, []sdk.Message{plain})
 		case "/api/v3/messages/found":
-			respond(t, w, restMessage("found", "channel", "hello", at))
+			respond(t, w, found)
 		case "/api/v3/messages":
 			require.Equal(t, "hello", r.URL.Query().Get("word"))
 			require.Equal(t, "channel", r.URL.Query().Get("in"))
-			respond(t, w, sdk.MessageSearchResult{TotalHits: 1, Hits: []sdk.Message{restMessage("found", "channel", "hello", at)}})
+			respond(t, w, sdk.MessageSearchResult{TotalHits: 1, Hits: []sdk.Message{found}})
+		case "/api/v3/users/human":
+			respond(t, w, sdk.UserDetail{Id: "human", Name: "alice", DisplayName: "アリス"})
+		case "/api/v3/channels/channel":
+			respond(t, w, sdk.Channel{Id: "channel", Name: "team"})
+		case "/api/v3/stamps/stamp":
+			respond(t, w, sdk.Stamp{Id: "stamp", Name: "eyes"})
 		case "/api/v3/stamps":
 			respond(t, w, []sdk.StampWithThumbnail{{Id: "stamp", Name: "eyes"}})
 		case "/api/v3/messages/found/stamps/stamp":
@@ -219,19 +229,21 @@ func TestToolsReadSendAndReact(t *testing.T) {
 			w.WriteHeader(500)
 		}
 	})
+	message := fmt.Sprintf(`"id":"found","user":"アリス (@alice)","text":"hello アリス (@alice) #team (channel) @SysAd","time":%q`, at.Local().Format(time.RFC3339))
+	stamped := `{"channel":"channel","channel_name":"#team",` + message + `,"stamps":{"eyes":3}}`
 	for _, tc := range []struct {
-		name     string
-		input    map[string]any
-		contains string
+		name  string
+		input map[string]any
+		want  string
 	}{
-		{"read_history", map[string]any{"channel": "channel", "limit": 1, "offset": 2}, `"next_offset":3`},
-		{"read_message", map[string]any{"message_id": "found"}, `"id":"found"`},
-		{"search", map[string]any{"query": "hello", "channel": "channel"}, `"total":1`},
-		{"react", map[string]any{"message_id": "found", "stamp": ":eyes:"}, `"ok":true`},
+		{"read_history", map[string]any{"channel": "channel", "limit": 1, "offset": 2}, `{"channel_name":"#team","messages":[{` + message + `}],"next_offset":3,"has_more":true}`},
+		{"read_message", map[string]any{"message_id": "found"}, stamped},
+		{"search", map[string]any{"query": "hello", "channel": "channel"}, `{"messages":[` + stamped + `],"total":1,"next_offset":1}`},
+		{"react", map[string]any{"message_id": "found", "stamp": ":eyes:"}, `{"ok":true}`},
 	} {
 		raw, err := callTool(t, a, tc.name, tc.input)
 		require.NoError(t, err)
-		require.Contains(t, string(raw), tc.contains)
+		require.JSONEq(t, tc.want, string(raw))
 	}
 	start := len(calls)
 	raw, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "hi", "quote_message_id": "root"})
