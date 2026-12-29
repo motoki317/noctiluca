@@ -3,8 +3,6 @@ package domain
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/motoki317/noctiluca/prompts"
 )
 
 type SessionKey string
@@ -33,23 +31,11 @@ type ModelSessionConfig struct {
 }
 
 type UserInput struct {
-	ID          int64
-	Text        string
-	Attachments []Attachment
+	ID   int64
+	Text string
 	// SentDuringTurn reports a chat message sent while a turn was running,
 	// unless its header already places it before a later reply.
 	SentDuringTurn bool `json:",omitempty"`
-}
-
-func AppendAttachmentReferences(text string, attachments []Attachment) (string, error) {
-	if len(attachments) == 0 {
-		return text, nil
-	}
-	refs, err := json.Marshal(attachments)
-	if err != nil {
-		return "", err
-	}
-	return text + "\n\n" + prompts.Render("attachments", string(refs)), nil
 }
 
 type ModelEventKind string

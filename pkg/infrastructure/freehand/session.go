@@ -46,10 +46,6 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	if input.SentDuringTurn {
 		text = prompts.Render("freehand-queued", nil) + "\n\n" + text
 	}
-	text, err := domain.AppendAttachmentReferences(text, input.Attachments)
-	if err != nil {
-		return err
-	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

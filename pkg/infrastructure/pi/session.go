@@ -71,10 +71,6 @@ func (s *session) Compact() {
 }
 
 func (s *session) Send(ctx context.Context, in domain.UserInput) error {
-	text, err := domain.AppendAttachmentReferences(in.Text, in.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -87,7 +83,7 @@ func (s *session) Send(ctx context.Context, in domain.UserInput) error {
 	if len(s.queue)+len(s.events) >= cap(s.events) {
 		return errors.New("pi input queue full")
 	}
-	s.queue = append(s.queue, input{in.ID, text})
+	s.queue = append(s.queue, input{in.ID, in.Text})
 	s.notify()
 	return nil
 }

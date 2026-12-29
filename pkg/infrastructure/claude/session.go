@@ -369,12 +369,8 @@ func (s *session) writeLocked(ctx context.Context, value any) error {
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	// Claude CLI wraps mid-turn inputs in its own reminder, so input.SentDuringTurn is unused.
-	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
-	if err != nil {
-		return err
-	}
 	id := uuid.NewString()
-	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": text}, "parent_tool_use_id": nil, "uuid": id}
+	value := map[string]any{"type": "user", "message": map[string]string{"role": "user", "content": input.Text}, "parent_tool_use_id": nil, "uuid": id}
 	if token := s.ResumeToken(); token != "" {
 		value["session_id"] = token
 	}

@@ -74,10 +74,6 @@ func (s *session) notify() {
 }
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
-	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -93,7 +89,7 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	if len(s.pending)+len(s.events)+1 >= cap(s.events) {
 		return errors.New("opencode input queue full")
 	}
-	s.pending = append(s.pending, &prompt{input: input.ID, text: text, wire: fmt.Sprintf("msg_%s_%d", s.id, input.ID)})
+	s.pending = append(s.pending, &prompt{input: input.ID, text: input.Text, wire: fmt.Sprintf("msg_%s_%d", s.id, input.ID)})
 	s.notify()
 	return nil
 }
