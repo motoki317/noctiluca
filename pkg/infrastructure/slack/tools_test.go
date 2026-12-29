@@ -1,7 +1,6 @@
 package slack
 
 import (
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -491,9 +490,6 @@ func TestSendUploadAndHistory(t *testing.T) {
 	sends, err = a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	require.NoError(t, a.record(ctx, "already-posted", domain.NewConversationRef(name, "CTEST", ""), domain.OutboundMessage{Text: "posted"}))
 }
 
 func TestReact(t *testing.T) {

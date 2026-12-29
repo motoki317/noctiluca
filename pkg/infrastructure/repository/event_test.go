@@ -1,6 +1,7 @@
 package repository_test
 
 import (
+	"context"
 	"crypto/rand"
 	"sync"
 	"testing"
@@ -45,7 +46,9 @@ func TestEventHistory(t *testing.T) {
 	assert.Equal(t, at.Add(time.Nanosecond), receivedAt)
 
 	sent := domain.SentMessage{ID: "message", Conversation: "thread", Message: domain.OutboundMessage{Text: "reply", Attachments: event.Attachments}, SentAt: at}
-	require.NoError(t, r.SaveOutbound(t.Context(), sent))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	require.NoError(t, r.SaveOutbound(ctx, sent))
 	messages, err := r.ListOutbound(t.Context(), "thread", 10)
 	require.NoError(t, err)
 	assert.Equal(t, []domain.SentMessage{sent}, messages)
