@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path"
 	"sort"
 	"time"
 
@@ -202,7 +203,12 @@ func (a *adapter) attachments(m sdk.Message) []domain.Attachment {
 		if f.ContentType != nil {
 			mime = *f.ContentType
 		}
-		result = append(result, domain.Attachment{Ref: fmt.Sprintf("%s:%s:%s:%s", a.name, m.ChannelID, m.ID, f.ID), Name: f.Filename, MIMEType: mime})
+		// Discord replaces a name such as 見積書.pdf by a hash, and keeps the original in the title, without its last extension.
+		name := f.Filename
+		if f.Title != nil && *f.Title != "" {
+			name = *f.Title + path.Ext(name)
+		}
+		result = append(result, domain.Attachment{Ref: fmt.Sprintf("%s:%s:%s:%s", a.name, m.ChannelID, m.ID, f.ID), Name: name, MIMEType: mime})
 	}
 	return result
 }

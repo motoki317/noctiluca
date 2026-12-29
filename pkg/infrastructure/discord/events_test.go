@@ -130,7 +130,7 @@ func TestMessagesAndThreadParticipation(t *testing.T) {
 				m.Author.ID = 100
 			}
 			if mode != "thread starter" {
-				m.Attachments = []sdk.Attachment{{ID: 700, Filename: "sample.txt"}}
+				m.Attachments = []sdk.Attachment{{ID: 700, Filename: "txt.txt", Title: new("見積書.txt")}}
 			}
 			e, err := a.message(t.Context(), m, false)
 			require.NoError(t, err)
@@ -148,6 +148,7 @@ func TestMessagesAndThreadParticipation(t *testing.T) {
 				assert.Equal(t, domain.ConversationRef("chat:400:"), e.Parent)
 			}
 			assert.Equal(t, fmt.Sprintf("chat:%s:600:700", m.ChannelID), e.Attachments[0].Ref)
+			assert.Equal(t, "見積書.txt.txt", e.Attachments[0].Name)
 		})
 	}
 }
