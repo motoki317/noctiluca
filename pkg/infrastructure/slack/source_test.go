@@ -128,12 +128,20 @@ func TestRenderInboundAndFetchedRoot(t *testing.T) {
 		case "/conversations.replies":
 			fmt.Fprint(w, `{"ok":true,"messages":[{"text":"<@U_PEER|old> and <@U_UNKNOWN>","ts":"1.0"}]}`)
 		case "/conversations.info":
+			if r.FormValue("channel") == "C1" {
+				fmt.Fprint(w, `{"ok":true,"channel":{"name":"a&b"}}`)
+				return
+			}
+			if r.FormValue("channel") == "C2" {
+				fmt.Fprint(w, `{"ok":false,"error":"channel_not_found"}`)
+				return
+			}
 			fmt.Fprint(w, `{"ok":true,"channel":{"is_im":true,"user":"U_PEER"}}`)
 		default:
 			t.Errorf("unexpected API %s", r.URL.Path)
 		}
 	}, false)
-	const text = "<@U_PEER> and <@U_SENDER|old>"
+	const text = "<@U_PEER> and <@U_SENDER|old> <#C1|> <#C2|old>\n| <#C1> |"
 	event, ok := a.inbound(t.Context(), &slackevents.MessageEvent{Channel: "D_TEST", User: "U_SENDER", ThreadTimeStamp: "1.0", TimeStamp: "2.0", Text: text})
 	require.True(t, ok)
 	require.Empty(t, calls)
@@ -141,7 +149,7 @@ func TestRenderInboundAndFetchedRoot(t *testing.T) {
 	info := a.SourceInfo(t.Context(), event, true)
 	renderer, ok := any(a).(domain.TextRenderer)
 	require.True(t, ok)
-	require.Equal(t, "<@U_PEER|Peer> and <@U_SENDER|sender>", renderer.RenderText(t.Context(), event.Text))
+	require.Equal(t, "<@U_PEER|Peer> and <@U_SENDER|sender> <#C1|a&amp;b> <#C2>\n| <#C1\\|a&amp;b> |", renderer.RenderText(t.Context(), event.Text))
 	require.Equal(t, "<@U_PEER|Peer> and <@U_UNKNOWN>", renderer.RenderText(t.Context(), info.ThreadText))
 	require.Equal(t, 3, calls["/users.info"])
 }

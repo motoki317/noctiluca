@@ -40,6 +40,8 @@ type adapter struct {
 	listMu             sync.Mutex
 	users              map[string]userIdentity
 	listedAt           time.Time
+	channels           map[string]string
+	channelsListedAt   time.Time
 	channelNames       sync.Map
 	choiceLocks        sync.Map
 	joinedThreads      sync.Map

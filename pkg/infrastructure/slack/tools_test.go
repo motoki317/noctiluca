@@ -694,7 +694,7 @@ func TestToolPermissions(t *testing.T) {
 
 func TestReadableMentions(t *testing.T) {
 	const raw = "<@U_TEST> <@U_TEST|old> <@U_MISSING|old> <@U_MISSING> <#C1> <!channel> <!subteam^S1>"
-	const want = "<@U_TEST|Team member> <@U_TEST|Team member> <@U_MISSING> <@U_MISSING> <#C1> <!channel> <!subteam^S1>"
+	const want = "<@U_TEST|Team member> <@U_TEST|Team member> <@U_MISSING> <@U_MISSING> <#C1|dev> <!channel> <!subteam^S1>"
 	for _, tool := range []string{"read", "search"} {
 		t.Run(tool, func(t *testing.T) {
 			msg := map[string]any{
@@ -713,6 +713,10 @@ func TestReadableMentions(t *testing.T) {
 						_, _ = io.WriteString(w, `{"ok":false,"error":"user_not_found"}`)
 					}
 				case "/conversations.info":
+					if r.FormValue("channel") == "C1" {
+						_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"dev"}}`)
+						return
+					}
 					_, _ = io.WriteString(w, `{"ok":true,"channel":{"is_im":true,"user":"U_TEST"}}`)
 				case "/conversations.replies":
 					require.NotEqual(t, "1", r.FormValue("limit"))
