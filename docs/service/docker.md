@@ -22,7 +22,7 @@ In `~/.config/noctiluca/environment` (mode 0600), write one unquoted `NAME=value
 
 ## Sign in
 
-[Claude Code](../models/claude-code.md#sign-in), [OpenCode](../models/opencode.md#sign-in), [Pi](../models/pi.md#sign-in), and, on a Business or Enterprise plan, [Codex](../models/codex.md#sign-in) need only a token in the [environment file](#environment).
+For [Claude Code](../models/claude-code.md#sign-in), [OpenCode](../models/opencode.md#sign-in), [Pi](../models/pi.md#sign-in), and [Codex](../models/codex.md#sign-in) on a Business or Enterprise plan, add only a token to the [environment file](#environment).
 
 For any other sign-in, install the CLI that `config.yaml` names, and then log in. Do both once, before the first start:
 

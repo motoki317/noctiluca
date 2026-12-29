@@ -18,7 +18,7 @@ tail -f ~/Library/Logs/noctiluca.log
 
 The plist runs `sh -c` to load `~/.config/noctiluca/environment` if it exists. Keep tokens in this file (mode 0600), not in the plist. The shell executes the file, so use shell syntax and only include lines you trust.
 
-launchd does not read your login shell's `PATH`. If the plist's `PATH` does not include Git or the model CLI, add its directory to `PATH` in the plist. To reload the plist, run `launchctl bootout gui/$(id -u)/noctiluca`, then repeat the `bootstrap` command.
+launchd does not read your login shell's `PATH`. If the plist's `PATH` does not include Git or the model CLI, add the missing directory to `PATH` in the plist. To reload the plist, run `launchctl bootout gui/$(id -u)/noctiluca`, then repeat the `bootstrap` command.
 
 ## Start at boot without a login session
 

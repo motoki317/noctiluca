@@ -35,7 +35,7 @@ The agent shares the settings, rules, and skills in your `~/.claude`. For other 
 
 ## What noctiluca changes
 
-- noctiluca runs `command` without a shell, so `~` and `$HOME` do not expand, and appends these flags:
+- noctiluca runs `command` without a shell, so `~` and `$HOME` do not expand. It appends these flags:
 
   ```sh
   --print --verbose --resume … \
