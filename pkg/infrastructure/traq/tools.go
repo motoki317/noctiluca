@@ -9,13 +9,13 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	sdk "github.com/traPtitech/go-traq"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/newfile"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -150,18 +150,17 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	if response.StatusCode != http.StatusOK {
 		return nil, apiError("download traQ file", response, nil)
 	}
-	if err := os.MkdirAll(filepath.Dir(in.Path), 0700); err != nil {
-		return nil, err
-	}
-	out, err := os.OpenFile(in.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	writing := false
+	err = newfile.Write(in.Path, func(out io.Writer) error {
+		writing = true
+		_, err := io.Copy(out, response.Body)
+		return err
+	})
 	if err != nil {
+		if writing {
+			return nil, errors.New("download traQ file failed while writing bytes")
+		}
 		return nil, err
-	}
-	_, copyErr := io.Copy(out, response.Body)
-	closeErr := out.Close()
-	if err := errors.Join(copyErr, closeErr); err != nil {
-		_ = os.Remove(in.Path)
-		return nil, errors.New("download traQ file failed while writing bytes")
 	}
 	return map[string]string{"path": in.Path, "id": in.File}, nil
 }

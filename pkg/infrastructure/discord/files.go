@@ -14,6 +14,7 @@ import (
 	"github.com/disgoorg/disgo/rest"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/newfile"
 )
 
 func (a *adapter) file(ctx context.Context, ref string) (*sdk.Attachment, error) {
@@ -58,23 +59,19 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = os.MkdirAll(filepath.Dir(in.Path), 0700); err != nil {
-		return nil, err
-	}
-	out, err := os.OpenFile(in.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	err = newfile.Write(in.Path, func(out io.Writer) error {
+		return a.downloadAttachment(ctx, file.URL, out)
+	})
 	if err != nil {
 		return nil, err
 	}
-	ok := false
-	defer func() {
-		_ = out.Close()
-		if !ok {
-			_ = os.Remove(in.Path)
-		}
-	}()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, file.URL, nil)
+	return map[string]string{"path": in.Path, "file_ref": in.FileRef}, nil
+}
+
+func (a *adapter) downloadAttachment(ctx context.Context, url string, out io.Writer) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return nil, errors.New("invalid Discord attachment URL")
+		return errors.New("invalid Discord attachment URL")
 	}
 	client := *a.files.HTTPClient()
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -85,20 +82,16 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, discordError("download Discord attachment failed", err)
+		return discordError("download Discord attachment failed", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, errors.New("download Discord attachment failed")
+		return errors.New("download Discord attachment failed")
 	}
 	if _, err = io.Copy(out, response.Body); err != nil {
-		return nil, errors.New("read Discord attachment bytes failed")
+		return errors.New("read Discord attachment bytes failed")
 	}
-	if err = out.Close(); err != nil {
-		return nil, err
-	}
-	ok = true
-	return map[string]string{"path": in.Path, "file_ref": in.FileRef}, nil
+	return nil
 }
 
 func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {

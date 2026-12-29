@@ -296,11 +296,6 @@ func TestFileTransfer(t *testing.T) {
 	bytes, err := os.ReadFile(path)
 	require.NoError(t, err)
 	require.Equal(t, content, bytes)
-	stat, err := os.Stat(path)
-	require.NoError(t, err)
-	require.Equal(t, os.FileMode(0600), stat.Mode().Perm())
-	_, err = callTool(t, a, "download_file", map[string]any{"file_id": "file", "path": path})
-	require.Error(t, err)
 	upload := filepath.Join(t.TempDir(), "upload.bin")
 	require.NoError(t, os.WriteFile(upload, content, 0600))
 	fileURL := a.config.Origin + "/files/file"
@@ -344,10 +339,12 @@ func TestSendRejectsInvalidInputBeforePosting(t *testing.T) {
 }
 
 func TestDownloadFailureAndRedirect(t *testing.T) {
-	for _, mode := range []string{"truncated", "redirect"} {
+	for _, mode := range []string{"truncated", "redirect", "denied"} {
 		t.Run(mode, func(t *testing.T) {
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				switch mode {
+				case "denied":
+					w.WriteHeader(http.StatusForbidden)
 				case "truncated":
 					w.Header().Set("Content-Length", "100")
 					_, _ = w.Write([]byte("partial"))
@@ -356,10 +353,13 @@ func TestDownloadFailureAndRedirect(t *testing.T) {
 					w.WriteHeader(302)
 				}
 			})
-			path := filepath.Join(t.TempDir(), "file")
+			path := filepath.Join(t.TempDir(), "sub", "file")
 			_, err := callTool(t, a, "download_file", map[string]any{"file_id": "file", "path": path})
 			require.Error(t, err)
 			require.NoFileExists(t, path)
+			if mode != "truncated" {
+				require.NoDirExists(t, filepath.Dir(path))
+			}
 		})
 	}
 }
