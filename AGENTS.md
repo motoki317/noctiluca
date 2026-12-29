@@ -6,6 +6,7 @@
 - Do not add support for running several agents in one instance to the core. Agents in separate instances talk on chat.
 - Keep platform names (Slack, Discord) out of the core and the model-adapter interface. Keep model and provider names (Claude, FreeHand) out of the core and the messaging-adapter interface. Keep each platform's code in its own adapter. If two adapters share a shape, it is a coincidence: platforms use threads differently. noctiluca favors no platform or model CLI, so nothing chooses one by default.
 - Keep platform adapters thin. Wrap only what is awkward to call directly in the platform API and add no behavior of your own.
+- When you improve one messaging or model adapter, find the root cause of the problem, and check every other adapter of that kind for it. Fix it there too, in the way that platform or CLI works. In the pull request, say what you found in each adapter.
 - An agent never waits by polling or `sleep`. A waiting task hands control back to the core (`watch_create`, `alarm_create`) and ends its turn.
 
 ## Model instructions
