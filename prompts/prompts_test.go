@@ -87,6 +87,7 @@ func TestTemplateFields(t *testing.T) {
 		"slack-location":   {prompts.SlackLocation{}},
 		"slack-reaction":   {prompts.SlackReaction{}},
 		"discord-location": {prompts.DiscordLocation{}},
+		"discord-reply":    {prompts.DiscordReply{}},
 		"discord-reaction": {prompts.DiscordReaction{}},
 		"traq-location":    {prompts.TraQLocation{}},
 		"traq-reaction":    {prompts.TraQReaction{}},

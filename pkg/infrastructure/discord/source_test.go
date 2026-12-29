@@ -51,7 +51,7 @@ func TestProviders(t *testing.T) {
 	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: "chat:400:300", MessageRef: "chat:300:600", Sender: domain.Sender{ID: "200"}}, true)
 	assert.Equal(t, "chat: channel=400 thread=300 message=600 message_channel=300", info.Location)
 	assert.Equal(t, "#room", info.Conversation)
-	assert.Equal(t, "Nickname", info.Sender)
+	assert.Equal(t, "<@200|Nickname>", info.Sender)
 	assert.Equal(t, "hello", info.ThreadText)
 	groups, err := a.UserGroups(t.Context(), []string{"700", "701", "702", "500"})
 	require.NoError(t, err)

@@ -14,6 +14,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/pkg/util/retry"
 	"github.com/motoki317/noctiluca/prompts"
 )
@@ -29,9 +30,11 @@ func (a *adapter) dispatch(ctx context.Context, data gateway.EventData, consume 
 	case gateway.EventResumed:
 		return a.backfill(ctx, consume)
 	case gateway.EventMessageCreate:
+		a.remember(e.Message)
 		channel, messageID = e.ChannelID, e.ID
 		event, err = a.message(ctx, e.Message, false)
 	case gateway.EventMessageUpdate:
+		a.remember(e.Message)
 		channel, messageID = e.ChannelID, e.ID
 		// An update that is no edit repeats the old edit time, and the inbox recognizes it only within the retention.
 		if e.EditedTimestamp == nil || e.EditedTimestamp.Before(time.Now().Add(-domain.Retention)) {
@@ -73,6 +76,7 @@ func (a *adapter) dispatch(ctx context.Context, data gateway.EventData, consume 
 }
 
 type channelLocation struct {
+	name         string
 	conversation domain.ConversationRef
 	parent       domain.ConversationRef
 	direct       bool
@@ -95,6 +99,9 @@ func (a *adapter) location(ctx context.Context, id snowflake.ID) (channelLocatio
 		direct: channel.Type() == sdk.ChannelTypeDM || channel.Type() == sdk.ChannelTypeGroupDM}
 	if guild, ok := channel.(sdk.GuildChannel); ok {
 		location.guild = guild.GuildID()
+		location.name = guild.Name()
+	} else if dm, ok := channel.(sdk.DMChannel); ok && len(dm.Recipients) > 0 {
+		location.name = display(dm.Recipients[0], nil)
 	}
 	if thread, ok := channel.(sdk.GuildThread); ok {
 		if thread.ParentID() == nil {
@@ -137,8 +144,14 @@ func (a *adapter) message(ctx context.Context, m sdk.Message, edited bool) (*dom
 		}
 	}
 	e := &domain.InboundEvent{SourceKey: a.name + ":m:" + m.ID.String(), Kind: domain.InboundEventMessage, Conversation: location.conversation, Parent: location.parent,
-		MessageRef: domain.NewConversationRef(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct, Sender: sender(m.Author, m.Member), Text: messageText(m), MentionsMe: mentions, ReceivedAt: m.CreatedAt,
+		MessageRef: domain.NewConversationRef(a.name, m.ChannelID.String(), m.ID.String()), Direct: location.direct,
+		Sender: sender(m.Author, a.author(ctx, location.guild, m)), Text: a.render(ctx, location.guild, messageText(m)), MentionsMe: mentions, ReceivedAt: m.CreatedAt,
 		Attachments: a.attachments(m)}
+	if root := m.ReferencedMessage; m.Type == sdk.MessageTypeReply && root != nil {
+		e.Text = prompts.Render("discord-reply", prompts.DiscordReply{
+			Author: a.author(ctx, location.guild, *root), Message: root.ID.String(),
+			Excerpt: output.Excerpt(a.render(ctx, location.guild, messageText(*root)))}) + "\n" + e.Text
+	}
 	if edited {
 		if m.EditedTimestamp == nil {
 			return nil, nil
@@ -249,13 +262,10 @@ func (a *adapter) reaction(ctx context.Context, e gateway.EventMessageReactionAd
 	if e.Emoji.Name == nil {
 		return nil, nil
 	}
-	emoji := *e.Emoji.Name
-	if e.Emoji.ID != nil {
-		emoji += ":" + e.Emoji.ID.String()
-	}
+	emoji := e.Emoji.Reaction()
 	return &domain.InboundEvent{SourceKey: a.name + ":r:" + e.MessageID.String() + ":" + e.UserID.String() + ":" + emoji,
 		Kind: domain.InboundEventReaction, Conversation: location.conversation, Parent: location.parent, MessageRef: domain.NewConversationRef(a.name, e.ChannelID.String(), e.MessageID.String()), Direct: location.direct,
-		Sender: sender(user, e.Member), Text: prompts.Render("discord-reaction", prompts.DiscordReaction{Emoji: *e.Emoji.Name, Message: e.MessageID.String()}), ReceivedAt: time.Now()}, nil
+		Sender: sender(user, mention("@", user.ID, display(user, e.Member))), Text: prompts.Render("discord-reaction", prompts.DiscordReaction{Emoji: emoji, Message: e.MessageID.String()}), ReceivedAt: time.Now()}, nil
 }
 
 const backfillPageSize = 100

@@ -192,3 +192,37 @@ func TestLocationCacheRetriesFailedLookup(t *testing.T) {
 	}
 	assert.EqualValues(t, 2, calls.Load())
 }
+
+func TestNameLookupRetriesForbiddenButNotMissing(t *testing.T) {
+	calls := map[string]int{}
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		path := r.URL.Path
+		switch path {
+		case "/guilds/500/members/201", "/guilds/500/roles/700":
+			calls[path]++
+			if calls[path] == 1 {
+				w.WriteHeader(403)
+				writeJSON(t, w, map[string]int{"code": 50001})
+			} else if path == "/guilds/500/members/201" {
+				writeJSON(t, w, sdk.Member{User: sdk.User{ID: 201, Username: "helper"}})
+			} else {
+				writeJSON(t, w, sdk.Role{ID: 700, Name: "team"})
+			}
+		case "/guilds/500/members/202":
+			calls[path]++
+			w.WriteHeader(404)
+			writeJSON(t, w, map[string]int{"code": 10007})
+		default:
+			return false
+		}
+		return true
+	})
+	m := message(600, 400)
+	m.Content = "<@201> <@&700> <@202>"
+	for _, want := range []string{m.Content, "<@201|helper> <@&700|team> <@202>"} {
+		var got string
+		require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageCreate{Message: m}, func(_ context.Context, e domain.InboundEvent) error { got = e.Text; return nil }))
+		assert.Equal(t, want, got)
+	}
+	assert.Equal(t, 1, calls["/guilds/500/members/202"])
+}

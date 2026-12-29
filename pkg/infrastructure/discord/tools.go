@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	sdk "github.com/disgoorg/disgo/discord"
@@ -91,12 +92,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			return a.sendTool(ctx, in)
 		}),
-		tool("read", func(ctx context.Context, in toolInput) (any, error) {
-			if in.Thread != "" {
-				return a.readThread(ctx, in)
-			}
-			return a.readHistory(ctx, in)
-		}),
+		tool("read", a.read),
 		tool("search", a.search),
 		tool("react", a.react),
 		tool("download_file", a.download),
@@ -117,74 +113,119 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 }
 
 type messageView struct {
-	ID          string              `json:"id"`
-	Channel     string              `json:"channel"`
-	User        string              `json:"user"`
-	Text        string              `json:"text"`
-	Attachments []domain.Attachment `json:"attachments,omitempty"`
+	Message        string              `json:"message"`
+	MessageChannel string              `json:"message_channel"`
+	User           string              `json:"user"`
+	Text           string              `json:"text"`
+	Time           string              `json:"time"`
+	ReplyTo        string              `json:"reply_to,omitempty"`
+	Reactions      []reactionView      `json:"reactions,omitempty"`
+	Attachments    []domain.Attachment `json:"attachments,omitempty"`
 }
 
-func (a *adapter) views(messages []sdk.Message) []messageView {
-	views := make([]messageView, 0, len(messages))
-	for _, m := range messages {
-		views = append(views, messageView{ID: m.ID.String(), Channel: m.ChannelID.String(), User: m.Author.ID.String(), Text: messageText(m), Attachments: a.attachments(m)})
-	}
-	return views
+type reactionView struct {
+	Emoji string `json:"emoji"`
+	Count int    `json:"count"`
 }
 
-func (a *adapter) historyPage(ctx context.Context, channel snowflake.ID, in toolInput) (any, error) {
-	var before snowflake.ID
-	if in.Before != "" {
-		before, _ = parseID(in.Before)
+func (a *adapter) view(ctx context.Context, guild snowflake.ID, m sdk.Message) messageView {
+	v := messageView{Message: m.ID.String(), MessageChannel: m.ChannelID.String(), User: a.author(ctx, guild, m),
+		Text: a.render(ctx, guild, messageText(m)),
+		Time: m.CreatedAt.Local().Format(time.RFC3339), Attachments: a.attachments(m)}
+	if ref := m.MessageReference; m.Type == sdk.MessageTypeReply && ref != nil && ref.MessageID != nil {
+		v.ReplyTo = ref.MessageID.String()
 	}
+	for _, r := range m.Reactions {
+		emoji := r.Emoji.Name
+		if r.Emoji.ID != 0 {
+			emoji = r.Emoji.Reaction()
+		}
+		if emoji != "" {
+			v.Reactions = append(v.Reactions, reactionView{emoji, r.Count})
+		}
+	}
+	return v
+}
+
+func (a *adapter) read(ctx context.Context, in toolInput) (any, error) {
+	parent, _ := parseID(in.Channel)
+	loc, _ := a.location(ctx, parent)
+	result := map[string]any{"channel": in.Channel, "channel_name": loc.name}
+	channel := parent
+	if in.Thread != "" {
+		channel, _ = parseID(in.Thread)
+		result["thread"] = in.Thread
+		root, err := a.api.GetMessage(parent, channel, rest.WithCtx(ctx))
+		if err == nil {
+			result["starter"] = []messageView{a.view(ctx, loc.guild, *root)}
+		} else if !rest.IsJSONErrorCode(err, rest.JSONErrorCodeUnknownMessage) && httpStatus(err) != 403 {
+			return nil, discordError("read Discord thread starter failed", err)
+		}
+		c, err := a.api.GetChannel(channel, rest.WithCtx(ctx))
+		if rest.IsJSONErrorCode(err, rest.JSONErrorCodeUnknownChannel) && root != nil {
+			result["messages"] = []messageView{}
+			return result, nil
+		}
+		if err != nil {
+			return nil, discordError("read Discord thread failed", err)
+		}
+		if _, err = threadTarget(c, parent); err != nil {
+			return nil, err
+		}
+		result["thread_name"] = a.render(ctx, loc.guild, c.Name())
+	}
+	before, _ := parseID(in.Before)
 	ms, err := a.api.GetMessages(channel, 0, before, 0, in.Limit, rest.WithCtx(ctx))
 	if err != nil {
 		return nil, discordError("read Discord history failed", err)
 	}
-	cursor := ""
-	if len(ms) == in.Limit {
-		oldest := ms[0].ID
-		for _, m := range ms {
-			if m.ID < oldest {
-				oldest = m.ID
-			}
+	views := make([]messageView, 0, len(ms))
+	var oldest snowflake.ID
+	for _, m := range ms {
+		views = append(views, a.view(ctx, loc.guild, m))
+		if oldest == 0 || m.ID < oldest {
+			oldest = m.ID
 		}
-		cursor = oldest.String()
 	}
-	return map[string]any{"messages": a.views(ms), "next_before": cursor}, nil
-}
-func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
-	id, _ := parseID(in.Channel)
-	return a.historyPage(ctx, id, in)
+	result["messages"] = views
+	result["next_before"] = ""
+	if len(ms) == in.Limit {
+		result["next_before"] = oldest.String()
+	}
+	return result, nil
 }
 
-func (a *adapter) readThread(ctx context.Context, in toolInput) (any, error) {
-	parent, _ := parseID(in.Channel)
-	thread, _ := parseID(in.Thread)
-	root, err := a.api.GetMessage(parent, thread, rest.WithCtx(ctx))
-	if err != nil && !rest.IsJSONErrorCode(err, rest.JSONErrorCodeUnknownMessage) {
-		return nil, discordError("read Discord thread starter failed", err)
-	}
-	var starter []messageView
+type searchChannel struct {
+	Channel     string `json:"channel"`
+	ChannelName string `json:"channel_name"`
+	Thread      string `json:"thread,omitempty"`
+	Private     bool   `json:"private"`
+}
+
+func (a *adapter) searchChannels(ctx context.Context, guild snowflake.ID, threads []sdk.GuildThread) map[snowflake.ID]searchChannel {
+	byID := make(map[snowflake.ID]searchChannel)
+	channels, err := a.api.GetGuildChannels(guild, rest.WithCtx(ctx))
 	if err == nil {
-		starter = a.views([]sdk.Message{*root})
+		everyone, err := a.api.GetRole(guild, guild, rest.WithCtx(ctx))
+		for _, c := range channels {
+			public := false
+			if _, unknown := c.(sdk.UnknownChannel); err == nil && !unknown && everyone.ID == guild {
+				overwrite, _ := c.PermissionOverwrites().Role(guild)
+				public = everyone.Permissions.Remove(overwrite.Deny).Add(overwrite.Allow).Has(sdk.PermissionViewChannel)
+			}
+			byID[c.ID()] = searchChannel{Channel: c.ID().String(), ChannelName: label(c.Name()), Private: !public}
+		}
 	}
-	c, err := a.api.GetChannel(thread, rest.WithCtx(ctx))
-	if rest.IsJSONErrorCode(err, rest.JSONErrorCodeUnknownChannel) && root != nil {
-		return map[string]any{"starter": starter, "messages": []messageView{}}, nil
+	for _, t := range threads {
+		c := searchChannel{Thread: t.ID().String(), ChannelName: label(t.Name()), Private: true}
+		if parent := t.ParentID(); parent != nil {
+			c.Channel = parent.String()
+			p, ok := byID[*parent]
+			c.Private = !ok || p.Private || t.Type() != sdk.ChannelTypeGuildPublicThread && t.Type() != sdk.ChannelTypeGuildNewsThread
+		}
+		byID[t.ID()] = c
 	}
-	if err != nil {
-		return nil, discordError("read Discord thread failed", err)
-	}
-	if _, err = threadTarget(c, parent); err != nil {
-		return nil, err
-	}
-	page, err := a.historyPage(ctx, thread, in)
-	if err != nil {
-		return nil, err
-	}
-	page.(map[string]any)["starter"] = starter
-	return page, nil
+	return byID
 }
 
 func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
@@ -203,7 +244,22 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, discordError("search Discord guild failed", err)
 	}
-	return map[string]any{"messages": a.views(result.Messages), "total": result.TotalResults}, nil
+	type match struct {
+		messageView
+		searchChannel
+	}
+	matches := make([]match, 0, len(result.Messages))
+	if len(result.Messages) > 0 {
+		channels := a.searchChannels(ctx, location.guild, result.Threads)
+		for _, m := range result.Messages {
+			c, ok := channels[m.ChannelID]
+			if !ok {
+				c = searchChannel{Channel: m.ChannelID.String(), Private: true}
+			}
+			matches = append(matches, match{a.view(ctx, location.guild, m), c})
+		}
+	}
+	return map[string]any{"messages": matches, "total": result.TotalResults}, nil
 }
 
 func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {

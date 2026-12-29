@@ -49,6 +49,12 @@ func testAdapter(t *testing.T, config Config, handle func(http.ResponseWriter, *
 			return
 		}
 		switch {
+		case r.URL.Path == "/guilds/500/members/200":
+			writeJSON(t, w, sdk.Member{User: sdk.User{ID: 200, Username: "reader"}})
+		case r.URL.Path == "/guilds/500/channels":
+			writeJSON(t, w, []any{})
+		case r.URL.Path == "/guilds/500/roles/500":
+			writeJSON(t, w, sdk.Role{ID: 500, Permissions: sdk.PermissionViewChannel})
 		case r.URL.Path == "/users/@me/channels":
 			writeJSON(t, w, map[string]any{"id": "900", "type": 1})
 		case strings.HasSuffix(r.URL.Path, "/messages"):
@@ -176,9 +182,14 @@ func TestEditsDeletesAndReactions(t *testing.T) {
 	for _, emoji := range []string{"👍", "dislike"} {
 		self := snowflake.ID(100)
 		e := gateway.EventMessageReactionAdd{UserID: 201, ChannelID: 400, MessageID: 600, MessageAuthorID: &self, Emoji: sdk.PartialEmoji{Name: &emoji}}
+		want := emoji
+		if emoji == "dislike" {
+			e.Emoji.ID = new(snowflake.ID(700))
+			want += ":700"
+		}
 		require.NoError(t, a.dispatch(t.Context(), e, consume))
 		assert.Equal(t, domain.InboundEventReaction, events[len(events)-1].Kind)
-		assert.Equal(t, ":"+emoji+": on message 600", events[len(events)-1].Text)
+		assert.Contains(t, events[len(events)-1].Text, want)
 		self = 200
 		before := len(events)
 		require.NoError(t, a.dispatch(t.Context(), e, consume))
@@ -451,4 +462,77 @@ func TestEmbedsAndForwardsAsText(t *testing.T) {
 			assert.Equal(t, []string{tc.want, tc.want, tc.want, tc.want}, got)
 		})
 	}
+}
+
+func TestMessageNamesAndReply(t *testing.T) {
+	lookups := 0
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/guilds/500/members/200":
+			t.Error("gateway author needs no lookup")
+			return false
+		case "/guilds/500/members/202":
+			w.WriteHeader(404)
+			writeJSON(t, w, map[string]int{"code": 10007})
+		case "/channels/401":
+			writeJSON(t, w, map[string]any{"id": "401", "type": 0, "guild_id": "501"})
+		case "/guilds/501/members/201":
+			writeJSON(t, w, sdk.Member{User: sdk.User{ID: 201, Username: "helper"}, Nick: new("Other")})
+		case "/guilds/500/members/201":
+			lookups++
+			writeJSON(t, w, sdk.Member{User: sdk.User{ID: 201, Username: "helper", GlobalName: new("Helper")}})
+		case "/guilds/500/roles/700":
+			writeJSON(t, w, sdk.Role{ID: 700, Name: "team"})
+		case "/channels/400/messages":
+			writeJSON(t, w, []sdk.Message{message(599, 400)})
+		case "/channels/400/messages/300":
+			w.WriteHeader(404)
+			writeJSON(t, w, map[string]int{"code": 10008})
+		case "/channels/300":
+			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "name": "Discussion", "parent_id": "400"})
+		default:
+			return false
+		}
+		return true
+	})
+	var e domain.InboundEvent
+	deliver := func(m sdk.Message) {
+		require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageCreate{Message: m}, func(_ context.Context, event domain.InboundEvent) error { e = event; return nil }))
+	}
+	m := message(600, 400)
+	m.GuildID = new(snowflake.ID(500))
+	deliver(m)
+	m.Member = &sdk.Member{Nick: new("<N|ick>\n")}
+	m.Content = "<@!201> <#400> <@&700> <@201> <@202>"
+	m.Type = sdk.MessageTypeReply
+	root := message(599, 400)
+	root.Author.ID = 201
+	root.Content = "First\nline"
+	m.ReferencedMessage = &root
+	deliver(m)
+	assert.Equal(t, "<@200|Nick>", a.SourceInfo(t.Context(), e, false).Sender)
+	assert.Contains(t, e.Text, "<@201|Helper> <#400|room> <@&700|team> <@201|Helper> <@202>")
+	first, _, _ := strings.Cut(e.Text, "\n")
+	for _, s := range []string{"599", "<@201|Helper>", "First line"} {
+		assert.Contains(t, first, s)
+	}
+	assert.Equal(t, 1, lookups)
+	hook := message(601, 400)
+	hook.GuildID = m.GuildID
+	hook.WebhookID = &hook.Author.ID
+	hook.Author.Username = "Alerts"
+	deliver(hook)
+	assert.Equal(t, "Alerts (webhook)", a.SourceInfo(t.Context(), e, false).Sender)
+	raw, err := callTool(t, a, "read", map[string]string{"channel": "400"})
+	require.NoError(t, err)
+	var page struct{ Messages []struct{ User string } }
+	require.NoError(t, json.Unmarshal(raw, &page))
+	assert.Equal(t, "<@200|Nick>", page.Messages[0].User)
+	assert.Equal(t, "Discussion", a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: "chat:400:300"}, true).ThreadText)
+	m.ChannelID = 401
+	m.GuildID = new(snowflake.ID(501))
+	m.ReferencedMessage = nil
+	m.Content = "<@201>"
+	deliver(m)
+	assert.Equal(t, "<@201|Other>", e.Text)
 }

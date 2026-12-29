@@ -1,5 +1,5 @@
 {
-  "description": "Read recent Discord messages, newest first. Thread results include the first message and its replies. For older messages, set before to next_before.",
+  "description": "Read recent Discord messages, newest first. Thread results include the starter if available. For older messages, set before to next_before.",
   "readOnly": true,
   "inputSchema": {
     "additionalProperties": false,

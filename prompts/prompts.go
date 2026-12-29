@@ -51,6 +51,7 @@ type SlackReaction struct{ Emoji, Message string }
 
 type DiscordNotes struct{ Name, OwnerDM string }
 type DiscordLocation struct{ Name, Channel, Thread, Message, MessageChannel string }
+type DiscordReply struct{ Author, Message, Excerpt string }
 type DiscordReaction struct{ Emoji, Message string }
 
 type TraQNotes struct{ Name, OwnerDM string }
