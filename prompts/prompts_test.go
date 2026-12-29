@@ -89,6 +89,8 @@ func TestTemplateFields(t *testing.T) {
 		"discord-location": {prompts.DiscordLocation{}},
 		"discord-mention":  {"problem"},
 		"discord-partial":  {[]string{"1"}},
+		"discord-sticker":  {"wave"},
+		"discord-poll":     {"Lunch?"},
 		"discord-reply":    {prompts.DiscordReply{}},
 		"discord-reaction": {prompts.DiscordReaction{}},
 		"traq-location":    {prompts.TraQLocation{}},

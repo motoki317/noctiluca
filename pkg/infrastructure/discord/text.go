@@ -2,6 +2,7 @@ package discord
 
 import (
 	"errors"
+	"iter"
 	"regexp"
 	"slices"
 	"strings"
@@ -9,6 +10,8 @@ import (
 
 	sdk "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/snowflake/v2"
+
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 const messageLimit = 2000
@@ -188,10 +191,26 @@ func splitsCodeFence(fence codeFence, line string, at int) bool {
 }
 
 func messageText(m sdk.Message) string {
-	parts := append([]string{m.Content}, embedText(m.Embeds)...)
+	var parts []string
+	add := func(content string, embeds []sdk.Embed, components iter.Seq[sdk.Component], stickers []sdk.MessageSticker) {
+		parts = append(parts, content)
+		parts = append(parts, embedText(embeds)...)
+		for c := range components {
+			if t, ok := c.(sdk.TextDisplayComponent); ok {
+				parts = append(parts, t.Content)
+			}
+		}
+		for _, s := range stickers {
+			parts = append(parts, prompts.Render("discord-sticker", s.Name))
+		}
+	}
+	add(m.Content, m.Embeds, m.AllComponents(), m.StickerItems)
+	if m.Poll != nil && m.Poll.Question.Text != nil {
+		parts = append(parts, prompts.Render("discord-poll", *m.Poll.Question.Text))
+	}
 	for _, snapshot := range m.MessageSnapshots {
-		parts = append(parts, snapshot.Message.Content)
-		parts = append(parts, embedText(snapshot.Message.Embeds)...)
+		s := snapshot.Message
+		add(s.Content, s.Embeds, s.AllComponents(), s.StickerItems)
 	}
 	return joinNonempty(parts, "\n")
 }
