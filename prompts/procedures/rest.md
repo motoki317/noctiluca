@@ -7,6 +7,7 @@ Read core.md and do the rest steps it links to.
 
 Tidy this session's facts in memory and the stores you used.
 - Turn any remaining teachings and corrections into principles.
+- Read the whole course of each task that ended or changed direction, and record the approaches that are still missing.
 - Over successive rests, read all of memory and the facts you wrote or maintain in other stores, and reorganize them as "Keep useful facts where readers look" says.
 - When you move a fact, finish the move to its new store in this rest.
 
