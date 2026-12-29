@@ -152,6 +152,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 			assert.Equal(t, "needle", r.URL.Query().Get("content"))
 			assert.Equal(t, "25", r.URL.Query().Get("limit"))
 			assert.Equal(t, "25", r.URL.Query().Get("offset"))
+			assert.Equal(t, "100", r.URL.Query().Get("slop"))
 			writeJSON(t, w, map[string]any{"total_results": 1, "messages": [][]sdk.Message{{message(600, 400)}}})
 			return true
 		case r.URL.Path == "/channels/400/messages" && r.Method == "POST":
