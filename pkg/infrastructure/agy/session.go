@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -283,6 +284,10 @@ func stopError(result json.RawMessage) error {
 	var r struct{ StopReason string }
 	if err := json.Unmarshal(result, &r); err != nil {
 		return err
+	}
+	if !output.IsCauseIdentifier(r.StopReason) {
+		slog.Warn("Invalid agy stop reason", "reason", r.StopReason)
+		return errors.New("agy prompt stopped")
 	}
 	if r.StopReason != "end_turn" {
 		return fmt.Errorf("agy prompt stopped: %s", r.StopReason)

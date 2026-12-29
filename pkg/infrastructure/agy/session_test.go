@@ -301,7 +301,8 @@ func TestOpen(t *testing.T) {
 					case "load error":
 						p.fail(f, -32603, "storage unavailable")
 						r := p.result()
-						require.ErrorContains(t, r.err, "storage unavailable")
+						require.EqualError(t, r.err, "resume session: ACP -32603; load session: ACP -32603")
+						require.Contains(t, logs.String(), "storage unavailable")
 						require.Nil(t, r.s)
 						require.NoDirExists(t, workerDir)
 						return
@@ -387,6 +388,7 @@ func TestInitialize(t *testing.T) {
 func TestEarlyExitAndLogin(t *testing.T) {
 	for _, mode := range []string{"exit", "open", "prompt"} {
 		t.Run(mode, func(t *testing.T) {
+			logs := captureLog(t)
 			p := launch(t, "", "", nil)
 			var err error
 			switch mode {
@@ -414,7 +416,10 @@ func TestEarlyExitAndLogin(t *testing.T) {
 			output, shellErr := exec.Command("sh", "-c", `printf '%s\n' `+remedy).Output()
 			require.NoError(t, shellErr)
 			require.Equal(t, append(slices.Clone(p.cmd), "--login"), strings.Split(strings.TrimSuffix(string(output), "\n"), "\n"))
-			require.ErrorContains(t, err, "Authentication required: [redacted]")
+			require.ErrorContains(t, err, "ACP -32000; log in with ")
+			require.NotContains(t, err.Error(), "Authentication required")
+			require.Contains(t, logs.String(), "Authentication required: [redacted]")
+			require.NotContains(t, logs.String(), token)
 			require.NotContains(t, err.Error(), token)
 		})
 	}
@@ -443,7 +448,7 @@ func TestHandover(t *testing.T) {
 			require.False(t, p.session.Idle())
 			if reject {
 				p.fail(b, -32603, "quota exhausted: "+token)
-				require.EqualError(t, p.event(domain.ModelEventInputRefused, 2).Err, "ACP -32603: quota exhausted: [redacted]")
+				require.EqualError(t, p.event(domain.ModelEventInputRefused, 2).Err, "ACP -32603")
 				p.event(domain.ModelEventTurnFinished, 0)
 			} else {
 				p.update("agent_thought_chunk", object{"content": object{"type": "text", "text": "private thought"}})
@@ -712,6 +717,7 @@ func TestUsageDuringOpen(t *testing.T) {
 }
 
 func TestStartedPromptError(t *testing.T) {
+	logs := captureLog(t)
 	p := launch(t, "", "", nil)
 	p.open()
 	p.input(1)
@@ -720,18 +726,33 @@ func TestStartedPromptError(t *testing.T) {
 	p.event(domain.ModelEventTurnStarted, 0)
 	p.event(domain.ModelEventInputStarted, 1)
 	p.fail(f, -32603, "Quota exhausted: "+token)
-	require.EqualError(t, p.event(domain.ModelEventError, 0).Err, "ACP -32603: Quota exhausted: [redacted]")
+	require.EqualError(t, p.event(domain.ModelEventError, 0).Err, "ACP -32603")
+	require.Contains(t, logs.String(), "Quota exhausted: [redacted]")
+	require.NotContains(t, logs.String(), token)
 	p.event(domain.ModelEventTurnFinished, 0)
 }
 
+func TestUnstructuredStopReason(t *testing.T) {
+	p := launch(t, "", "", nil)
+	p.open()
+	p.input(1)
+	p.ok(p.prompt("1"), object{"stopReason": "private details"})
+	p.event(domain.ModelEventTurnStarted, 0)
+	p.event(domain.ModelEventInputStarted, 1)
+	require.EqualError(t, p.event(domain.ModelEventError, 0).Err, "agy prompt stopped")
+}
+
 func TestEscapedBearer(t *testing.T) {
+	logs := captureLog(t)
 	p := launch(t, "", "", nil)
 	p.open()
 	p.input(1)
 	f := p.prompt("1")
 	_, err := fmt.Fprintf(p.conn, `{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"quota: \u0064ummy-session-credential"}}`+"\n", f.ID)
 	require.NoError(t, err)
-	require.EqualError(t, p.event(domain.ModelEventInputRefused, 1).Err, "ACP -32603: quota: [redacted]")
+	require.EqualError(t, p.event(domain.ModelEventInputRefused, 1).Err, "ACP -32603")
+	require.Contains(t, logs.String(), "quota: [redacted]")
+	require.NotContains(t, logs.String(), token)
 	p.barrier()
 	require.Empty(t, p.session.Events())
 }

@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/output"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -216,13 +217,11 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 	}
 	<-exited
 	out := runOutcome{started: stream.started}
+	tail := strings.TrimSpace(stderr.String())
 	var exit *exec.ExitError
 	if id != "" && !stream.sawSession && streamErr == nil && errors.As(exitErr, &exit) && exit.ExitCode() == 2 &&
-		strings.Contains(stderr.String(), "No single session matches") {
+		strings.Contains(tail, "No single session matches") {
 		out.missingSession = true
-	}
-	if exitErr != nil {
-		exitErr = commandError(exitErr, stderr)
 	}
 	out.err = errors.Join(streamErr, stream.resultErr, exitErr)
 	if out.err == nil {
@@ -232,6 +231,9 @@ func (s *session) run(batch []queuedInput, id, previousHash string) runOutcome {
 		case !stream.sawResult:
 			out.err = errors.New("freehand exited without a result event")
 		}
+	}
+	if out.err != nil && tail != "" {
+		slog.WarnContext(ctx, "FreeHand command failed", "error", out.err, "stderr", tail)
 	}
 	return out
 }
@@ -310,7 +312,13 @@ func (r *runStream) handle(line string) error {
 	case "result":
 		r.sawResult = true
 		if event.Status != "done" && event.Status != "replied" {
-			r.resultErr = fmt.Errorf("freehand result %q: %s", event.Status, event.Summary)
+			status := s.redact(event.Status)
+			slog.WarnContext(s.ctx, "FreeHand turn failed", "status", status, "summary", s.redact(event.Summary))
+			if output.IsCauseIdentifier(status) {
+				r.resultErr = fmt.Errorf("freehand result %q", status)
+			} else {
+				r.resultErr = errors.New("freehand turn failed")
+			}
 		}
 	}
 	return nil

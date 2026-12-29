@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -50,7 +51,7 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
-func (e *rpcError) Error() string { return fmt.Sprintf("ACP %d: %s", e.Code, e.Message) }
+func (e *rpcError) Error() string { return fmt.Sprintf("ACP %d", e.Code) }
 
 type wire struct {
 	stdin     io.WriteCloser
@@ -183,6 +184,7 @@ func (w *wire) responseError(f frame) error {
 	if f.Error == nil {
 		return nil
 	}
+	slog.Warn("agy ACP error", "code", f.Error.Code, "message", f.Error.Message)
 	if f.Error.Code == -32000 {
 		return fmt.Errorf("%w; log in with %s", f.Error, shellquote.Command(w.command)+" --login")
 	}

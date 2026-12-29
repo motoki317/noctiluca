@@ -1,10 +1,12 @@
 package freehand
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -238,8 +240,7 @@ func TestFreshAndResumedSessions(t *testing.T) {
 	sendInput(t, s, 3, "third input")
 	refused := nextEvent(t, s, domain.ModelEventInputRefused)
 	require.EqualValues(t, 3, refused.InputID)
-	require.ErrorContains(t, refused.Err, "stopped_max_turns")
-	require.ErrorContains(t, refused.Err, "limit reached")
+	require.EqualError(t, refused.Err, `freehand result "stopped_max_turns"`)
 	nextEvent(t, s, domain.ModelEventTurnFinished)
 	require.Equal(t, token, s.ResumeToken())
 
@@ -363,9 +364,11 @@ func TestRunFailures(t *testing.T) {
 		sent bool
 		want string
 	}{
-		{name: "before model call", step: fakeStep{ExitStatus: 2, Stderr: "credentials unavailable"}, want: "credentials unavailable"},
+		{name: "before model call", step: fakeStep{ExitStatus: 2, Stderr: "credentials unavailable"}, want: "exit status 2"},
 		{name: "failed result", step: fakeStep{Stdout: []string{fakeSession, modelCall,
-			`{"type":"result","status":"context_full","summary":"too many tokens"}`}}, sent: true, want: `freehand result "context_full": too many tokens`},
+			`{"type":"result","status":"context_full","summary":"too many tokens"}`}}, sent: true, want: `freehand result "context_full"`},
+		{name: "malformed status", step: fakeStep{Stdout: []string{fakeSession, modelCall,
+			`{"type":"result","status":"private details"}`}}, sent: true, want: "freehand turn failed"},
 		{name: "nonzero after success", step: fakeStep{Stdout: []string{fakeSession, modelCall, doneResult}, ExitStatus: 1}, sent: true, want: "exit status 1"},
 		{name: "no result", step: fakeStep{Stdout: []string{fakeSession, modelCall}}, sent: true, want: "without a result event"},
 		{name: "unsupported schema", step: fakeStep{Stdout: []string{
@@ -373,9 +376,9 @@ func TestRunFailures(t *testing.T) {
 		{name: "oversize event", step: fakeStep{Stdout: []string{fakeSession, modelCall}, OversizeLine: true}, sent: true, want: "token too long"},
 		{name: "out of order", step: fakeStep{Stdout: []string{modelCall, fakeSession, doneResult}}, want: "model_call arrived before a session event"},
 		{name: "missing diagnostic after session", step: fakeStep{Stdout: []string{fakeSession}, Stderr: "No single session matches", ExitStatus: 2},
-			want: "No single session matches"},
+			want: "exit status 2"},
 		{name: "missing diagnostic with other exit status", step: fakeStep{Stderr: "No single session matches", ExitStatus: 1},
-			want: "exit status 1: No single session matches"},
+			want: "exit status 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path, log := fakeFreehand(t, tc.step)
@@ -389,6 +392,9 @@ func TestRunFailures(t *testing.T) {
 				event := nextEvent(t, s, domain.ModelEventInputRefused)
 				require.EqualValues(t, 1, event.InputID)
 				require.ErrorContains(t, event.Err, tc.want)
+				if tc.step.Stderr != "" {
+					require.NotContains(t, event.Err.Error(), tc.step.Stderr)
+				}
 				require.Equal(t, token, s.ResumeToken())
 			}
 			nextEvent(t, s, domain.ModelEventTurnFinished)
@@ -425,12 +431,16 @@ func TestMissingSessionFallsBack(t *testing.T) {
 }
 
 func TestBearerRedaction(t *testing.T) {
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 	const secret = "test-hub-bearer"
 	path, _ := fakeFreehand(t, fakeStep{Stdout: []string{
 		fakeSession, modelCall,
 		`{"type":"tool_start","name":"bash","args":{"command":"` + secret + `"}}`,
 		`{"type":"tool_end","name":"bash","result":"` + secret + `"}`,
-		`{"type":"result","status":"error","summary":"problem ` + secret + `"}`,
+		`{"type":"result","status":"error","summary":"problem \u0074est-hub-bearer"}`,
 	}, Stderr: strings.Repeat("old diagnostic ", 400) + secret + strings.Repeat("x", 4090) + "\n", ExitStatus: 1})
 	s := openSession(t, New([]string{path}), domain.ModelSessionConfig{ToolHub: domain.MCPEndpoint{BearerToken: secret}})
 	sendInput(t, s, 1, "test")
@@ -438,10 +448,11 @@ func TestBearerRedaction(t *testing.T) {
 	require.JSONEq(t, `{"command":"[redacted]"}`, string(nextEvent(t, s, domain.ModelEventToolCall).ToolCall.Input))
 	require.Equal(t, "[redacted]", nextEvent(t, s, domain.ModelEventToolResult).Text)
 	err := nextEvent(t, s, domain.ModelEventError).Err
-	require.ErrorContains(t, err, "problem [redacted]")
-	require.ErrorContains(t, err, "exit status 1: [redacted]xx")
-	require.NotContains(t, err.Error(), "bearer")
-	require.NotContains(t, err.Error(), "old diagnostic")
+	require.EqualError(t, err, "freehand result \"error\"\nexit status 1")
+	require.Contains(t, logs.String(), "problem [redacted]")
+	require.Contains(t, logs.String(), "[redacted]xx")
+	require.NotContains(t, logs.String(), "bearer")
+	require.NotContains(t, logs.String(), "old diagnostic")
 	nextEvent(t, s, domain.ModelEventTurnFinished)
 }
 
