@@ -35,7 +35,7 @@ model:
 - `acp` starts agy's [ACP server](https://antigravity.google/docs/ide/extensions/acp/), which noctiluca talks to. noctiluca appends `--process-per-session --add-dir …`.
 - noctiluca approves every permission request from agy.
 - noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.
-- If noctiluca [restarts](../overview.md#shutdown-and-restart) between turns, the agent's background work is lost without a notice.
+- If a daemon command wakes agy after a turn, ACP does not mark the start or end of the new turn. A [restart](../overview.md#shutdown-and-restart) can interrupt that turn without notice.
 
 ## Terms
 
