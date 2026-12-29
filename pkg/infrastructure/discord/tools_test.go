@@ -132,7 +132,7 @@ func TestSendCreatesAndReusesThread(t *testing.T) {
 	}
 }
 
-const userMentions = `"allowed_mentions":{"parse":["users"],"roles":null,"users":null,"replied_user":false}`
+const postOptions = `"flags":4,"allowed_mentions":{"parse":["users"],"roles":null,"users":null,"replied_user":false}`
 
 func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	var paths []string
@@ -155,7 +155,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		case r.URL.Path == "/channels/400/messages" && r.Method == "POST":
 			body, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
-			assert.JSONEq(t, `{"content":"hello",`+userMentions+`}`, string(body))
+			assert.JSONEq(t, `{"content":"hello",`+postOptions+`}`, string(body))
 			writeJSON(t, w, message(800, 400))
 			return true
 		case r.Method == http.MethodGet && (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages"):
@@ -355,11 +355,11 @@ func TestFiles(t *testing.T) {
 		if (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages") && r.Method == http.MethodPost {
 			require.NoError(t, r.ParseMultipartForm(1<<20))
 			defer r.MultipartForm.RemoveAll()
-			want := `{` + userMentions + `}`
+			want := `{` + postOptions + `}`
 			channel := snowflake.ID(400)
 			if r.URL.Path == "/channels/300/messages" {
 				channel = 300
-				want = `{"content":"<@200>",` + userMentions + `}`
+				want = `{"content":"<@200>",` + postOptions + `}`
 			}
 			assert.JSONEq(t, want, r.FormValue("payload_json"))
 			require.Len(t, r.MultipartForm.Value, 1)

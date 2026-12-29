@@ -6,7 +6,7 @@ One `messaging` entry connects one Discord bot and decides who can start turns w
 
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application with a bot.
 2. Turn on the **Message Content** intent. Turn on **Server Members** too if `trust.groups` lists roles. Turn off **Public Bot**, so others cannot add the bot to their servers.
-3. Invite the bot with the `bot` scope and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Read Message History, Add Reactions, Attach Files, and Embed Links.
+3. Invite the bot with the `bot` scope and these permissions: View Channels, Send Messages, Send Messages in Threads, Create Public Threads, Read Message History, Add Reactions, and Attach Files.
 4. Deny the bot View Channels where it does not work. A message in any channel that it can see can start a turn.
 5. Save its token next to the config file. After the `cat` command, paste the token, then press Enter and Ctrl-D:
 

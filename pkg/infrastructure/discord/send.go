@@ -103,7 +103,8 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text str
 		if i == len(chunks)-1 && len(files) > 0 {
 			api, attachments = a.files, files
 		}
-		created, err := api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
+		created, err := api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, Flags: sdk.MessageFlagSuppressEmbeds,
+			AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
 		if err != nil {
 			return sent, thread, discordError("send Discord message failed", err)
 		}
