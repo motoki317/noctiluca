@@ -36,7 +36,7 @@ model:
 - noctiluca puts the whole `command` in the system prompt, so that the agent can start FreeHand workers with the same model and effort. Keep secrets out of `command`.
 - noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` and FreeHand's [`shell_environment_policy`](https://github.com/microsoft/FreeHand/blob/main/docs/config.md#commands-trust-and-hooks) must keep them.
 - Messages that arrive mid-turn wait for the next turn.
-- If noctiluca [restarts](../overview.md#shutdown-and-restart) between turns, the agent's background work is lost without a notice.
+- noctiluca stops background commands at the end of each turn.
 
 ## Terms
 
