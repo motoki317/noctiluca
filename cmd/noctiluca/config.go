@@ -138,10 +138,11 @@ type Config struct {
 	} `mapstructure:"rest"`
 	Messaging []messagingConfig `mapstructure:"messaging"`
 	Model     struct {
-		Type    string   `mapstructure:"type"`
-		Workdir string   `mapstructure:"workdir"`
-		Command []string `mapstructure:"command"`
-		Name    string   `mapstructure:"name"`
+		Type     string   `mapstructure:"type"`
+		Workdir  string   `mapstructure:"workdir"`
+		Command  []string `mapstructure:"command"`
+		Daybreak bool     `mapstructure:"daybreak"`
+		Name     string   `mapstructure:"name"`
 	} `mapstructure:"model"`
 	Memory struct {
 		Dir string `mapstructure:"dir"`
@@ -221,10 +222,12 @@ func loadConfig(path string) (Config, error) {
 	defaultCommand := []string{modelType}
 	switch modelType {
 	case "claude", "freehand":
+	case "codex":
+		defaultCommand = append(defaultCommand, "app-server", "-c", "approval_policy=never", "-c", "sandbox_mode=danger-full-access")
 	case "agy":
 		defaultCommand = append(defaultCommand, "acp")
 	default:
-		return Config{}, errors.New("model.type must be claude, freehand, or agy")
+		return Config{}, errors.New("model.type must be claude, codex, freehand, or agy")
 	}
 	entries, err := validateConfigShape(v, defaultCommand)
 	if err != nil {
@@ -235,8 +238,11 @@ func loadConfig(path string) (Config, error) {
 	if err := v.UnmarshalExact(&config); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
 	}
+	if v.IsSet("model.daybreak") && config.Model.Type != "codex" {
+		return Config{}, errors.New("model.daybreak requires model.type codex")
+	}
 	if config.Model.Name != "" && config.Model.Type != "agy" {
-		return Config{}, errors.New("model.name requires model.type agy; for claude or freehand, add --model to model.command")
+		return Config{}, errors.New("model.name requires model.type agy; for other types, set the model in model.command")
 	}
 	validateTrust := func(fields map[string]any, location string) error {
 		if trust, present := fields["trust"]; present && trust == nil {

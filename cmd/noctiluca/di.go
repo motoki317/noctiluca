@@ -15,6 +15,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/agy"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/claude"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/codex"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/discord"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/freehand"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/mcpclient"
@@ -57,6 +58,8 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	switch config.Model.Type {
 	case "agy":
 		model = agy.New(config.Model.Command, config.Model.Name)
+	case "codex":
+		model = codex.New(config.Model.Command, config.Model.Daybreak)
 	case "freehand":
 		model = freehand.New(config.Model.Command)
 	default:
