@@ -27,7 +27,7 @@ var CLI = modelcli.CLI{
 	Command: []string{"pi"},
 	BinDir:  ".local/bin",
 	Install: `set -eo pipefail
-url=https://github.com/earendil-works/pi/releases/download/v1.12.0
+url=https://github.com/earendil-works/pi/releases/latest/download
 case $(uname -s) in
   Linux) os=linux; check=(sha256sum -c);;
   Darwin) os=darwin; check=(shasum -a 256 -c);;

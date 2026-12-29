@@ -27,5 +27,5 @@ model:
 ## Known limits
 
 - We have tested Pi 1.12.0 only with a scripted model.
-- Pi does not guarantee that its RPC protocol will stay compatible.
+- Pi does not guarantee that its RPC protocol will stay compatible, so a Pi update can break noctiluca.
 - Pi does not report when background commands finish. Use `watch_create` for long jobs.
