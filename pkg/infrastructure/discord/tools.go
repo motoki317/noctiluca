@@ -225,7 +225,8 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	if location.direct || location.guild == 0 {
 		return nil, errors.New("search requires a guild channel; DM channels cannot be searched")
 	}
-	result, err := a.api.SearchGuildMessages(ctx, location.guild, sdk.GuildMessagesSearch{Content: in.Query, Limit: in.Limit, Offset: in.Offset}, rest.WithCtx(ctx))
+	// By default, Discord finds the words only in their order and close together. 100 is the largest distance.
+	result, err := a.api.SearchGuildMessages(ctx, location.guild, sdk.GuildMessagesSearch{Content: in.Query, Slop: 100, Limit: in.Limit, Offset: in.Offset}, rest.WithCtx(ctx))
 	if err != nil {
 		return nil, discordError("search Discord guild failed", err)
 	}
