@@ -232,8 +232,6 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), domain.WriteTimeout)
-	defer cancel()
 	if err := a.history.SaveOutbound(ctx, domain.SentMessage{ID: id, Conversation: ref, Message: message, SentAt: time.Now()}); err != nil {
 		return errors.New("posted to traQ but history recording failed")
 	}

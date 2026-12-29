@@ -32,6 +32,8 @@ func saveInbound(ctx context.Context, db executor, event domain.InboundEvent) er
 }
 
 func (r *eventRepository) SaveOutbound(ctx context.Context, message domain.SentMessage) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), domain.WriteTimeout)
+	defer cancel()
 	attachments, err := json.Marshal(message.Message.Attachments)
 	if err != nil {
 		return err
