@@ -15,11 +15,6 @@ import (
 	"github.com/motoki317/noctiluca/pkg/util/retry"
 )
 
-const (
-	backfillWindow = 24 * time.Hour
-	backfillLimit  = 200
-)
-
 type backfillTarget struct {
 	channel, thread string
 	since           time.Time
@@ -43,7 +38,7 @@ func (a *adapter) backfillTargets(ctx context.Context) []backfillTarget {
 	for _, conversation := range conversations {
 		refs = append(refs, conversation.Ref)
 	}
-	threads, err := a.history.ListThreads(ctx, a.name, now.Add(-backfillWindow))
+	threads, err := a.history.ListThreads(ctx, a.name, now.Add(-domain.BackfillWindow))
 	if err != nil {
 		slog.WarnContext(ctx, "List Slack backfill threads failed", "error", err)
 	}
@@ -71,25 +66,10 @@ func (a *adapter) backfillTarget(ctx context.Context, ref domain.ConversationRef
 		slog.WarnContext(ctx, "Resolve Slack backfill conversation failed", "conversation", ref, "error", err)
 		return backfillTarget{}, false
 	}
-	last, err := a.history.LatestMessageTime(ctx, ref)
+	since, err := domain.MissedSince(ctx, a.history, ref, now.Add(-domain.BackfillWindow))
 	if err != nil {
 		slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
 		return backfillTarget{}, false
-	}
-	if thread != "" && last.IsZero() {
-		// Replies from before the agent's first send were not for it. Replies between its sends were.
-		sent, err := a.history.ListOutbound(ctx, ref, backfillLimit)
-		if err != nil {
-			slog.WarnContext(ctx, "Read Slack backfill cursor failed", "conversation", ref, "error", err)
-			return backfillTarget{}, false
-		}
-		if len(sent) > 0 {
-			last = sent[len(sent)-1].SentAt
-		}
-	}
-	since := now.Add(-backfillWindow)
-	if last.After(since) {
-		since = last
 	}
 	return backfillTarget{channel: channel, thread: thread, since: since}, true
 }
@@ -150,14 +130,14 @@ func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sd
 		if target.thread == "" {
 			var result *sdk.GetConversationHistoryResponse
 			result, err = reader.GetConversationHistoryContext(ctx, &sdk.GetConversationHistoryParameters{
-				ChannelID: target.channel, Oldest: since, Limit: backfillLimit - len(messages), Cursor: cursor,
+				ChannelID: target.channel, Oldest: since, Limit: domain.BackfillLimit - len(messages), Cursor: cursor,
 			})
 			if err == nil {
 				page, next = result.Messages, result.ResponseMetaData.NextCursor
 			}
 		} else {
 			page, _, next, err = reader.GetConversationRepliesContext(ctx, &sdk.GetConversationRepliesParameters{
-				ChannelID: target.channel, Timestamp: target.thread, Oldest: since, Limit: backfillLimit, Cursor: cursor,
+				ChannelID: target.channel, Timestamp: target.thread, Oldest: since, Limit: domain.BackfillLimit, Cursor: cursor,
 			})
 		}
 		if reader == a.bot && a.needsUserToken(err) {
@@ -185,13 +165,13 @@ func (a *adapter) readBackfill(ctx context.Context, target backfillTarget) ([]sd
 			}
 			messages = append(messages, message)
 		}
-		if target.thread == "" && len(messages) >= backfillLimit {
-			messages = messages[:backfillLimit]
+		if target.thread == "" && len(messages) >= domain.BackfillLimit {
+			messages = messages[:domain.BackfillLimit]
 			break
 		}
 		// Slack conversations.replies returns oldest first, so keep the newest tail across pages.
-		if len(messages) > backfillLimit {
-			messages = messages[len(messages)-backfillLimit:]
+		if len(messages) > domain.BackfillLimit {
+			messages = messages[len(messages)-domain.BackfillLimit:]
 		}
 		cursor = next
 		if cursor == "" {
