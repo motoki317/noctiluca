@@ -16,6 +16,7 @@ func TestModelConfigSelection(t *testing.T) {
 		{body: "model: {type: pi}", kind: "pi", command: []string{"pi"}},
 		{body: "model: {type: freehand}", kind: "freehand", command: []string{"freehand"}},
 		{body: "model: {type: agy}", kind: "agy", command: []string{"agy", "acp"}},
+		{body: "model:\n  type: opencode\n  name: provider/model", kind: "opencode", command: []string{"opencode", "serve"}},
 		{body: "model: {type: agy, command: [agy, acp, --gemini-dir, /instance]}", kind: "agy", command: []string{"agy", "acp", "--gemini-dir", "/instance"}},
 	} {
 		t.Run(tc.body, func(t *testing.T) {
@@ -28,18 +29,20 @@ func TestModelConfigSelection(t *testing.T) {
 	}
 	for _, body := range []string{"model: {}", "model: {command: [claude]}", "model: {type: unknown}"} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.type must be one of agy, claude, codex, freehand, pi")
+		require.EqualError(t, err, "model.type must be one of agy, claude, codex, freehand, opencode, pi")
 	}
 }
 
-func TestModelNameRequiresAgy(t *testing.T) {
+func TestModelName(t *testing.T) {
 	for _, body := range []string{"model: {type: claude, name: test-model}", "model: {type: freehand, name: test-model}"} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.name requires model.type agy; for other types, set the model in model.command")
+		require.EqualError(t, err, "model.name requires model.type agy or opencode; for other types, set the model in model.command")
 	}
 	config, err := loadConfig(writeConfig(t, "model: {type: agy, name: test-model}"))
 	require.NoError(t, err)
 	require.Equal(t, "test-model", config.Model.Name)
+	_, err = loadConfig(writeConfig(t, "model:\n  type: opencode\n  name: missing-provider"))
+	require.ErrorContains(t, err, "provider/model")
 }
 
 func TestModelCommandShape(t *testing.T) {
