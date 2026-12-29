@@ -21,8 +21,8 @@ model:
 ```
 
 - noctiluca appends `--mode rpc --session-id … --append-system-prompt /dev/fd/3`.
-- Keep secrets out of `command`. noctiluca puts it in the system prompt so the agent can delegate with the same model.
-- A wrapper must keep file descriptor 3, `NOCTILUCA_HUB_URL`, and `NOCTILUCA_HUB_BEARER`.
+- Keep secrets out of `command`. noctiluca puts `command` in the system prompt so the agent can delegate with the same model.
+- A wrapper in `command` must keep file descriptor 3, `NOCTILUCA_HUB_URL`, and `NOCTILUCA_HUB_BEARER`.
 
 ## Known limits
 

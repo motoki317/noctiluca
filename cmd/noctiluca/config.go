@@ -246,8 +246,13 @@ func loadConfigFile(path string, modelOnly bool) (Config, error) {
 	if v.IsSet("model.daybreak") && config.Model.Type != "codex" {
 		return Config{}, errors.New("model.daybreak requires model.type codex")
 	}
-	if config.Model.Name != "" && config.Model.Type != "agy" {
-		return Config{}, errors.New("model.name requires model.type agy; for other types, set the model in model.command")
+	if config.Model.Type == "opencode" && config.Model.Name != "" {
+		provider, model, _ := strings.Cut(config.Model.Name, "/")
+		if strings.TrimSpace(provider) == "" || strings.TrimSpace(model) == "" {
+			return Config{}, errors.New("opencode model.name must be provider/model")
+		}
+	} else if config.Model.Name != "" && config.Model.Type != "agy" {
+		return Config{}, errors.New("model.name requires model.type agy or opencode; for other types, set the model in model.command")
 	}
 	if modelOnly {
 		return config, nil

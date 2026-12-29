@@ -44,6 +44,12 @@ Source: [openai/codex](https://github.com/openai/codex), codex-cli 0.180.0. Lice
 
 The adapter in `pkg/infrastructure/codex/` independently implements the app-server stdio protocol. Its references are `codex-rs/app-server-protocol/`, the app-server thread processor and `codex-rs/core/src/agent/control/completion.rs`. It copies no Codex code or generated schemas.
 
+## OpenCode
+
+Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), version 2.6.7. License: MIT.
+
+The adapter in `pkg/infrastructure/opencode/` implements the HTTP and event protocols from `packages/protocol/openapi.json` and `packages/schema/src/session-event.ts`. It copies no OpenCode source code.
+
 ## Microsoft FreeHand
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), version 0.1.0. License: MIT.

@@ -13,6 +13,14 @@
       "managerFilePatterns": ["pkg/infrastructure/pi/adapter.go"],
       "matchStrings": ["(?<depName>earendil-works/pi)/releases/download/(?<currentValue>v[0-9.]+)"],
       "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["pkg/infrastructure/opencode/adapter.go"],
+      "matchStrings": ["VERSION=(?<currentValue>[0-9.]+)"],
+      "depNameTemplate": "anomalyco/opencode",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
     }
   ],
   "packageRules": [

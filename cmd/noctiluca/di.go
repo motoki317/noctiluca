@@ -20,6 +20,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/infrastructure/freehand"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/mcpclient"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/memory"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/opencode"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/pi"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/repository"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/slack"
@@ -64,6 +65,8 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 		model = agy.New(config.Model.Command, config.Model.Name)
 	case "codex":
 		model = codex.New(config.Model.Command, config.Model.Daybreak)
+	case "opencode":
+		model = opencode.New(config.Model.Command, config.Model.Name)
 	case "pi":
 		model = pi.New(config.Model.Command)
 	case "freehand":
