@@ -14,7 +14,6 @@ import (
 	"os/exec"
 	"slices"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -67,11 +66,7 @@ type wire struct {
 func spawn(ctx context.Context, command, args []string, dir string, hub domain.MCPEndpoint) (*wire, error) {
 	cmd := exec.Command(command[0], slices.Concat(command[1:], args)...)
 	cmd.Dir = dir
-	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool {
-		k, _, _ := strings.Cut(e, "=")
-		return k == "GEMINI_API_KEY" || k == "GOOGLE_API_KEY" || k == "AGY_ADC_AUTH"
-	})
-	cmd.Env = hub.AppendEnv(cmd.Env)
+	cmd.Env = hub.AppendEnv(cmd.Environ())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, out, err := os.Pipe()
 	if err != nil {

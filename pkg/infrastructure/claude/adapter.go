@@ -33,18 +33,9 @@ func New(command []string) domain.ModelAdapter {
 func (*adapter) CanCompact() bool { return true }
 
 func childEnv(hub domain.MCPEndpoint) []string {
-	var env []string
-	for _, entry := range os.Environ() {
-		key, _, _ := strings.Cut(entry, "=")
-		// Without the API-key and base-URL variables, turns bill to the subscription.
-		// CLAUDE_CODE_SIMPLE turns on bare mode, which skips the subscription login and ~/.claude.
-		switch key {
-		case "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDECODE", "CLAUDE_CODE_SIMPLE":
-			continue
-		}
-		env = append(env, entry)
-	}
-	return hub.AppendEnv(env)
+	return hub.AppendEnv(slices.DeleteFunc(os.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, "CLAUDECODE=")
+	}))
 }
 
 func (a *adapter) Open(ctx context.Context, config domain.ModelSessionConfig) (domain.ModelSession, error) {

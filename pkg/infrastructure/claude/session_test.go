@@ -26,12 +26,12 @@ import (
 const savedSessionID = "11111111-1111-4111-8111-111111111111"
 
 type invocation struct {
-	Args                               []string
-	HasHub                             bool
-	Prompt                             string
-	FileMode                           uint32
-	HasAPIKey, HasAuthToken, HasSimple bool
-	ChildPID                           int
+	Args                                                   []string
+	HasHub                                                 bool
+	Prompt                                                 string
+	FileMode                                               uint32
+	HasAPIKey, HasAuthToken, HasSimple, HasBaseURL, Nested bool
+	ChildPID                                               int
 }
 
 func fakeCLI(t *testing.T, mode string) (string, string) {
@@ -93,7 +93,7 @@ func TestCLIHelper(t *testing.T) {
 		}
 		return ""
 	}
-	inv := invocation{Args: args, HasAPIKey: os.Getenv("ANTHROPIC_API_KEY") != "", HasAuthToken: os.Getenv("ANTHROPIC_AUTH_TOKEN") != "", HasSimple: os.Getenv("CLAUDE_CODE_SIMPLE") != ""}
+	inv := invocation{Args: args, HasAPIKey: os.Getenv("ANTHROPIC_API_KEY") != "", HasAuthToken: os.Getenv("ANTHROPIC_AUTH_TOKEN") != "", HasSimple: os.Getenv("CLAUDE_CODE_SIMPLE") != "", HasBaseURL: os.Getenv("ANTHROPIC_BASE_URL") != "", Nested: os.Getenv("CLAUDECODE") != ""}
 	inv.HasHub = os.Getenv(domain.HubURLEnv) == "http://127.0.0.1:1234/mcp" && os.Getenv(domain.HubBearerEnv) == "test-bearer"
 	stat, _ := os.Stat(get("--append-system-prompt-file"))
 	inv.FileMode = uint32(stat.Mode().Perm())
@@ -711,15 +711,19 @@ func TestSessionResumeAndConfig(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "fake-secret")
 	t.Setenv("ANTHROPIC_AUTH_TOKEN", "fake-token")
 	t.Setenv("CLAUDE_CODE_SIMPLE", "1")
+	t.Setenv("ANTHROPIC_BASE_URL", "https://example.invalid")
+	t.Setenv("CLAUDECODE", "1")
 	tempDir := t.TempDir()
 	t.Setenv("TMPDIR", tempDir)
 	s, err := New([]string{path}).Open(t.Context(), domain.ModelSessionConfig{Workdir: dir, ResumeToken: savedSessionID, SystemPrompt: "Owner instructions", ToolHub: domain.MCPEndpoint{URL: "http://127.0.0.1:1234/mcp", BearerToken: "test-bearer"}})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, s.Close()) })
 	inv := readInvocation(t, dir)
-	require.False(t, inv.HasAPIKey)
-	require.False(t, inv.HasAuthToken)
-	require.False(t, inv.HasSimple)
+	require.True(t, inv.HasAPIKey)
+	require.True(t, inv.HasAuthToken)
+	require.True(t, inv.HasSimple)
+	require.True(t, inv.HasBaseURL)
+	require.False(t, inv.Nested)
 	require.EqualValues(t, 0o600, inv.FileMode)
 	require.Equal(t, "Owner instructions", inv.Prompt)
 	leftovers, err := os.ReadDir(tempDir)

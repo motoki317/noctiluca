@@ -269,7 +269,7 @@ func TestOpen(t *testing.T) {
 			workerDir := p.invocation.Args[5]
 			require.True(t, filepath.IsAbs(workerDir), "--add-dir must resolve from the child workdir")
 			require.Equal(t, []string{"acp", "--custom", "a dir's name", "--process-per-session", "--add-dir"}, p.invocation.Args[:5])
-			require.Equal(t, []string{"GOOGLE_APPLICATION_CREDENTIALS"}, p.invocation.Keys)
+			require.Equal(t, []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_ADC_AUTH", "GOOGLE_APPLICATION_CREDENTIALS"}, p.invocation.Keys)
 			require.Equal(t, p.config.Workdir, p.invocation.Dir)
 			p.init()
 			check := func(method string) frame {

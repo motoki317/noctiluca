@@ -58,12 +58,13 @@ func TestLiveAgy(t *testing.T) {
 	t.Setenv("NOCTILUCA_TEST_AGY_TRACE", dir)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")
 	for _, key := range []string{"GEMINI_API_KEY", "GOOGLE_API_KEY", "AGY_ADC_AUTH"} {
-		t.Setenv(key, "fake-for-scrub-check")
+		if _, set := os.LookupEnv(key); set {
+			t.Skip("subscription test requires " + key + " to be unset")
+		}
 	}
 	t.Setenv("TEST_APP_TOKEN", "xapp-fake")
 	t.Setenv("TEST_BOT_TOKEN", "xoxb-fake")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "agy"), []byte(`#!/usr/bin/env bash
-[[ ! -v GEMINI_API_KEY && ! -v GOOGLE_API_KEY && ! -v AGY_ADC_AUTH ]] || exit 90
 printf '%s\n' "$$" >> "$NOCTILUCA_TEST_AGY_TRACE/processes"
 observe() { exec "$NOCTILUCA_TEST_OBSERVER" '-test.run=^TestAgyLiveObserver$' -- "$1"; }
 exec "$NOCTILUCA_TEST_AGY" "$@" < <(observe in) > >(observe out)

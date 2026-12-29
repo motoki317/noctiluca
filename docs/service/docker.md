@@ -42,10 +42,7 @@ docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
 
 ### Claude Code
 
-The login from the [Quickstart](../quickstart.md) can expire. For a long-running container, create a token that is valid for one year:
-
-1. Run `claude setup-token` in a container shell.
-2. Add the token to the [environment file](#environment) on the host as `CLAUDE_CODE_OAUTH_TOKEN=<token>`, and recreate the container.
+The login from the [Quickstart](../quickstart.md) can expire. For a long-running container, put a [token](../models/claude-code.md#sign-in) in the [environment file](#environment), and recreate the container.
 
 ### FreeHand
 
