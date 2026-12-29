@@ -29,7 +29,7 @@ func storeMessages(t *testing.T, a *adapter, receivedAt map[string]time.Time) {
 		accepted := true
 		_, err := repository.NewInboxRepository(db).Receive(t.Context(), domain.InboundEvent{
 			Kind: domain.InboundEventMessage, Conversation: domain.NewConversationRef(a.name, channel, ""), Direct: strings.HasSuffix(channel, "dm"), Accepted: &accepted,
-			Sender: sender("human", "Human", false), Text: "stored message", ReceivedAt: at,
+			Sender: sender("human", "human", "Human", false), Text: "stored message", ReceivedAt: at,
 		}, domain.InboxItem{SourceKey: channel, Lane: domain.LaneConversation})
 		require.NoError(t, err)
 	}

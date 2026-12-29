@@ -36,22 +36,29 @@ func frame(t *testing.T, kind string, body payload) envelope {
 }
 
 func TestEventMapping(t *testing.T) {
-	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected API %s", r.URL.Path) })
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, "/api/v3/users/bot", r.URL.Path)
+		respond(t, w, sdk.UserDetail{Id: "bot", Name: "bot", DisplayName: "Bot"})
+	})
 	a.self = "bot"
 	at := time.Now().UTC()
-	body := messagePayload("message", "channel", "human", `!{"type":"user","id":"bot"} hi`, at)
+	body := messagePayload("message", "channel", "human", `!{"type":"user","id":"bot","raw":"@bot"} hi`, at)
+	body.Message.User.Name = "alice"
 	var events []domain.InboundEvent
 	consume := func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }
 	for _, kind := range []string{"MESSAGE_CREATED", "MENTION_MESSAGE_CREATED", "MESSAGE_UPDATED", "DIRECT_MESSAGE_CREATED", "DIRECT_MESSAGE_UPDATED"} {
 		require.NoError(t, a.dispatch(t.Context(), frame(t, kind, body), consume))
 	}
 	require.Len(t, events, 5)
+	renderer, ok := any(a).(domain.TextRenderer)
+	require.True(t, ok)
+	require.Equal(t, "Bot (@bot) hi", renderer.RenderText(t.Context(), events[0].Text))
 	for _, event := range events {
 		require.Equal(t, domain.NewConversationRef("team", "channel", ""), event.Conversation)
 		require.Empty(t, event.Parent)
 		require.Equal(t, domain.NewConversationRef("team", "channel", "message"), event.MessageRef)
 		require.Equal(t, domain.SenderHuman, event.Sender.Kind)
-		require.Equal(t, "Sender", event.Sender.DisplayName)
+		require.Equal(t, "Sender (@alice)", event.Sender.DisplayName)
 		require.True(t, event.MentionsMe)
 	}
 	require.Equal(t, "team:m:message", events[0].SourceKey)
@@ -73,7 +80,7 @@ func TestDeletesRecoverAuthor(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected API %s", r.URL.Path) })
 	a.self = "bot"
 	at := time.Now().UTC()
-	known := domain.InboundEvent{MessageRef: domain.NewConversationRef("team", "channel", "known"), Sender: sender("human", "Sender", false)}
+	known := domain.InboundEvent{MessageRef: domain.NewConversationRef("team", "channel", "known"), Sender: sender("human", "human", "Sender", false)}
 	a.history.(*historyFake).inbound = []domain.InboundEvent{known}
 	var events []domain.InboundEvent
 	consume := func(_ context.Context, event domain.InboundEvent) error { events = append(events, event); return nil }

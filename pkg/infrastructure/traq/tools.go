@@ -93,12 +93,45 @@ func (a *adapter) Tools() []domain.Tool {
 	}
 }
 
+type messageView struct {
+	ID          string         `json:"id"`
+	User        string         `json:"user"`
+	Text        string         `json:"text"`
+	Time        string         `json:"time"`
+	Stamps      map[string]int `json:"stamps,omitempty"`
+	Channel     string         `json:"channel,omitempty"`
+	ChannelName string         `json:"channel_name,omitempty"`
+}
+
+func (a *adapter) messageView(ctx context.Context, m sdk.Message, includeChannel bool) messageView {
+	stamps := map[string]int{}
+	for _, stamp := range m.Stamps {
+		name, err := a.stampName(ctx, stamp.StampId)
+		if err != nil {
+			name = stamp.StampId
+		}
+		stamps[name] += int(stamp.Count)
+	}
+	view := messageView{
+		ID: m.Id, User: a.displayName(ctx, m.UserId), Text: a.RenderText(ctx, m.Content),
+		Time: m.CreatedAt.Local().Format(time.RFC3339), Stamps: stamps,
+	}
+	if includeChannel {
+		view.Channel, view.ChannelName = m.ChannelId, a.channelName(ctx, m.ChannelId)
+	}
+	return view
+}
+
 func (a *adapter) readHistory(ctx context.Context, in toolInput) (any, error) {
 	messages, response, err := a.api.MessageAPI.GetMessages(ctx, in.Channel).Limit(in.Limit).Offset(in.Offset).Order("desc").Execute()
 	if err != nil {
 		return nil, apiError("read traQ history", response, err)
 	}
-	return map[string]any{"messages": messages, "has_more": len(messages) == int(in.Limit), "next_offset": in.Offset + int32(len(messages))}, nil
+	views := make([]messageView, len(messages))
+	for i, m := range messages {
+		views[i] = a.messageView(ctx, m, false)
+	}
+	return map[string]any{"channel_name": a.channelName(ctx, in.Channel), "messages": views, "has_more": len(messages) == int(in.Limit), "next_offset": in.Offset + int32(len(messages))}, nil
 }
 
 func (a *adapter) readMessage(ctx context.Context, in toolInput) (any, error) {
@@ -106,7 +139,7 @@ func (a *adapter) readMessage(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, apiError("read traQ message", response, err)
 	}
-	return message, nil
+	return a.messageView(ctx, *message, true), nil
 }
 
 func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
@@ -118,7 +151,11 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, apiError("search traQ messages", response, err)
 	}
-	return map[string]any{"messages": result.Hits, "total": result.TotalHits, "next_offset": in.Offset + int32(len(result.Hits))}, nil
+	views := make([]messageView, len(result.Hits))
+	for i, m := range result.Hits {
+		views[i] = a.messageView(ctx, m, true)
+	}
+	return map[string]any{"messages": views, "total": result.TotalHits, "next_offset": in.Offset + int32(len(result.Hits))}, nil
 }
 
 func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
