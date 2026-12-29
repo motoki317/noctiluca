@@ -104,10 +104,6 @@ func (s *session) Compact() {
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	// agy places steers after the current step, so SentDuringTurn needs no transcript annotation.
-	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.ctx.Err() != nil {
@@ -116,7 +112,7 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	s.queue = append(s.queue, &prompt{id: input.ID, text: text})
+	s.queue = append(s.queue, &prompt{id: input.ID, text: input.Text})
 	s.notify()
 	return nil
 }

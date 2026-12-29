@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"time"
@@ -50,7 +51,15 @@ func (c *core) prepare(ctx context.Context, item domain.InboxItem) (domain.UserI
 		item.Payload.Event = &rendered
 		info.ThreadText = renderer.RenderText(ctx, info.ThreadText)
 	}
-	return formatInput(item, history, info, instance.config.Owner, time.Local), nil
+	input := formatInput(item, history, info, instance.config.Owner, time.Local)
+	if len(event.Attachments) > 0 {
+		refs, err := json.Marshal(event.Attachments)
+		if err != nil {
+			return domain.UserInput{}, err
+		}
+		input.Text += "\n\n" + prompts.Render("attachments", string(refs))
+	}
+	return input, nil
 }
 
 func formatInput(item domain.InboxItem, history domain.InputContext, info domain.SourceInfo, owner string, location *time.Location) domain.UserInput {
@@ -94,5 +103,5 @@ func formatInput(item domain.InboxItem, history domain.InputContext, info domain
 	if history.LastReply.After(at) {
 		chat.LastReply = history.LastReply.In(location).Format(prompts.ClockLayout)
 	}
-	return domain.UserInput{Text: prompts.Render("chat", chat), Attachments: event.Attachments, SentDuringTurn: history.Running && chat.LastReply == ""}
+	return domain.UserInput{Text: prompts.Render("chat", chat), SentDuringTurn: history.Running && chat.LastReply == ""}
 }

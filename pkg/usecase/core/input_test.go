@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 	"github.com/stretchr/testify/require"
 )
 
@@ -95,13 +96,15 @@ func TestPrepareIncludesRootForEveryInput(t *testing.T) {
 		c := &core{events: inputEvents{key: &key, history: domain.InputContext{Root: root, Running: true}}, messaging: router}
 		event := message("test:thread", "owner", "reply")
 		event.Parent = "test:room"
+		event.Attachments = []domain.Attachment{{Ref: "file-ref", Name: `photo "two".png`, MIMEType: "image/png"}, {Ref: "notes"}}
 		for range 2 {
 			input, err := c.prepare(t.Context(), domain.InboxItem{SessionKey: "old-key", Payload: domain.InboxPayload{Event: &event}})
 			require.NoError(t, err)
 			require.Equal(t, domain.MainSessionKey, key)
 			require.True(t, input.SentDuringTurn)
 			require.Equal(t, root == nil, adapter.fetchRoot)
-			require.Contains(t, input.Text, "\n\nrendered reply")
+			const refs = `[{"Ref":"file-ref","Name":"photo \"two\".png","MIMEType":"image/png"},{"Ref":"notes","Name":"","MIMEType":""}]`
+			require.True(t, strings.HasSuffix(input.Text, "\n\nrendered reply\n\n"+prompts.Render("attachments", refs)), input.Text)
 			require.Equal(t, "reply", event.Text)
 			if root == nil {
 				require.Contains(t, input.Text, `"rendered Fetched root"`)

@@ -74,10 +74,6 @@ func (s *session) notify() {
 }
 
 func (s *session) Send(ctx context.Context, input domain.UserInput) error {
-	text, err := domain.AppendAttachmentReferences(input.Text, input.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -89,11 +85,7 @@ func (s *session) Send(ctx context.Context, input domain.UserInput) error {
 	if slices.ContainsFunc(s.pending, func(p *prompt) bool { return p.input == input.ID }) {
 		return errors.New("opencode input already pending")
 	}
-	// Leave room for every acknowledgement at shutdown, including the one being sent.
-	if len(s.pending)+len(s.events)+1 >= cap(s.events) {
-		return errors.New("opencode input queue full")
-	}
-	s.pending = append(s.pending, &prompt{input: input.ID, text: text, wire: fmt.Sprintf("msg_%s_%d", s.id, input.ID)})
+	s.pending = append(s.pending, &prompt{input: input.ID, text: input.Text, wire: fmt.Sprintf("msg_%s_%d", s.id, input.ID)})
 	s.notify()
 	return nil
 }
@@ -122,26 +114,11 @@ func (s *session) acknowledge(id string, err error) {
 		s.notify()
 	}
 	s.mu.Unlock()
-	e := domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: input}
+	kind := domain.ModelEventInputStarted
 	if err != nil {
-		e.Kind = domain.ModelEventInputRefused
-		e.Err = err
+		kind = domain.ModelEventInputRefused
 	}
-	select {
-	case s.events <- e:
-	case <-s.ctx.Done():
-		// The core drains events after Close returns. Only acknowledgements matter then.
-		for len(s.events) == cap(s.events) {
-			select {
-			case old := <-s.events:
-				if old.Kind == domain.ModelEventInputStarted || old.Kind == domain.ModelEventInputRefused {
-					s.events <- old
-				}
-			default:
-			}
-		}
-		s.events <- e
-	}
+	s.emit(domain.ModelEvent{Kind: kind, InputID: input, Err: err})
 }
 
 func (s *session) run(scan *bufio.Scanner) {
@@ -153,8 +130,10 @@ func (s *session) run(scan *bufio.Scanner) {
 	err := s.loop(frames)
 	s.emit(domain.ModelEvent{Kind: domain.ModelEventError, Err: err})
 	s.cancel()
-	s.refusePending(err)
-	if s.compacting {
+	s.mu.Lock()
+	compacting := s.compacting
+	s.mu.Unlock()
+	if compacting {
 		s.finishCompact(err)
 	}
 	<-s.exited
@@ -168,7 +147,7 @@ func (s *session) inputs() []*prompt {
 
 func (s *session) refusePending(err error) {
 	for _, p := range s.inputs() {
-		if p.posted || s.ctx.Err() != nil {
+		if p.posted {
 			s.acknowledge(p.wire, err)
 		}
 	}

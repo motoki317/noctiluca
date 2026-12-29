@@ -303,8 +303,7 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	defer conn.Close()
 	expectStarted(t, s, 1)
 	require.False(t, s.Idle())
-	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 2, Text: "second", SentDuringTurn: true,
-		Attachments: []domain.Attachment{{Name: "photo.png"}}}))
+	require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: 2, Text: "second", SentDuringTurn: true}))
 	sendInput(t, s, 3, "third")
 	require.NoError(t, conn.Close())
 	nextEvent(t, s, domain.ModelEventTurnFinished)
@@ -328,7 +327,6 @@ func TestQueuesInputsDuringRun(t *testing.T) {
 	require.Equal(t, []string{"--resume", "freehand-session", "-p", "-", "--json"}, calls[1].Args)
 	text := calls[1].Stdin
 	require.True(t, strings.HasPrefix(text, "This message was sent while your previous turn was running.\n\nsecond"))
-	require.Contains(t, text, `"Name":"photo.png"`)
 	require.True(t, strings.HasSuffix(text, "\n\n---\n\nthird"))
 }
 

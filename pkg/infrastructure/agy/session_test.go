@@ -471,7 +471,7 @@ func TestHandover(t *testing.T) {
 	}
 }
 
-func TestPermissionAttachmentsAndTools(t *testing.T) {
+func TestPermissionAndTools(t *testing.T) {
 	p := launch(t, "", "", nil)
 	p.open()
 	p.send(object{"id": 9, "method": "session/request_permission", "params": object{"options": []object{
@@ -480,11 +480,8 @@ func TestPermissionAttachmentsAndTools(t *testing.T) {
 	f := p.recv("")
 	require.Equal(t, "9", string(f.ID))
 	require.JSONEq(t, `{"outcome":{"outcome":"selected","optionId":"yes"}}`, string(f.Result))
-	in := domain.UserInput{ID: 1, Text: "look", Attachments: []domain.Attachment{{Ref: "file-ref"}}}
-	require.NoError(t, p.session.Send(t.Context(), in))
-	want, err := domain.AppendAttachmentReferences(in.Text, in.Attachments)
-	require.NoError(t, err)
-	a := p.prompt(want)
+	p.input(1)
+	a := p.prompt("1")
 	p.update("tool_call", object{"toolCallId": "tool", "name": "read", "rawInput": object{"q": "test"}, "status": "pending"})
 	p.event(domain.ModelEventTurnStarted, 0)
 	p.event(domain.ModelEventInputStarted, 1)

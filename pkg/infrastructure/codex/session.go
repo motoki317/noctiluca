@@ -95,10 +95,6 @@ func (s *session) Compact() {
 }
 
 func (s *session) Send(ctx context.Context, in domain.UserInput) error {
-	text, err := domain.AppendAttachmentReferences(in.Text, in.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -107,7 +103,7 @@ func (s *session) Send(ctx context.Context, in domain.UserInput) error {
 	if s.closed || s.ctx.Err() != nil {
 		return errors.New("codex session closed")
 	}
-	s.queue = append(s.queue, input{id: in.ID, text: text})
+	s.queue = append(s.queue, input{id: in.ID, text: in.Text})
 	s.notify()
 	return nil
 }

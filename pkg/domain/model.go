@@ -3,8 +3,6 @@ package domain
 import (
 	"context"
 	"encoding/json"
-
-	"github.com/motoki317/noctiluca/prompts"
 )
 
 type SessionKey string
@@ -33,23 +31,11 @@ type ModelSessionConfig struct {
 }
 
 type UserInput struct {
-	ID          int64
-	Text        string
-	Attachments []Attachment
+	ID   int64
+	Text string
 	// SentDuringTurn reports a chat message sent while a turn was running,
 	// unless its header already places it before a later reply.
 	SentDuringTurn bool `json:",omitempty"`
-}
-
-func AppendAttachmentReferences(text string, attachments []Attachment) (string, error) {
-	if len(attachments) == 0 {
-		return text, nil
-	}
-	refs, err := json.Marshal(attachments)
-	if err != nil {
-		return "", err
-	}
-	return text + "\n\n" + prompts.Render("attachments", string(refs)), nil
 }
 
 type ModelEventKind string
@@ -79,22 +65,33 @@ type ModelEvent struct {
 	Err      error
 }
 
-func SendModelEvent(ctx context.Context, events chan<- ModelEvent, event ModelEvent) {
+// SendModelEvent supports only one sender per channel.
+func SendModelEvent(ctx context.Context, events chan ModelEvent, event ModelEvent) {
+	if ctx.Err() == nil {
+		select {
+		case events <- event:
+			return
+		case <-ctx.Done():
+		}
+	}
+	if event.Kind != ModelEventInputStarted {
+		return
+	}
 	// The core sends an input again unless it learns that the input started.
-	// So after a close, the buffer takes this event and no others.
-	if event.Kind == ModelEventInputStarted {
+	// After a close, it ignores the other events, so they make room for this one.
+	for range cap(events) + 1 {
 		select {
 		case events <- event:
 			return
 		default:
 		}
-	}
-	if ctx.Err() != nil {
-		return
-	}
-	select {
-	case events <- event:
-	case <-ctx.Done():
+		select {
+		case old := <-events:
+			if old.Kind == ModelEventInputStarted {
+				events <- old
+			}
+		default:
+		}
 	}
 }
 

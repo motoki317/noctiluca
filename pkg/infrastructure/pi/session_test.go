@@ -54,7 +54,7 @@ echo '{"type":"tool_execution_start","toolCallId":"t","toolName":"bash"}'
 cat >/dev/null
 echo '{"type":"message_start","message":{"role":"user"}}'
 `, domain.ModelSessionConfig{})
-	for id := int64(1); id <= 3; id++ {
+	for id := int64(1); id <= 100; id++ {
 		require.NoError(t, s.Send(t.Context(), domain.UserInput{ID: id, Text: "same"}))
 	}
 	next(t, s, domain.ModelEventTurnStarted)
@@ -62,9 +62,6 @@ echo '{"type":"message_start","message":{"role":"user"}}'
 	next(t, s, domain.ModelEventToolCall)
 	require.NoError(t, s.Close())
 	require.EqualValues(t, 2, next(t, s, domain.ModelEventInputStarted).InputID)
-	refused := next(t, s, domain.ModelEventInputRefused)
-	require.EqualValues(t, 3, refused.InputID)
-	require.Error(t, refused.Err)
 	_, ok := <-s.Events()
 	require.False(t, ok)
 }

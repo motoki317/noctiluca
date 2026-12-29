@@ -278,33 +278,20 @@ func TestCloseBeforeDelivery(t *testing.T) {
 	require.NoError(t, f.Send(t.Context(), domain.UserInput{ID: 8, Text: "hello"}))
 	take(t, f.prompts)
 	require.NoError(t, f.Close())
-	e := f.next(domain.ModelEventInputRefused)
-	require.Error(t, e.Err)
-	require.EqualValues(t, 8, e.InputID)
 	_, ok := <-f.Events()
 	require.False(t, ok)
 	require.Error(t, f.Send(t.Context(), domain.UserInput{ID: 9}))
 }
 
-func TestCloseAnswersAcceptedInputs(t *testing.T) {
+func TestCloseWithQueuedInputs(t *testing.T) {
 	f := open(t, "")
 	f.Compact()
 	take(t, f.compact)
-	accepted := map[int64]bool{}
 	for id := int64(1); id <= 100; id++ {
-		if f.Send(t.Context(), domain.UserInput{ID: id, Text: "hello"}) == nil {
-			accepted[id] = true
-		}
+		require.NoError(t, f.Send(t.Context(), domain.UserInput{ID: id, Text: "hello"}))
 	}
-	require.NotEmpty(t, accepted)
 	require.NoError(t, f.Close())
-	for e := range f.Events() {
-		require.Equal(t, domain.ModelEventInputRefused, e.Kind)
-		require.Error(t, e.Err)
-		require.True(t, accepted[e.InputID])
-		delete(accepted, e.InputID)
-	}
-	require.Empty(t, accepted)
+	require.Empty(t, f.Events())
 }
 
 func TestFailedCompactionBetweenTurns(t *testing.T) {

@@ -71,10 +71,6 @@ func (s *session) Compact() {
 }
 
 func (s *session) Send(ctx context.Context, in domain.UserInput) error {
-	text, err := domain.AppendAttachmentReferences(in.Text, in.Attachments)
-	if err != nil {
-		return err
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -83,11 +79,7 @@ func (s *session) Send(ctx context.Context, in domain.UserInput) error {
 	if s.ctx.Err() != nil {
 		return errors.New("pi session closed")
 	}
-	// Close must be able to buffer every acknowledgement without a reader.
-	if len(s.queue)+len(s.events) >= cap(s.events) {
-		return errors.New("pi input queue full")
-	}
-	s.queue = append(s.queue, input{in.ID, text})
+	s.queue = append(s.queue, input{in.ID, in.Text})
 	s.notify()
 	return nil
 }
@@ -133,26 +125,11 @@ func (s *session) acknowledge(err error) {
 	s.mu.Lock()
 	id := s.queue[0].id
 	s.mu.Unlock()
-	e := domain.ModelEvent{Kind: domain.ModelEventInputStarted, InputID: id}
+	kind := domain.ModelEventInputStarted
 	if err != nil {
-		e.Kind = domain.ModelEventInputRefused
-		e.Err = err
+		kind = domain.ModelEventInputRefused
 	}
-	select {
-	case s.events <- e:
-	case <-s.ctx.Done():
-		// The core drains after Close. Discard only non-acknowledgements if the buffer filled.
-		for len(s.events) == cap(s.events) {
-			select {
-			case old := <-s.events:
-				if old.Kind == domain.ModelEventInputStarted || old.Kind == domain.ModelEventInputRefused {
-					s.events <- old
-				}
-			default:
-			}
-		}
-		s.events <- e
-	}
+	s.emit(domain.ModelEvent{Kind: kind, InputID: id, Err: err})
 	s.mu.Lock()
 	s.queue[0] = input{}
 	s.queue = s.queue[1:]
@@ -160,17 +137,4 @@ func (s *session) acknowledge(err error) {
 	s.accepted = false
 	s.mu.Unlock()
 	s.notify()
-}
-
-func (s *session) finish(err error) {
-	s.mu.Lock()
-	n := len(s.queue)
-	requested := s.requested
-	s.mu.Unlock()
-	for range n {
-		s.acknowledge(err)
-	}
-	if requested && s.onCompact != nil {
-		s.onCompact()
-	}
 }

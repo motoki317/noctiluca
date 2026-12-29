@@ -173,5 +173,10 @@ func (s *session) run(cmd *exec.Cmd, stdin io.WriteCloser, stdout *os.File, stde
 	}
 	s.cancel()
 	<-exited
-	s.finish(err)
+	s.mu.Lock()
+	requested := s.requested
+	s.mu.Unlock()
+	if requested && s.onCompact != nil {
+		s.onCompact()
+	}
 }
