@@ -189,7 +189,7 @@ func TestBroadcastUpload(t *testing.T) {
 					require.Empty(t, sent)
 				} else {
 					require.NoError(t, err)
-					require.JSONEq(t, `{"channel":"CTEST","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
+					require.JSONEq(t, `{"channel_name":"CTEST","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 					expectedCalls = append(expectedCalls, "/files.info", "/files.info", "/conversations.info", "/conversations.replies")
 					require.Len(t, sent, 1)
 					require.Equal(t, "124.000001", sent[0].ID)
