@@ -19,7 +19,7 @@ hero:
       link: https://github.com/motoki317/noctiluca
 ---
 
-noctiluca wraps the coding agent that you already subscribe to: Claude Code, [Codex](models/codex.md), [FreeHand](https://github.com/microsoft/FreeHand), or [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI). It adds only adapters for Slack, Discord, and [traQ](https://github.com/traPtitech/traQ), and a small memory that the agent maintains itself.
+noctiluca wraps the coding agent that you already subscribe to: Claude Code, [Codex](models/codex.md), [FreeHand](https://github.com/microsoft/FreeHand), [agy](https://antigravity.google/docs/getting-started) (Antigravity CLI), or [Pi](models/pi.md). It adds only adapters for Slack, Discord, and [traQ](https://github.com/traPtitech/traQ), and a small memory that the agent maintains itself.
 
 - **[Trust the model.](design.md#trust)** The model decides what to run, without approval prompts. noctiluca restricts only who can talk to the agent.
 - **[One agent, one session.](design.md#one-agent-one-session)** Every conversation, schedule, and background result goes to one session, so the agent knows everything it has received and posted.
