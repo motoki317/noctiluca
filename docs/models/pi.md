@@ -6,7 +6,7 @@ noctiluca runs [Pi](https://pi.dev/) in RPC mode.
 
 For [OpenCode Go](https://opencode.ai/go), set `OPENCODE_API_KEY` in noctiluca's environment and choose an `opencode-go/` model as below. The same key also works with OpenCode Zen, which charges per use.
 
-Pi uses a saved sign-in for the provider before it checks the environment. See [Pi's provider list](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md#use-an-api-key-from-the-environment) for other keys. You cannot use a Claude subscription with Pi.
+Pi uses a saved sign-in for the provider before it checks the environment. See [Pi's provider list](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md#use-an-api-key-from-the-environment) for other keys. Do not use a [Claude subscription](https://code.claude.com/docs/en/legal-and-compliance) with Pi.
 
 ## Config
 
