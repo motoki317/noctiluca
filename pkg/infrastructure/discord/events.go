@@ -255,9 +255,11 @@ func (a *adapter) reaction(ctx context.Context, e gateway.EventMessageReactionAd
 	} else {
 		fetched, err := a.api.GetUser(e.UserID, rest.WithCtx(ctx))
 		if err != nil {
-			return nil, &lookupError{"GetUser", err}
+			a.warnLookup(ctx, e.ChannelID, e.MessageID, &lookupError{"GetUser", err})
+			user.ID = e.UserID
+		} else {
+			user = *fetched
 		}
-		user = *fetched
 	}
 	if e.Emoji.Name == nil {
 		return nil, nil
