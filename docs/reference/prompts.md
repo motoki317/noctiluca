@@ -21,13 +21,13 @@ The model reads these once per session, in this order:
 
 | Text | Reader |
 |---|---|
-| [agy](#agy), [codex](#codex), [freehand](#freehand) | The main session on that CLI, with the session instructions. |
+| [agy](#agy), [codex](#codex), [freehand](#freehand), [pi](#pi) | The main session on that CLI, with the session instructions. |
 | [freehand-replace](#freehand-replace) | A resumed FreeHand session, if the instructions changed. |
 | [compact](#compact) | Claude Code or agy, when it compacts the session. |
 | [claude](#claude) | Each Claude Code subagent. |
 | [worker](#worker) | The `worker` subagent of agy. |
 
-<!-- prompts: models/agy models/codex models/freehand models/freehand-replace models/compact models/claude models/worker -->
+<!-- prompts: models/agy models/codex models/freehand models/pi models/freehand-replace models/compact models/claude models/worker -->
 
 ## Inputs
 

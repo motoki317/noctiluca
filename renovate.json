@@ -7,6 +7,14 @@
     "github>motoki317/manifest//.github/renovate/semantic-commits.json5",
     "github>motoki317/manifest//.github/renovate/commit-message.json5"
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["pkg/infrastructure/pi/adapter.go"],
+      "matchStrings": ["(?<depName>earendil-works/pi)/releases/download/(?<currentValue>v[0-9.]+)"],
+      "datasourceTemplate": "github-releases"
+    }
+  ],
   "packageRules": [
     {
       "matchPackageNames": ["go", "golang"],

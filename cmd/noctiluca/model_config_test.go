@@ -13,6 +13,7 @@ func TestModelConfigSelection(t *testing.T) {
 	}{
 		{body: "model: {type: codex}", kind: "codex", command: []string{"codex", "app-server", "-c", "approval_policy=never", "-c", "sandbox_mode=danger-full-access"}},
 		{body: "model: {type: claude}", kind: "claude", command: []string{"claude"}},
+		{body: "model: {type: pi}", kind: "pi", command: []string{"pi"}},
 		{body: "model: {type: freehand}", kind: "freehand", command: []string{"freehand"}},
 		{body: "model: {type: agy}", kind: "agy", command: []string{"agy", "acp"}},
 		{body: "model: {type: agy, command: [agy, acp, --gemini-dir, /instance]}", kind: "agy", command: []string{"agy", "acp", "--gemini-dir", "/instance"}},
@@ -27,7 +28,7 @@ func TestModelConfigSelection(t *testing.T) {
 	}
 	for _, body := range []string{"model: {}", "model: {command: [claude]}", "model: {type: unknown}"} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.type must be one of agy, claude, codex, freehand")
+		require.EqualError(t, err, "model.type must be one of agy, claude, codex, freehand, pi")
 	}
 }
 

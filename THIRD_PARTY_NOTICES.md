@@ -50,6 +50,10 @@ Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), version 0.1
 
 The adapter in `pkg/infrastructure/freehand/` follows FreeHand's headless JSON event format and MCP configuration commands. The reference files are `freehand/cli.py`, `freehand/ui.py`, `freehand/runtime/agent.py`, and `freehand/mcp.py`. The adapter uses the CLI protocol without incorporating FreeHand source code.
 
+## Pi
+
+The adapter in `pkg/infrastructure/pi/` follows the [Pi RPC protocol](https://github.com/earendil-works/pi/blob/v1.12.0/packages/coding-agent/docs/rpc.md) (MIT). It copies no Pi source code.
+
 ## Agent Client Protocol
 
 Source: [agentclientprotocol/agent-client-protocol](https://github.com/agentclientprotocol/agent-client-protocol), protocol version 1. License: Apache-2.0.
