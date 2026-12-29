@@ -29,28 +29,12 @@ func New(command []string, model string) domain.ModelAdapter { return &adapter{c
 
 func (*adapter) CanCompact() bool { return true }
 
-func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (session domain.ModelSession, err error) {
+func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (domain.ModelSession, error) {
 	openCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	tempDir, err := filepath.Abs(os.TempDir())
+	workerDir, err := writeWorker()
 	if err != nil {
-		return nil, fmt.Errorf("resolve temporary directory: %w", err)
-	}
-	workerDir, err := os.MkdirTemp(tempDir, "noctiluca-agy-")
-	if err != nil {
-		return nil, fmt.Errorf("create worker directory: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			removeWorkerDir(ctx, workerDir)
-		}
-	}()
-	agentsDir := filepath.Join(workerDir, ".agents", "agents")
-	if err := os.MkdirAll(agentsDir, 0700); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(agentsDir, "worker.md"), workerFile, 0600); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("write agy worker: %w", err)
 	}
 	args := []string{"--process-per-session", "--add-dir", workerDir}
 	w, err := spawn(ctx, a.command, args, c.Workdir, c.ToolHub)
@@ -68,13 +52,29 @@ func (a *adapter) Open(ctx context.Context, c domain.ModelSessionConfig) (sessio
 		<-w.done
 		return nil, err
 	}
-	return newSession(ctx, w, id, workerDir, c.OnCompactionDone), nil
+	return newSession(ctx, w, id, c.OnCompactionDone), nil
 }
 
-func removeWorkerDir(ctx context.Context, dir string) {
-	if err := os.RemoveAll(dir); err != nil {
-		slog.WarnContext(ctx, "Cannot remove agy worker directory", "error", err)
+func writeWorker() (string, error) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
 	}
+	dir := filepath.Join(cache, "noctiluca", "agy")
+	agents := filepath.Join(dir, ".agents", "agents")
+	if err := os.MkdirAll(agents, 0700); err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp(agents, ".worker-*")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(workerFile)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return "", err
+	}
+	return dir, os.Rename(f.Name(), filepath.Join(agents, "worker.md"))
 }
 
 func (a *adapter) open(ctx context.Context, w *wire, c domain.ModelSessionConfig) (string, error) {

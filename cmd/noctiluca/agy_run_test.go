@@ -65,6 +65,8 @@ func TestAgyRunHelper(t *testing.T) {
 }
 
 func TestRunAgyReply(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CACHE_HOME", "")
 	binary, err := os.Executable()
 	require.NoError(t, err)
 	t.Setenv("GORACE", "atexit_sleep_ms=0")

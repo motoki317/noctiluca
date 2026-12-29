@@ -48,7 +48,7 @@ type session struct {
 	tools       map[string]*domain.ToolCall
 }
 
-func newSession(ctx context.Context, w *wire, id, workerDir string, onCompact func()) *session {
+func newSession(ctx context.Context, w *wire, id string, onCompact func()) *session {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &session{w: w, id: id, ctx: ctx, cancel: cancel, onCompact: onCompact,
 		events: make(chan domain.ModelEvent, 64), wake: make(chan struct{}, 1),
@@ -57,7 +57,7 @@ func newSession(ctx context.Context, w *wire, id, workerDir string, onCompact fu
 	if w.lastUsage.SessionID == id {
 		s.tokens = w.lastUsage.Update.Used
 	}
-	go s.run(workerDir)
+	go s.run()
 	return s
 }
 
@@ -126,10 +126,9 @@ func (s *session) emit(ev domain.ModelEvent) {
 	domain.SendModelEvent(s.ctx, s.events, ev)
 }
 
-func (s *session) run(workerDir string) {
+func (s *session) run() {
 	defer close(s.done)
 	defer close(s.events)
-	defer removeWorkerDir(s.ctx, workerDir)
 	defer s.cancel()
 	err := s.loop()
 	s.mu.Lock()
