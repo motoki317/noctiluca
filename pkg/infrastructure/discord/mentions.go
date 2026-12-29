@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -36,7 +37,7 @@ func (a *adapter) resolveUser(ctx context.Context, guild, id snowflake.ID, writt
 	return "", fmt.Errorf("name does not match %s", current)
 }
 
-func (a *adapter) resolveName(ctx context.Context, guild snowflake.ID, s string) (int, sdk.Member, error) {
+func (a *adapter) resolveName(ctx context.Context, guild snowflake.ID, s string) (int, snowflake.ID, string, error) {
 	n := 0
 	for n < len(s) && (names.ASCIIWord(s[n]) || names.DottedWord(s[n:])) {
 		n++
@@ -47,28 +48,41 @@ func (a *adapter) resolveName(ctx context.Context, guild snowflake.ID, s string)
 	const limit = 1000
 	members, err := a.api.SearchMembers(guild, s[:n], limit, rest.WithCtx(ctx))
 	if err != nil {
-		return 0, sdk.Member{}, fmt.Errorf("@%s: %w", mentionWord(s), discordError("search Discord members failed", err))
+		return 0, 0, "", fmt.Errorf("@%s: %w", mentionWord(s), discordError("search Discord members failed", err))
 	}
-	var matched sdk.Member
-	var candidates []string
 	size := 0
+	matched := make(map[snowflake.ID]string)
+	match := func(id snowflake.ID, display string, written ...string) {
+		if length := names.Match(s, written...); length > 0 {
+			size, matched[id] = max(size, length), display
+		}
+	}
+	// Discord does not search display names, but the model writes the names that inputs and reads showed.
+	a.names.Range(func(key, value any) bool {
+		if k := key.(nameKey); k.guild == guild && k.kind == "@" {
+			match(k.id, value.(string), label(value.(string)))
+		}
+		return true
+	})
 	for _, m := range members {
-		if length := names.Match(s, memberNames(m)...); length > 0 {
-			matched, size = m, length
-			candidates = append(candidates, mention("@", m.User.ID, display(m.User, &m)))
+		match(m.User.ID, display(m.User, &m), memberNames(m)...)
+	}
+	if len(members) == limit || len(matched) > 1 {
+		var candidates []string
+		for id, name := range matched {
+			candidates = append(candidates, mention("@", id, name))
 		}
+		slices.Sort(candidates)
+		return 0, 0, "", fmt.Errorf("ambiguous @%s: %s", mentionWord(s), strings.Join(candidates, ", "))
 	}
-	if len(members) == limit || len(candidates) > 1 {
-		return 0, sdk.Member{}, fmt.Errorf("ambiguous @%s: %s", mentionWord(s), strings.Join(candidates, ", "))
+	for id, name := range matched {
+		return size, id, name, nil
 	}
-	if len(candidates) == 0 {
-		r, _ := utf8.DecodeRuneInString(s)
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
-			return 0, sdk.Member{}, nil
-		}
-		return 0, sdk.Member{}, fmt.Errorf("unknown @%s", mentionWord(s))
+	r, _ := utf8.DecodeRuneInString(s)
+	if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' {
+		return 0, 0, "", nil
 	}
-	return size, matched, nil
+	return 0, 0, "", fmt.Errorf("unknown @%s", mentionWord(s))
 }
 
 func mentionWord(s string) string {
@@ -188,7 +202,7 @@ func (a *adapter) resolveText(ctx context.Context, channel, text string) (string
 			if names.Match(tail, "everyone", "here") != 0 {
 				break
 			}
-			size, m, err := a.resolveName(ctx, loc.guild, tail)
+			size, user, name, err := a.resolveName(ctx, loc.guild, tail)
 			if err != nil {
 				problems = append(problems, err.Error())
 				break
@@ -197,8 +211,8 @@ func (a *adapter) resolveText(ctx context.Context, channel, text string) (string
 				break
 			}
 			end += size
-			token = mention("@", m.User.ID, "")
-			mentions = append(mentions, mention("@", m.User.ID, display(m.User, &m)))
+			token = mention("@", user, "")
+			mentions = append(mentions, mention("@", user, name))
 		}
 		out.WriteString(token)
 		pos = end

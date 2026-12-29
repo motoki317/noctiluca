@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	sdk "github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/gateway"
 	"github.com/disgoorg/snowflake/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -555,7 +556,7 @@ func TestSendNames(t *testing.T) {
 			_, _ = io.WriteString(w, `[{"id":"400","type":0,"name":"room"}]`)
 		case "/guilds/500/members/search":
 			assert.Equal(t, "1000", r.URL.Query().Get("limit"))
-			assert.Contains(t, []string{"User", "Helper", "花", "（"}, r.URL.Query().Get("query"))
+			assert.Contains(t, []string{"User", "Helper", "花", "（", "ア"}, r.URL.Query().Get("query"))
 			writeJSON(t, w, []sdk.Member{{User: sdk.User{ID: 200, Username: "user", GlobalName: new("Helper Bot")}, Nick: new("花子")}})
 		case "/guilds/500/members/200":
 			writeJSON(t, w, sdk.Member{User: sdk.User{ID: 200, Username: "user"}, Nick: new("花|子")})
@@ -569,15 +570,18 @@ func TestSendNames(t *testing.T) {
 		}
 		return true
 	})
+	seen := message(700, 400)
+	seen.GuildID, seen.Author = new(snowflake.ID(500)), sdk.User{ID: 201, Username: "bob", GlobalName: new("アリス")}
+	require.NoError(t, a.dispatch(t.Context(), gateway.EventMessageCreate{Message: seen}, func(context.Context, domain.InboundEvent) error { return nil }))
 	const literal = "@here @everyone a@b.com `@literal #room` https://example.org/日本語@literal#room [@literal](https://example.org/a_(b))\n```\n<@200|old>\n```"
-	raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "@（ https://x.example/a、@Userに @Helper Bot @花子と <@200|花子> #ROOMへ #unknown <#401|dup> <@&700|team> " + literal})
+	raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "@アリスさん @（ https://x.example/a、@Userに @Helper Bot @花子と <@200|花子> #ROOMへ #unknown <#401|dup> <@&700|team> " + literal})
 	require.NoError(t, err)
 	var result struct{ Mentions []string }
 	require.NoError(t, json.Unmarshal(raw, &result))
 	assert.Contains(t, result.Mentions, "<@200|花子>")
 	_, err = callTool(t, a, "send", map[string]string{"channel": "900", "text": "@literal #room <@200|reader>"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"@（ https://x.example/a、<@200>に <@200> <@200>と <@200> <#400>へ #unknown <#401> <@&700> " + literal, "@literal #room <@200>"}, posts)
+	assert.Equal(t, []string{"<@201>さん @（ https://x.example/a、<@200>に <@200> <@200>と <@200> <#400>へ #unknown <#401> <@&700> " + literal, "@literal #room <@200>"}, posts)
 }
 
 func TestSendRejectsUncertainNamesBeforePosting(t *testing.T) {
