@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	sdk "github.com/disgoorg/disgo/discord"
@@ -11,6 +12,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/prompts"
 )
 
 func New(name string, config Config, history domain.EventRepository) (domain.MessagingAdapter, error) {
@@ -18,61 +20,116 @@ func New(name string, config Config, history domain.EventRepository) (domain.Mes
 }
 
 func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (string, error) {
-	created, err := a.post(ctx, ref, message.Text, nil)
+	sent, _, err := a.post(ctx, ref, message.Text, nil)
 	if err != nil {
 		return "", err
 	}
-	return created.ID.String(), nil
+	return sent[len(sent)-1].ID, nil
 }
 
-func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text string, files []*sdk.File) (*sdk.Message, error) {
-	chunks, err := splitText(text)
+type sendResult struct {
+	ChannelName string              `json:"channel_name,omitempty"`
+	ThreadName  string              `json:"thread_name,omitempty"`
+	IDs         []string            `json:"ids,omitempty"`
+	Mentions    []string            `json:"mentions,omitempty"`
+	Attachments []domain.Attachment `json:"attachments,omitempty"`
+}
+
+func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
+	if in.Text == "" && in.Path == "" {
+		return nil, errors.New("send requires text or path")
+	}
+	text, mentions, err := a.resolveText(ctx, in.Channel, in.Text)
 	if err != nil {
 		return nil, err
+	}
+	var files []*sdk.File
+	if in.Path != "" {
+		file, err := os.Open(in.Path)
+		if err != nil {
+			return nil, err
+		}
+		defer file.Close()
+		stat, err := file.Stat()
+		if err != nil {
+			return nil, err
+		}
+		if !stat.Mode().IsRegular() || stat.Size() == 0 {
+			return nil, errors.New("upload requires a nonempty regular file")
+		}
+		files = []*sdk.File{{Name: stat.Name(), Reader: file}}
+	}
+	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
+	sent, thread, err := a.post(ctx, ref, text, files)
+	result := sendResult{ThreadName: thread, Mentions: mentions}
+	for _, part := range sent {
+		result.IDs = append(result.IDs, part.ID)
+		result.Attachments = append(result.Attachments, part.Message.Attachments...)
+		if saveErr := a.history.SaveOutbound(ctx, part); saveErr != nil {
+			err = errors.Join(err, fmt.Errorf("save Discord message %s to history: %w", part.ID, saveErr))
+		}
+	}
+	if err != nil {
+		if len(sent) > 0 {
+			return nil, fmt.Errorf("%w. %s", err, prompts.Render("discord-partial", result.IDs))
+		}
+		return nil, err
+	}
+	id, _ := parseID(in.Channel)
+	loc, _ := a.location(ctx, id)
+	result.ChannelName = loc.name
+	return result, nil
+}
+
+func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text string, files []*sdk.File) ([]domain.SentMessage, string, error) {
+	chunks, err := splitText(text)
+	if err != nil {
+		return nil, "", err
 	}
 	if len(chunks) == 0 {
 		if len(files) == 0 {
-			return nil, errors.New("message must contain text or a file")
+			return nil, "", errors.New("message must contain text or a file")
 		}
 		chunks = []string{""}
 	}
-	target, err := a.sendTarget(ctx, ref)
+	target, thread, err := a.sendTarget(ctx, ref)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var created *sdk.Message
+	var sent []domain.SentMessage
 	for i, chunk := range chunks {
 		api := a.api
 		var attachments []*sdk.File
 		if i == len(chunks)-1 && len(files) > 0 {
 			api, attachments = a.files, files
 		}
-		created, err = api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
+		created, err := api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
 		if err != nil {
-			return nil, fmt.Errorf("%w (%d chunks already sent)", discordError("send Discord message failed", err), i)
+			return sent, thread, discordError("send Discord message failed", err)
 		}
+		sent = append(sent, domain.SentMessage{ID: created.ID.String(), Conversation: ref, SentAt: time.Now(), Message: domain.OutboundMessage{Text: chunk, Attachments: a.attachments(*created)}})
 	}
-	return created, nil
+	return sent, thread, nil
 }
 
-func (a *adapter) sendTarget(ctx context.Context, ref domain.ConversationRef) (snowflake.ID, error) {
+func (a *adapter) sendTarget(ctx context.Context, ref domain.ConversationRef) (snowflake.ID, string, error) {
 	channel, thread, err := a.destination(ref)
 	if err != nil {
-		return 0, err
+		return 0, "", err
 	}
 	if thread == 0 {
-		return channel, nil
+		return channel, "", nil
 	}
 	existing, err := a.api.GetChannel(thread, rest.WithCtx(ctx))
 	if err == nil {
 		return threadTarget(existing, channel)
 	}
 	if !rest.IsJSONErrorCode(err, rest.JSONErrorCodeUnknownChannel) {
-		return 0, discordError("read Discord thread failed", err)
+		return 0, "", discordError("read Discord thread failed", err)
 	}
 	root, err := a.api.GetMessage(channel, thread, rest.WithCtx(ctx))
 	if err != nil {
-		return 0, discordError("read Discord thread starter failed", err)
+		return 0, "", discordError("read Discord thread starter failed", err)
 	}
 	created, err := a.api.CreateThreadFromMessage(channel, thread, sdk.ThreadCreateFromMessage{Name: threadName(*root, snowflake.ID(a.self.Load()))}, rest.WithCtx(ctx))
 	if rest.IsJSONErrorCode(err, rest.JSONErrorCodeThreadAlreadyCreatedForMessage) {
@@ -82,22 +139,15 @@ func (a *adapter) sendTarget(ctx context.Context, ref domain.ConversationRef) (s
 		}
 	}
 	if err != nil {
-		return 0, discordError("start Discord thread failed", err)
+		return 0, "", discordError("start Discord thread failed", err)
 	}
-	return created.ID(), nil
+	return created.ID(), created.Name(), nil
 }
 
-func threadTarget(channel sdk.Channel, parent snowflake.ID) (snowflake.ID, error) {
+func threadTarget(channel sdk.Channel, parent snowflake.ID) (snowflake.ID, string, error) {
 	thread, ok := channel.(sdk.GuildThread)
 	if !ok || thread.ParentID() == nil || *thread.ParentID() != parent {
-		return 0, errors.New("thread does not belong to the Discord parent channel")
+		return 0, "", errors.New("thread does not belong to the Discord parent channel")
 	}
-	return thread.ID(), nil
-}
-
-func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {
-	if err := a.history.SaveOutbound(ctx, domain.SentMessage{ID: id, Conversation: ref, Message: message, SentAt: time.Now()}); err != nil {
-		return fmt.Errorf("message %s was sent but saving outbound history failed: %w", id, err)
-	}
-	return nil
+	return thread.ID(), thread.Name(), nil
 }

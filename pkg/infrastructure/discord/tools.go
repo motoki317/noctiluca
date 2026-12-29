@@ -83,33 +83,12 @@ func (a *adapter) Tools() []domain.Tool {
 		return t
 	}
 	return []domain.Tool{
-		tool("send", func(ctx context.Context, in toolInput) (any, error) {
-			if in.Path != "" {
-				return a.upload(ctx, in)
-			}
-			if in.Text == "" {
-				return nil, errors.New("send requires text or path")
-			}
-			return a.sendTool(ctx, in)
-		}),
+		tool("send", a.sendTool),
 		tool("read", a.read),
 		tool("search", a.search),
 		tool("react", a.react),
 		tool("download_file", a.download),
 	}
-}
-
-func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
-	message := domain.OutboundMessage{Text: in.Text}
-	id, err := a.Send(ctx, ref, message)
-	if err != nil {
-		return nil, err
-	}
-	if err = a.record(ctx, id, ref, message); err != nil {
-		return nil, err
-	}
-	return map[string]string{"id": id}, nil
 }
 
 type messageView struct {
@@ -169,7 +148,7 @@ func (a *adapter) read(ctx context.Context, in toolInput) (any, error) {
 		if err != nil {
 			return nil, discordError("read Discord thread failed", err)
 		}
-		if _, err = threadTarget(c, parent); err != nil {
+		if _, _, err = threadTarget(c, parent); err != nil {
 			return nil, err
 		}
 		result["thread_name"] = a.render(ctx, loc.guild, c.Name())

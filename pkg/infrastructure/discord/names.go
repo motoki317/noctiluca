@@ -105,7 +105,9 @@ func (a *adapter) author(ctx context.Context, guild snowflake.ID, m sdk.Message)
 	return mention("@", m.Author.ID, cmp.Or(a.lookup(ctx, nameKey{guild, m.Author.ID, "@"}), display(m.Author, m.Member)))
 }
 
-var rawMention = regexp.MustCompile(`<(@!|@&|@|#)(\d+)>`)
+const mentionID = `<(@!?|@&|#)(\d+)`
+
+var rawMention = regexp.MustCompile(mentionID + `>`)
 
 func (a *adapter) render(ctx context.Context, guild snowflake.ID, text string) string {
 	return rawMention.ReplaceAllStringFunc(text, func(token string) string {

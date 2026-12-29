@@ -2,6 +2,7 @@ package discord
 
 import (
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -106,6 +107,8 @@ func fenceAfter(f codeFence, line string) codeFence {
 	return codeFence{marker: trim[:n], header: strings.TrimRight(line, "\r\n")}
 }
 
+var indivisible = regexp.MustCompile(`^(?:` + mentionPattern + `|<a?:\w+:\d+>)`)
+
 func splitText(text string) ([]string, error) {
 	if !utf8.ValidString(text) {
 		return nil, errors.New("message text must be valid UTF-8")
@@ -156,6 +159,9 @@ func splitText(text string) ([]string, error) {
 		for line != "" {
 			budget := messageLimit - textUnits(current.String()) - textUnits(fence.closing())
 			n := textPrefix(line, budget)
+			if start := strings.LastIndexByte(line[:n], '<'); n < len(line) && start >= 0 && start+len(indivisible.FindString(line[start:])) > n {
+				n = start
+			}
 			for n > 0 && n < len(line) && splitsCodeFence(fence, line, n) {
 				_, size := utf8.DecodeLastRuneInString(line[:n])
 				n -= size
