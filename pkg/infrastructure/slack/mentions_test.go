@@ -353,3 +353,54 @@ func TestMentionCaptions(t *testing.T) {
 		})
 	}
 }
+
+func TestChannelLinks(t *testing.T) {
+	var posted string
+	pages := 0
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/conversations.list":
+			pages++
+			if pages > 4 {
+				fmt.Fprint(w, `{"ok":false,"error":"missing_scope"}`)
+				return
+			}
+			if r.FormValue("types") != "public_channel,private_channel" || r.FormValue("exclude_archived") != "true" {
+				t.Error(r.Form)
+			}
+			switch r.FormValue("cursor") {
+			case "":
+				fmt.Fprint(w, `{"ok":true,"channels":[{"id":"C1","name":"dev"},{"id":"C2","name":"ops"}],"response_metadata":{"next_cursor":"more"}}`)
+			case "more":
+				fmt.Fprint(w, `{"ok":true,"channels":[{"id":"C3","name":"dev部"},{"id":"C4","name":"ops"}]}`)
+			default:
+				t.Error(r.Form)
+			}
+		case "/chat.postMessage", "/chat.update":
+			posted = r.FormValue("markdown_text")
+			fmt.Fprint(w, `{"ok":true,"ts":"1"}`)
+		case "/conversations.info":
+			fmt.Fprint(w, `{"ok":true,"channel":{"name":"test"}}`)
+		case "/reactions.get":
+			fmt.Fprint(w, `{"ok":true,"type":"message","message":{"ts":"1"}}`)
+		default:
+			t.Error(r.URL.Path)
+		}
+	}, false)
+	const literal = "# Title\n#123 `#dev` [x](#dev) [see #dev](https://x.test) a#dev /#dev .#dev :#dev #"
+	invoke(t, a, "slack_send", map[string]string{"channel": "CTEST", "text": literal})
+	require.Equal(t, literal, posted)
+	require.Zero(t, pages)
+	for _, tool := range []string{"slack_send", "slack_edit"} {
+		invoke(t, a, tool, map[string]string{"channel": "CTEST", "timestamp": "1", "text": "#DEV #dev部へ #ops #unknown https://x.test/?#dev"})
+		require.Equal(t, "<#C1> <#C3>へ #ops #unknown <https://x.test/?#dev>", posted)
+	}
+	require.Equal(t, 2, pages)
+	a.channelsListedAt = a.channelsListedAt.Add(-2 * time.Minute)
+	invoke(t, a, "slack_send", map[string]string{"channel": "CTEST", "text": "#unknown"})
+	require.Equal(t, 4, pages)
+	a.channelsListedAt = a.channelsListedAt.Add(-11 * time.Minute)
+	invoke(t, a, "slack_send", map[string]string{"channel": "CTEST", "text": "#dev #ops"})
+	require.Equal(t, "#dev #ops", posted)
+	require.Equal(t, 5, pages)
+}

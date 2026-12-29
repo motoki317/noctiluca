@@ -27,7 +27,7 @@ func timestamp(value string) time.Time {
 	return time.Unix(sec, nanos)
 }
 
-var userMention = regexp.MustCompile(`<@[UW][A-Z0-9_]+(?:\\?\|[^<>\n]*)?>`)
+var linkToken = regexp.MustCompile(`<(?:@[UW]|#[CG])[A-Z0-9_]+(?:\\?\|[^<>\n]*)?>`)
 
 var labelEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `\`, "&#92;", "\r", "&#13;", "\n", "&#10;")
 
@@ -85,10 +85,14 @@ func (a *adapter) mention(ctx context.Context, id string) string {
 	if id == "" {
 		return ""
 	}
-	if name := a.lookupName(ctx, id); name != "" {
-		return "<@" + id + "|" + labelEscape.Replace(name) + ">"
+	return labeledLink("<@"+id, a.lookupName(ctx, id))
+}
+
+func labeledLink(prefix, name string) string {
+	if name != "" {
+		return prefix + "|" + labelEscape.Replace(name) + ">"
 	}
-	return "<@" + id + ">"
+	return prefix + ">"
 }
 
 func splitMention(token string) (id, label string, labeled bool) {
@@ -100,15 +104,24 @@ func splitMention(token string) (id, label string, labeled bool) {
 }
 
 func (a *adapter) RenderText(ctx context.Context, text string) string {
-	if !strings.Contains(text, "<@") {
+	if !strings.Contains(text, "<") {
 		return text
 	}
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		row := strings.HasPrefix(line, "|") && strings.HasSuffix(line, "|")
-		lines[i] = userMention.ReplaceAllStringFunc(line, func(token string) string {
+		lines[i] = linkToken.ReplaceAllStringFunc(line, func(token string) string {
 			id, _, _ := splitMention(token)
-			mention := a.mention(ctx, id)
+			var mention string
+			if token[1] == '#' {
+				name := a.channelName(ctx, id, "")
+				if name == id {
+					name = ""
+				}
+				mention = labeledLink("<#"+id, strings.TrimPrefix(name, "#"))
+			} else {
+				mention = a.mention(ctx, id)
+			}
 			if row {
 				return tableCellEscapes.Replace(mention)
 			}

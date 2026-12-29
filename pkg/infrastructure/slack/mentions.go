@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -96,12 +97,17 @@ func (a *adapter) matchName(s string) (int, []person) {
 	return longest, matches
 }
 
+const (
+	listTTL = 10 * time.Minute
+	missTTL = time.Minute
+)
+
 func (a *adapter) resolveName(ctx context.Context, s string) (int, []person, error) {
 	a.listMu.Lock()
 	defer a.listMu.Unlock()
-	if age := time.Since(a.listedAt); age <= 10*time.Minute {
+	if age := time.Since(a.listedAt); age <= listTTL {
 		n, ps := a.matchName(s)
-		if n != 0 || age <= time.Minute {
+		if n != 0 || age <= missTTL {
 			return n, ps, nil
 		}
 	}
@@ -119,6 +125,50 @@ func (a *adapter) resolveName(ctx context.Context, s string) (int, []person, err
 	a.listedAt = time.Now()
 	n, ps := a.matchName(s)
 	return n, ps, nil
+}
+
+func (a *adapter) matchChannel(s string) (int, string) {
+	var longest int
+	var channel string
+	for id, name := range a.channels {
+		n := mention.Match(s, name)
+		if n > longest {
+			longest, channel = n, id
+		} else if n == longest {
+			channel = ""
+		}
+	}
+	return longest, channel
+}
+
+func (a *adapter) resolveChannel(ctx context.Context, s string) (int, string, error) {
+	a.listMu.Lock()
+	defer a.listMu.Unlock()
+	if age := time.Since(a.channelsListedAt); age <= listTTL {
+		n, id := a.matchChannel(s)
+		if n != 0 || age <= missTTL {
+			return n, id, nil
+		}
+	}
+	params := sdk.GetConversationsParameters{Types: []string{"public_channel", "private_channel"}, ExcludeArchived: true, Limit: 200}
+	channels := make(map[string]string)
+	for {
+		page, cursor, err := a.bot.GetConversationsContext(ctx, &params)
+		if err != nil {
+			return 0, "", slackError("could not load Slack channels", err)
+		}
+		for _, c := range page {
+			channels[c.ID] = c.Name
+		}
+		if cursor == "" {
+			break
+		}
+		params.Cursor = cursor
+	}
+	a.channels = channels
+	a.channelsListedAt = time.Now()
+	n, id := a.matchChannel(s)
+	return n, id, nil
 }
 
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' }
@@ -280,6 +330,7 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 	var out strings.Builder
 	var ms mentions
 	var problems []string
+	channelsFailed := false
 	brackets := 0
 	for i := 0; i < len(text); {
 		s := text[i:]
@@ -314,14 +365,14 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 			if end := strings.IndexAny(s[1:], "<>\n"); end >= 0 && s[1+end] == '>' {
 				n = end + 2
 				token := s[:n]
-				if userMention.FindString(token) == token {
+				if token[1] == '@' && linkToken.FindString(token) == token {
 					p, err = a.resolveID(ctx, token)
 					if _, failed := errors.AsType[userLookupError](err); failed {
 						return "", nil, err
 					}
 				}
 			}
-		case '@':
+		case '@', '#':
 			if i+1 == len(text) {
 				break
 			}
@@ -330,6 +381,24 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 				if mention.ASCIIWord(prev) || prev == '.' || prev == '/' || prev == ':' {
 					break
 				}
+			}
+			if s[0] == '#' {
+				rest := s[1:]
+				r, _ := utf8.DecodeRuneInString(rest)
+				afterDigits := strings.TrimLeft(rest, "0123456789")
+				if channelsFailed || brackets > 0 || !wordRune(r) || len(afterDigits) < len(rest) && mention.Boundary(afterDigits) {
+					break
+				}
+				size, id, lookupErr := a.resolveChannel(ctx, rest)
+				if lookupErr != nil {
+					slog.WarnContext(ctx, "Slack channel lookup failed", "error", lookupErr)
+					channelsFailed = true
+				} else if id != "" {
+					out.WriteString("<#" + id + ">")
+					i += size + 1
+					continue
+				}
+				break
 			}
 			n, p, err = a.resolveAt(ctx, s)
 			if n == 0 {
