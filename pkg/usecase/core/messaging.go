@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 )
@@ -18,6 +19,8 @@ type Messaging struct {
 }
 
 type messagingInstance struct {
+	ownerDMMu     sync.Mutex
+	ownerDM       string
 	config        Messaging
 	rules         compiledRules
 	groupIDs      []string

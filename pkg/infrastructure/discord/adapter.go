@@ -32,9 +32,7 @@ var (
 )
 
 type adapter struct {
-	ownerDMMu          sync.Mutex
 	ownerID            snowflake.ID
-	ownerDM            string
 	name               string
 	config             Config
 	history            domain.EventRepository

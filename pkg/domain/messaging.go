@@ -38,7 +38,7 @@ type MessagingAdapter interface {
 	Start(ctx context.Context, consume func(context.Context, InboundEvent) error) error
 	Send(ctx context.Context, conversation ConversationRef, message OutboundMessage) (string, error)
 	Tools() []Tool
-	ToolNotes(context.Context) string
+	ToolNotes(ownerDM string) string
 }
 
 type UserGroupProvider interface {

@@ -31,8 +31,6 @@ var (
 )
 
 type adapter struct {
-	ownerDMMu          sync.Mutex
-	ownerDM            string
 	name               string
 	config             Config
 	api                *sdk.APIClient

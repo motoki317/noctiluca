@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -45,25 +44,8 @@ type toolInput struct {
 	Choices         []string `json:"choices"`
 }
 
-func (a *adapter) ToolNotes(ctx context.Context) string {
-	return prompts.Render("slack", prompts.SlackNotes{Name: a.name, OwnerDM: a.ownerChannel(ctx)})
-}
-
-func (a *adapter) ownerChannel(ctx context.Context) string {
-	if a.owner == "" {
-		return ""
-	}
-	a.ownerDMMu.Lock()
-	defer a.ownerDMMu.Unlock()
-	if a.ownerDM == "" {
-		ref, err := a.DirectMessage(ctx, a.owner)
-		if err != nil {
-			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
-			return ""
-		}
-		_, a.ownerDM, _, _ = domain.ParseConversationRef(ref)
-	}
-	return a.ownerDM
+func (a *adapter) ToolNotes(ownerDM string) string {
+	return prompts.Render("slack", prompts.SlackNotes{Name: a.name, OwnerDM: ownerDM})
 }
 
 func (a *adapter) Tools() []domain.Tool {

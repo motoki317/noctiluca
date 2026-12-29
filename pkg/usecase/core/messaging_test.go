@@ -59,7 +59,7 @@ func (m *namedMessaging) SetConversationFilter(filter func(domain.ConversationRe
 	m.filter = filter
 }
 
-func (m *namedMessaging) ToolNotes(context.Context) string {
+func (m *namedMessaging) ToolNotes(string) string {
 	return "Use " + m.name + "_send with native IDs."
 }
 func (m *namedMessaging) Tools() []domain.Tool {
