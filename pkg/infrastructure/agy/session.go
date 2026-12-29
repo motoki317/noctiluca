@@ -46,13 +46,15 @@ type session struct {
 	compactID   string
 	turn        bool
 	tools       map[string]*domain.ToolCall
+	daemons     map[string]*domain.ToolCall
 }
 
 func newSession(ctx context.Context, w *wire, id string, onCompact func()) *session {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &session{w: w, id: id, ctx: ctx, cancel: cancel, onCompact: onCompact,
 		events: make(chan domain.ModelEvent, 64), wake: make(chan struct{}, 1),
-		done: make(chan struct{}), tools: map[string]*domain.ToolCall{},
+		done:  make(chan struct{}),
+		tools: map[string]*domain.ToolCall{}, daemons: map[string]*domain.ToolCall{},
 	}
 	if w.lastUsage.SessionID == id {
 		s.tokens = w.lastUsage.Update.Used
@@ -68,10 +70,14 @@ func (s *session) ResumeToken() string { return s.id }
 func (s *session) Idle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return len(s.open) == 0 && len(s.queue) == 0 && s.compact == none
+	return len(s.open) == 0 && len(s.queue) == 0 && s.compact == none && len(s.daemons) == 0
 }
 
-func (s *session) BackgroundRunning() bool { return false }
+func (s *session) BackgroundRunning() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.daemons) > 0
+}
 
 func (s *session) ContextTokens() int {
 	s.mu.Lock()
@@ -318,6 +324,16 @@ func (s *session) update(u update) {
 	default:
 		return
 	}
+	done := u.Status == "completed" || u.Status == "failed"
+	if call := s.daemons[u.ToolCallID]; call != nil {
+		if done {
+			s.mu.Lock()
+			delete(s.daemons, u.ToolCallID)
+			s.mu.Unlock()
+			s.result(domain.ModelEventBackgroundDone, call, u)
+		}
+		return
+	}
 	if s.compactID != "" {
 		return
 	}
@@ -335,14 +351,31 @@ func (s *session) update(u update) {
 		}
 		call = &domain.ToolCall{ID: u.ToolCallID, Name: name, Input: u.RawInput}
 		s.tools[u.ToolCallID] = call
+	}
+	if call == nil {
+		return
+	}
+	if u.Status == "in_progress" && call.Name == "run_command" {
+		var args struct{ IsDaemon bool }
+		if json.Unmarshal(call.Input, &args) == nil && args.IsDaemon {
+			s.mu.Lock()
+			s.daemons[call.ID] = call
+			s.mu.Unlock()
+		}
+	}
+	if !seen {
 		s.emit(domain.ModelEvent{Kind: domain.ModelEventToolCall, ToolCall: call})
 	}
-	if call != nil && (u.Status == "completed" || u.Status == "failed") {
-		var err error
-		if u.Status == "failed" {
-			err = errors.New("agy tool call failed")
-		}
-		s.emit(domain.ModelEvent{Kind: domain.ModelEventToolResult, ToolCall: call, Text: string(u.RawOutput), Err: err})
-		s.tools[u.ToolCallID] = nil
+	if done {
+		s.result(domain.ModelEventToolResult, call, u)
 	}
+}
+
+func (s *session) result(kind domain.ModelEventKind, call *domain.ToolCall, u update) {
+	var err error
+	if u.Status == "failed" {
+		err = errors.New("agy tool call failed")
+	}
+	s.emit(domain.ModelEvent{Kind: kind, ToolCall: call, Text: string(u.RawOutput), Err: err})
+	s.tools[u.ToolCallID] = nil
 }
