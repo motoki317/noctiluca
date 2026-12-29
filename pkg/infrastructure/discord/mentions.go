@@ -173,7 +173,7 @@ func (a *adapter) resolveText(ctx context.Context, channel, text string) (string
 					name, err = a.resolveUser(ctx, loc.guild, user, written)
 				}
 				if err != nil {
-					problems = append(problems, fmt.Sprintf("%s: %v", text[start:end], err))
+					problems = append(problems, fmt.Sprintf("%s: %v", text[start:end], toolError(err)))
 					break
 				}
 				mentions = append(mentions, name)
@@ -204,7 +204,7 @@ func (a *adapter) resolveText(ctx context.Context, channel, text string) (string
 			}
 			size, user, name, err := a.resolveName(ctx, loc.guild, tail)
 			if err != nil {
-				problems = append(problems, err.Error())
+				problems = append(problems, toolError(err).Error())
 				break
 			}
 			if size == 0 {

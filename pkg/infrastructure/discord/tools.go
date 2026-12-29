@@ -76,7 +76,7 @@ func (a *adapter) Tools() []domain.Tool {
 			}
 			result, err := handler(ctx, in)
 			if err != nil {
-				return nil, err
+				return nil, toolError(err)
 			}
 			return json.Marshal(result)
 		}

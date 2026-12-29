@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,6 +27,33 @@ func captureWarnings(t *testing.T) *bytes.Buffer {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(previous) })
 	return &logs
+}
+
+func TestToolErrors(t *testing.T) {
+	for _, tc := range []struct {
+		status     int
+		body, want string
+	}{
+		{404, `{"message":"not\nfound ` + strings.Repeat("界", 200) + `"}`, "404): not found " + strings.Repeat("界", 190)},
+		{403, `{"message":"private"} trailing`, "403)"},
+		{500, `{"message":"private"}`, "500)"},
+	} {
+		a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+			_, _ = w.Write([]byte(tc.body))
+		})
+		_, err := callTool(t, a, "read_message", map[string]string{"message_id": "id"})
+		require.EqualError(t, err, "read traQ message failed (HTTP "+tc.want)
+	}
+}
+
+func TestToolNetworkError(t *testing.T) {
+	a := newAdapter("team", Config{Origin: "https://traq.example", AccessToken: "test-token"}, nil)
+	a.api.GetConfig().HTTPClient.Transport = &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("traq.example: connection refused")}
+	}}
+	_, err := callTool(t, a, "read_message", map[string]string{"message_id": "private"})
+	require.EqualError(t, err, "read traQ message: dial tcp: traq.example: connection refused")
 }
 
 func TestWarnLookupUsesCallerOperation(t *testing.T) {

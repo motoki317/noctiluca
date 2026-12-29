@@ -253,7 +253,7 @@ func TestSearchResolvesChannelGuild(t *testing.T) {
 	}{
 		{"guild", 0, false, ""},
 		{"group dm", 3, false, "DM channels cannot be searched"},
-		{"forbidden", 0, true, "Discord HTTP 403"},
+		{"forbidden", 0, true, "Discord HTTP 403: 50013 Missing Permissions"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var channels, searches int
@@ -263,7 +263,7 @@ func TestSearchResolvesChannelGuild(t *testing.T) {
 					channels++
 					if tc.fail {
 						w.WriteHeader(http.StatusForbidden)
-						writeJSON(t, w, map[string]any{"code": 50013, "message": "private response"})
+						writeJSON(t, w, map[string]any{"code": 50013, "message": "Missing\nPermissions"})
 					} else {
 						writeJSON(t, w, map[string]any{"id": "300", "type": tc.typ, "parent_id": "400", "guild_id": "500"})
 					}
@@ -282,7 +282,7 @@ func TestSearchResolvesChannelGuild(t *testing.T) {
 					assert.Contains(t, string(raw), "hello")
 				} else {
 					require.ErrorContains(t, err, tc.want)
-					assert.NotContains(t, err.Error(), "private response")
+					assert.NotContains(t, err.Error(), "Missing\nPermissions")
 				}
 			}
 			if tc.fail {

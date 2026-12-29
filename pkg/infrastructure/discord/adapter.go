@@ -1,10 +1,13 @@
 package discord
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,6 +19,7 @@ import (
 
 	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/lifecycle"
+	"github.com/motoki317/noctiluca/pkg/util/neterr"
 )
 
 type Config struct {
@@ -240,15 +244,37 @@ func (a *adapter) destination(ref domain.ConversationRef) (snowflake.ID, snowfla
 	return channel, thread, err
 }
 
+type apiFailure struct {
+	error
+	toolMessage string
+}
+
 func discordError(operation string, err error) error {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return err
+	if response, ok := errors.AsType[*rest.Error](err); ok && response.Response != nil {
+		summary := fmt.Errorf("%s: Discord HTTP %d", operation, response.Response.StatusCode)
+		message := strings.Join(strings.Fields(response.Message), " ")
+		if message == "" {
+			return summary
+		}
+		if response.Code == rest.JSONErrorCodeInvalidFormBody {
+			var fields bytes.Buffer
+			if json.Compact(&fields, response.Errors) == nil {
+				message += " " + fields.String()
+			}
+		}
+		return &apiFailure{summary, fmt.Sprintf("%d %s", response.Code, message)}
 	}
-	var response *rest.Error
-	if errors.As(err, &response) && response.Response != nil {
-		return fmt.Errorf("%s: Discord HTTP %d", operation, response.Response.StatusCode)
+	if cause := neterr.Cause(err); cause != nil {
+		return fmt.Errorf("%s: %w", operation, cause)
 	}
 	return errors.New(operation)
+}
+
+func toolError(err error) error {
+	if failure, ok := errors.AsType[*apiFailure](err); ok {
+		return fmt.Errorf("%w: %.200s", err, failure.toolMessage)
+	}
+	return err
 }
 
 func (a *adapter) SetConversationFilter(accept func(domain.ConversationRef) bool) {
