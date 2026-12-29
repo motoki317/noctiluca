@@ -6,14 +6,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 
 	sdk "github.com/disgoorg/disgo/discord"
 	"github.com/disgoorg/disgo/rest"
 
-	"github.com/motoki317/noctiluca/pkg/domain"
 	"github.com/motoki317/noctiluca/pkg/util/newfile"
 )
 
@@ -92,30 +89,4 @@ func (a *adapter) downloadAttachment(ctx context.Context, url string, out io.Wri
 		return errors.New("read Discord attachment bytes failed")
 	}
 	return nil
-}
-
-func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
-	file, err := os.Open(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	stat, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !stat.Mode().IsRegular() || stat.Size() == 0 {
-		return nil, errors.New("upload requires a nonempty regular file")
-	}
-	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
-	created, err := a.post(ctx, ref, in.Text, []*sdk.File{{Name: filepath.Base(in.Path), Reader: file}})
-	if err != nil {
-		return nil, err
-	}
-	id := created.ID.String()
-	attachments := a.attachments(*created)
-	if err = a.record(ctx, id, ref, domain.OutboundMessage{Text: in.Text, Attachments: attachments}); err != nil {
-		return nil, err
-	}
-	return map[string]any{"id": id, "attachments": attachments}, nil
 }

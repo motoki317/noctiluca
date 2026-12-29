@@ -216,7 +216,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	}
 	raw, err = callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"id":"800"}`, string(raw))
+	assert.JSONEq(t, `{"channel_name":"room","ids":["800"]}`, string(raw))
 	before := len(paths)
 	_, err = callTool(t, a, "send", map[string]string{"channel": "400"})
 	require.EqualError(t, err, "send requires text or path")
@@ -348,7 +348,7 @@ func TestFiles(t *testing.T) {
 			return true
 		}
 		if r.URL.Path == "/channels/300" && r.Method == http.MethodGet {
-			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400"})
+			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400", "name": "Topic"})
 			return true
 		}
 		if (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages") && r.Method == http.MethodPost {
@@ -358,7 +358,7 @@ func TestFiles(t *testing.T) {
 			channel := snowflake.ID(400)
 			if r.URL.Path == "/channels/300/messages" {
 				channel = 300
-				want = `{"content":"caption",` + userMentions + `}`
+				want = `{"content":"<@200>",` + userMentions + `}`
 			}
 			assert.JSONEq(t, want, r.FormValue("payload_json"))
 			require.Len(t, r.MultipartForm.Value, 1)
@@ -414,17 +414,31 @@ func TestFiles(t *testing.T) {
 		attachment string
 	}{
 		{map[string]string{"channel": "400", "path": path}, "chat:400:", "chat:400:800:701"},
-		{map[string]string{"channel": "400", "thread": "300", "path": path, "text": "caption"}, "chat:400:300", "chat:300:800:701"},
+		{map[string]string{"channel": "400", "thread": "300", "path": path, "text": "<@200|reader>"}, "chat:400:300", "chat:300:800:701"},
 	} {
 		raw, err := callTool(t, a, "send", tc.args)
 		require.NoError(t, err)
-		assert.JSONEq(t, fmt.Sprintf(`{"id":"800","attachments":[{"Ref":%q,"Name":"binary.dat","MIMEType":""}]}`, tc.attachment), string(raw))
+		var result struct {
+			ChannelName string `json:"channel_name"`
+			ThreadName  string `json:"thread_name"`
+			IDs         []string
+			Attachments []domain.Attachment
+		}
+		require.NoError(t, json.Unmarshal(raw, &result))
+		assert.Equal(t, "room", result.ChannelName)
+		if tc.args["thread"] != "" {
+			assert.Equal(t, "Topic", result.ThreadName)
+		}
+		assert.Equal(t, []string{"800"}, result.IDs)
+		assert.Equal(t, []domain.Attachment{{Ref: tc.attachment, Name: "binary.dat"}}, result.Attachments)
 		sent, err := a.history.ListOutbound(t.Context(), domain.ConversationRef(tc.ref), 1)
 		require.NoError(t, err)
 		require.Len(t, sent, 1)
 		require.Len(t, sent[0].Message.Attachments, 1)
 		assert.Equal(t, tc.attachment, sent[0].Message.Attachments[0].Ref)
-		assert.Equal(t, tc.args["text"], sent[0].Message.Text)
+		if tc.args["text"] != "" {
+			assert.Equal(t, "<@200>", sent[0].Message.Text)
+		}
 	}
 	_, err = callTool(t, a, "send", map[string]string{"channel": "400", "path": t.TempDir()})
 	require.ErrorContains(t, err, "regular file")
@@ -505,6 +519,135 @@ func TestSearchVisibility(t *testing.T) {
 		}
 		if i == 0 {
 			assert.Equal(t, "room", page.Messages[0].Name)
+		}
+	}
+}
+
+func TestSendChannelNames(t *testing.T) {
+	var posted string
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/guilds/500/channels":
+			_, _ = io.WriteString(w, `[
+				{"id":"400","type":0,"name":"general"}, {"id":"401","type":2,"name":"General"},
+				{"id":"402","type":5,"name":"news"}, {"id":"403","type":15,"name":"news速報"},
+				{"id":"404","type":16,"name":"art"}, {"id":"405","type":0,"name":"Art"}]`)
+		case "/channels/400/messages":
+			var body sdk.MessageCreate
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			posted = body.Content
+			writeJSON(t, w, message(800, 400))
+		default:
+			return false
+		}
+		return true
+	})
+	_, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "#general #news #news速報へ #art [#general](https://x.example)"})
+	require.NoError(t, err)
+	assert.Equal(t, "<#400> <#402> <#403>へ #art [#general](https://x.example)", posted)
+}
+
+func TestSendNames(t *testing.T) {
+	var posts []string
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/guilds/500/channels":
+			_, _ = io.WriteString(w, `[{"id":"400","type":0,"name":"room"}]`)
+		case "/guilds/500/members/search":
+			assert.Equal(t, "1000", r.URL.Query().Get("limit"))
+			assert.Contains(t, []string{"User", "Helper", "花", "（"}, r.URL.Query().Get("query"))
+			writeJSON(t, w, []sdk.Member{{User: sdk.User{ID: 200, Username: "user", GlobalName: new("Helper Bot")}, Nick: new("花子")}})
+		case "/guilds/500/members/200":
+			writeJSON(t, w, sdk.Member{User: sdk.User{ID: 200, Username: "user"}, Nick: new("花|子")})
+		case "/channels/400/messages", "/channels/900/messages":
+			var post sdk.MessageCreate
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&post))
+			posts = append(posts, post.Content)
+			writeJSON(t, w, message(800, 400))
+		default:
+			return false
+		}
+		return true
+	})
+	const literal = "@here @everyone a@b.com `@literal #room` https://example.org/@literal#room\n```\n<@200|old>\n```"
+	raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "@（ https://x.example/a、@Userに @Helper Bot @花子と <@200|花子> #ROOMへ #unknown <#401|dup> <@&700|team> " + literal})
+	require.NoError(t, err)
+	var result struct{ Mentions []string }
+	require.NoError(t, json.Unmarshal(raw, &result))
+	assert.Contains(t, result.Mentions, "<@200|花子>")
+	_, err = callTool(t, a, "send", map[string]string{"channel": "900", "text": "@literal #room <@200|reader>"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"@（ https://x.example/a、<@200>に <@200> <@200>と <@200> <#400>へ #unknown <#401> <@&700> " + literal, "@literal #room <@200>"}, posts)
+}
+
+func TestSendRejectsUncertainNamesBeforePosting(t *testing.T) {
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method != "GET" || r.URL.Path == "/channels/300" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+			w.WriteHeader(403)
+			writeJSON(t, w, map[string]int{"code": 50001})
+			return true
+		}
+		if r.URL.Path != "/guilds/500/members/search" {
+			return false
+		}
+		var matches []sdk.Member
+		switch r.URL.Query().Get("query") {
+		case "dup":
+			matches = []sdk.Member{{User: sdk.User{ID: 201, Username: "dup"}}, {User: sdk.User{ID: 202, Username: "other"}, Nick: new("Dup")}}
+		case "full":
+			matches = make([]sdk.Member, 1000)
+			matches[0].User = sdk.User{ID: 203, Username: "full"}
+		}
+		writeJSON(t, w, matches)
+		return true
+	})
+	long := strings.Repeat("名", 33)
+	_, err := callTool(t, a, "send", map[string]string{"channel": "400", "thread": "300", "text": "@田中太郎 @dup @full <@200|old> @" + long})
+	require.Error(t, err)
+	for _, want := range []string{"@田中太郎", "<@202|Dup>", "<@203|full>", "<@200|reader>", strings.Repeat("名", 32)} {
+		assert.ErrorContains(t, err, want)
+	}
+	assert.NotContains(t, err.Error(), long)
+}
+
+func TestSendParts(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		var posts []string
+		a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+			if r.URL.Path != "/channels/400/messages" {
+				return false
+			}
+			var post sdk.MessageCreate
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&post))
+			posts = append(posts, post.Content)
+			if fail && len(posts) == 2 {
+				w.WriteHeader(403)
+				writeJSON(t, w, map[string]int{"code": 50001})
+				return true
+			}
+			writeJSON(t, w, message(snowflake.ID(800+len(posts)), 400))
+			return true
+		})
+		prefix := strings.Repeat("x", 1998)
+		raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": prefix + "<@200|reader>"})
+		if fail {
+			require.ErrorContains(t, err, "801")
+		} else {
+			require.NoError(t, err)
+			assert.Contains(t, string(raw), `"ids":["801","802"]`)
+		}
+		require.Len(t, posts, 2)
+		assert.Equal(t, "<@200>", posts[1])
+		assert.Equal(t, prefix, posts[0])
+		sent, err := a.history.ListOutbound(t.Context(), "chat:400:", 10)
+		require.NoError(t, err)
+		if fail {
+			require.Len(t, sent, 1)
+			assert.Equal(t, "801", sent[0].ID)
+			assert.Equal(t, prefix, sent[0].Message.Text)
+		} else {
+			require.Len(t, sent, 2)
 		}
 	}
 }
