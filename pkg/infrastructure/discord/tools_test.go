@@ -569,7 +569,7 @@ func TestSendNames(t *testing.T) {
 		}
 		return true
 	})
-	const literal = "@here @everyone a@b.com `@literal #room` https://example.org/@literal#room\n```\n<@200|old>\n```"
+	const literal = "@here @everyone a@b.com `@literal #room` https://example.org/日本語@literal#room [@literal](https://example.org/a_(b))\n```\n<@200|old>\n```"
 	raw, err := callTool(t, a, "send", map[string]string{"channel": "400", "text": "@（ https://x.example/a、@Userに @Helper Bot @花子と <@200|花子> #ROOMへ #unknown <#401|dup> <@&700|team> " + literal})
 	require.NoError(t, err)
 	var result struct{ Mentions []string }

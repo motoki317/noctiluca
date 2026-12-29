@@ -105,7 +105,12 @@ func channelLink(channels []sdk.GuildChannel, s string) (string, int) {
 
 const mentionPattern = mentionID + `(?:\|[^<>\r\n]*)?>`
 
-var tokenStart = regexp.MustCompile("`+|~~~+|" + `(?i:https?://)[^\s<>\x80-\x{10FFFF}]+|\[[^\[\]\n]*\]\([^()\s]*\)|` + mentionPattern + `|[@#]`)
+// A URL ends at non-ASCII punctuation such as 、, but not at Japanese letters.
+const urlPattern = `(?i:https?://)(?:[!-;=?-~]|[^\x00-\x7F\p{P}\p{Z}])+`
+
+const linkPattern = `\[[^\[\]\n]*\]\((?:[^()\s]|\([^()\s]*\))*\)`
+
+var tokenStart = regexp.MustCompile("`+|~~~+|" + urlPattern + `|` + linkPattern + `|` + mentionPattern + `|[@#]`)
 
 func (a *adapter) resolveText(ctx context.Context, channel, text string) (string, []string, error) {
 	var mentions, problems []string
