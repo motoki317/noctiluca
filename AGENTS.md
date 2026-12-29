@@ -81,4 +81,4 @@ Reuse the database across runs to avoid [replaying old test messages](docs/overv
 
 On an up-to-date `main`, run `git tag -a vX.Y.Z -m vX.Y.Z && git push origin vX.Y.Z`. The tag's workflow builds the release and writes the notes from the merged pull requests. A release with a new feature bumps the minor version, and a release with only fixes bumps the patch version.
 
-Release merged changes soon, so that `main` does not stay unreleased for long. When several related pull requests land in a row, release them together after the last one, because many small releases make upgrades harder for users to follow.
+Gather related changes into one release after the last of them is merged, because many small releases make upgrades harder for users to follow. Release at once only for a fix that a running instance needs.

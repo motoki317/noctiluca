@@ -17,6 +17,7 @@ import (
 	"github.com/motoki317/noctiluca/pkg/infrastructure/claude"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/codex"
 	"github.com/motoki317/noctiluca/pkg/infrastructure/freehand"
+	"github.com/motoki317/noctiluca/pkg/infrastructure/pi"
 	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 )
 
@@ -25,6 +26,7 @@ var modelCLIs = map[string]modelcli.CLI{
 	"codex":    codex.CLI,
 	"freehand": freehand.CLI,
 	"agy":      agy.CLI,
+	"pi":       pi.CLI,
 }
 
 func modelCLIOnPath(modelType string) (modelcli.CLI, error) {

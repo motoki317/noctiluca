@@ -79,6 +79,7 @@ func TestTemplateFields(t *testing.T) {
 	samples := map[string][]any{
 		"session":          {prompts.Command{}},
 		"messaging":        {prompts.File{}},
+		"pi":               {prompts.Command{}},
 		"freehand":         {prompts.Command{}},
 		"memory":           {prompts.Memory{}, prompts.Memory{Remote: true, Files: []prompts.File{{}}}},
 		"slack":            {prompts.SlackNotes{OwnerDM: "dm"}},

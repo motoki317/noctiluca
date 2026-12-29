@@ -50,6 +50,7 @@ export default defineConfig({
               { text: 'Codex', link: '/models/codex' },
               { text: 'FreeHand', link: '/models/freehand' },
               { text: 'agy', link: '/models/agy' },
+              { text: 'Pi', link: '/models/pi' },
             ],
           },
           { text: 'Memory', link: '/memory' },
