@@ -29,6 +29,11 @@ func TestLiveRun(t *testing.T) {
 	if os.Getenv("CI") != "" {
 		t.Skip("live subscription test is disabled in CI")
 	}
+	for _, key := range []string{"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_SIMPLE"} {
+		if _, set := os.LookupEnv(key); set {
+			t.Skip("subscription test requires " + key + " to be unset")
+		}
+	}
 	executable, err := exec.LookPath("claude")
 	require.NoError(t, err)
 	dir := t.TempDir()
@@ -38,7 +43,6 @@ func TestLiveRun(t *testing.T) {
 	t.Setenv("NOCTILUCA_LIVE_PROCESSES", filepath.Join(dir, "processes"))
 	wrapper := filepath.Join(dir, "claude")
 	require.NoError(t, os.WriteFile(wrapper, []byte(`#!/bin/sh
-[ "${ANTHROPIC_API_KEY+x}" != x ] || exit 90
 for arg do
  [ "$arg" = --print ] || continue
  printf '%s %s\n' "$$" "$*" >> "$NOCTILUCA_LIVE_PROCESSES"

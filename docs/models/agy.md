@@ -34,7 +34,6 @@ model:
 - Without `name`, agy uses your account's default model.
 - `acp` starts agy's [ACP server](https://antigravity.google/docs/ide/extensions/acp/), which noctiluca talks to. noctiluca appends `--process-per-session --add-dir …`.
 - noctiluca approves every permission request from agy.
-- noctiluca removes `GEMINI_API_KEY`, `GOOGLE_API_KEY`, and `AGY_ADC_AUTH` from the environment, so that turns use your plan.
 - noctiluca passes `NOCTILUCA_HUB_URL` and `NOCTILUCA_HUB_BEARER` to the agent. A wrapper in `command` must keep them.
 - If noctiluca [restarts](../overview.md#shutdown-and-restart) between turns, the agent's background work is lost without a notice.
 
