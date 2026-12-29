@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -19,6 +18,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/newfile"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -300,21 +300,13 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	if file.URLPrivateDownload == "" {
 		return nil, errors.New("file has no Slack private download URL")
 	}
-	if err := os.MkdirAll(filepath.Dir(in.Path), 0o700); err != nil {
-		return nil, err
-	}
-	out, err := os.OpenFile(in.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	err = newfile.Write(in.Path, func(out io.Writer) error {
+		if err := files.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
+			return slackError("download Slack file failed", err)
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, err
-	}
-	defer out.Close()
-	if err := files.GetFileContext(ctx, file.URLPrivateDownload, out); err != nil {
-		_ = out.Close()
-		_ = os.Remove(in.Path)
-		return nil, slackError("download Slack file failed", err)
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(in.Path)
 		return nil, err
 	}
 	return map[string]string{"path": in.Path, "id": file.ID}, nil

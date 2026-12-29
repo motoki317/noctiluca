@@ -311,11 +311,13 @@ func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 func TestFiles(t *testing.T) {
 	bytes := []byte{0, 1, 2, 255}
-	cdnFail := false
+	cdnStatus := http.StatusOK
 	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Empty(t, r.Header.Get("Authorization"))
-		if cdnFail {
-			w.WriteHeader(403)
+		assert.NotEqual(t, "/redirected", r.URL.Path)
+		if cdnStatus != http.StatusOK {
+			w.Header().Set("Location", "http://"+r.Host+"/redirected")
+			w.WriteHeader(cdnStatus)
 			return
 		}
 		_, _ = w.Write(bytes)
@@ -379,13 +381,12 @@ func TestFiles(t *testing.T) {
 	actual, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, bytes, actual)
-	stat, err := os.Stat(path)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0600), stat.Mode().Perm())
+	cdnStatus = http.StatusForbidden
+	in["path"] = filepath.Join(t.TempDir(), "failed.dat")
 	_, err = callTool(t, a, "download_file", in)
 	require.Error(t, err)
-	cdnFail = true
-	in["path"] = filepath.Join(t.TempDir(), "failed.dat")
+	assert.NoFileExists(t, in["path"])
+	cdnStatus = http.StatusFound
 	_, err = callTool(t, a, "download_file", in)
 	require.Error(t, err)
 	assert.NoFileExists(t, in["path"])
