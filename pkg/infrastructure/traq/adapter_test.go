@@ -456,8 +456,27 @@ func TestSendRejectsInvalidInputBeforePosting(t *testing.T) {
 	}
 }
 
-func TestDownloadFailureAndRedirect(t *testing.T) {
-	for _, mode := range []string{"truncated", "redirect", "denied"} {
+func TestDownloadFollowsRedirectWithoutToken(t *testing.T) {
+	storage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		require.Empty(t, r.Header.Get("Authorization"))
+		_, _ = io.WriteString(w, "stored")
+	}))
+	t.Cleanup(storage.Close)
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, storage.URL, http.StatusFound)
+	})
+	path := filepath.Join(t.TempDir(), "file")
+	_, err := callTool(t, a, "download_file", map[string]any{"file_id": "file", "path": path})
+	require.NoError(t, err)
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, "stored", string(data))
+}
+
+func TestDownloadFailure(t *testing.T) {
+	loop := httptest.NewServer(http.RedirectHandler("/", http.StatusFound))
+	t.Cleanup(loop.Close)
+	for _, mode := range []string{"truncated", "redirect loop", "denied"} {
 		t.Run(mode, func(t *testing.T) {
 			a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
 				switch mode {
@@ -466,9 +485,8 @@ func TestDownloadFailureAndRedirect(t *testing.T) {
 				case "truncated":
 					w.Header().Set("Content-Length", "100")
 					_, _ = w.Write([]byte("partial"))
-				case "redirect":
-					w.Header().Set("Location", "https://invalid.example/file")
-					w.WriteHeader(302)
+				case "redirect loop":
+					http.Redirect(w, r, loop.URL, http.StatusFound)
 				}
 			})
 			path := filepath.Join(t.TempDir(), "sub", "file")

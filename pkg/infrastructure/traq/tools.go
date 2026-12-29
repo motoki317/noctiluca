@@ -159,7 +159,16 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+a.config.AccessToken)
-	response, err := a.files.GetConfig().HTTPClient.Do(request)
+	client := *a.files.GetConfig().HTTPClient
+	// With S3 storage, traQ redirects to a signed URL. The storage must not get the token, also on the same host.
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) > 1 {
+			return http.ErrUseLastResponse
+		}
+		next.Header.Del("Authorization")
+		return nil
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, apiError("download traQ file", response, err)
 	}
