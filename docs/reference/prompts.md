@@ -21,13 +21,13 @@ The model reads these once per session, in this order:
 
 | Text | Reader |
 |---|---|
-| [agy](#agy), [freehand](#freehand) | The main session on that CLI, with the session instructions. |
+| [agy](#agy), [codex](#codex), [freehand](#freehand) | The main session on that CLI, with the session instructions. |
 | [freehand-replace](#freehand-replace) | A resumed FreeHand session, if the instructions changed. |
 | [compact](#compact) | Claude Code or agy, when it compacts the session. |
 | [claude](#claude) | Each Claude Code subagent. |
 | [worker](#worker) | The `worker` subagent of agy. |
 
-<!-- prompts: models/agy models/freehand models/freehand-replace models/compact models/claude models/worker -->
+<!-- prompts: models/agy models/codex models/freehand models/freehand-replace models/compact models/claude models/worker -->
 
 ## Inputs
 
@@ -40,11 +40,12 @@ Each input consists of these parts:
 | Heartbeat, rest, or alarm | [Schedule header](#schedule), then the [heartbeat](#heartbeat), the [rest](#rest), or the alarm's prompt. |
 | Webhook | [Event header](#event), then the request body. |
 | Watch | [Result](#watch), with a [notice](#watch-cut) if the output is cut. |
+| Codex background command or subagent | [Completion](#codex-background) with the command output or a notice that the subagent finished. |
 | Interrupted or failed work | [Reason](#interrupted), then the [continuation](#continuation). |
 
 If they apply, the [FreeHand mid-turn notice](#freehand-queued), the [context notice](#context), and the [delivery error](#retry) come first.
 
-<!-- prompts: inputs/freehand-queued inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/discord-reply inputs/discord-sticker inputs/discord-poll inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/schedule inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
+<!-- prompts: inputs/freehand-queued inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/discord-reply inputs/discord-sticker inputs/discord-poll inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/schedule inputs/event inputs/watch inputs/watch-cut inputs/codex-background inputs/interrupted inputs/continuation -->
 
 ## Procedures
 

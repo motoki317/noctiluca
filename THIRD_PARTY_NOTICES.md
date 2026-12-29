@@ -38,6 +38,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## OpenAI Codex
+
+Source: [openai/codex](https://github.com/openai/codex), codex-cli 0.180.0. License: Apache-2.0.
+
+The adapter in `pkg/infrastructure/codex/` independently implements the app-server stdio protocol. Its references are `codex-rs/app-server-protocol/`, the app-server thread processor and `codex-rs/core/src/agent/control/completion.rs`. It copies no Codex code or generated schemas.
+
 ## Microsoft FreeHand
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), version 0.1.0. License: MIT.
