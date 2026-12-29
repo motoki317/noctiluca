@@ -1,1 +1,1 @@
-:{{.Emoji}}: on message {{.Message}}
+{{.Emoji}} on message {{.Message}}

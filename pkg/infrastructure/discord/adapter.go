@@ -41,6 +41,7 @@ type adapter struct {
 	files              rest.Rest
 	life               lifecycle.Group
 	failures           atomic.Int32
+	names              sync.Map
 	locationsMu        sync.Mutex
 	locations          map[snowflake.ID]channelLocation
 	joinedThreads      map[snowflake.ID]bool
@@ -266,11 +267,7 @@ func (a *adapter) DirectMessage(ctx context.Context, user string) (domain.Conver
 	return domain.NewConversationRef(a.name, channel.ID().String(), ""), nil
 }
 
-func sender(user sdk.User, member *sdk.Member) domain.Sender {
-	name := user.EffectiveName()
-	if member != nil && member.Nick != nil && *member.Nick != "" {
-		name = *member.Nick
-	}
+func sender(user sdk.User, name string) domain.Sender {
 	kind := domain.SenderHuman
 	if user.Bot {
 		kind = domain.SenderBot

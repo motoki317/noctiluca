@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	sdk "github.com/disgoorg/disgo/discord"
@@ -158,13 +159,18 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 			return true
 		case r.Method == http.MethodGet && (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages"):
 			assert.Equal(t, url.Values{"limit": {"2"}, "before": {"700"}}, r.URL.Query())
-			writeJSON(t, w, []sdk.Message{message(602, 400), message(601, 400)})
+			m := message(602, 400)
+			m.CreatedAt = time.Unix(1000, 0)
+			m.Type = sdk.MessageTypeReply
+			m.MessageReference = &sdk.MessageReference{MessageID: new(snowflake.ID(601))}
+			m.Reactions = []sdk.MessageReaction{{Emoji: sdk.Emoji{ID: 700, Name: "wave"}, Count: 2}}
+			writeJSON(t, w, []sdk.Message{m, message(601, 400)})
 			return true
 		case r.Method == http.MethodGet && r.URL.Path == "/channels/400/messages/300":
 			writeJSON(t, w, message(300, 400))
 			return true
 		case r.Method == http.MethodGet && r.URL.Path == "/channels/300":
-			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400"})
+			writeJSON(t, w, map[string]any{"id": "300", "type": 11, "parent_id": "400", "name": "Topic <@200>"})
 			return true
 		}
 		return false
@@ -183,10 +189,19 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		start := len(paths)
 		raw, err := callTool(t, a, "read", args)
 		require.NoError(t, err)
-		assert.Equal(t, tc.paths, paths[start:])
+		assert.Subset(t, paths[start:], tc.paths)
+		assert.Contains(t, string(raw), `"channel_name":"room"`)
+		assert.Contains(t, string(raw), time.Unix(1000, 0).Local().Format(time.RFC3339))
+		assert.Contains(t, string(raw), `"reply_to":"601"`)
+		assert.Contains(t, string(raw), `"reactions":[{"emoji":"wave:700","count":2}]`)
 		assert.Contains(t, string(raw), `"next_before":"601"`)
 		if tc.thread != "" {
-			assert.Contains(t, string(raw), `"starter":[{"id":"300"`)
+			assert.Contains(t, string(raw), `"starter":[{"message":"300"`)
+			var page struct {
+				ThreadName string `json:"thread_name"`
+			}
+			require.NoError(t, json.Unmarshal(raw, &page))
+			assert.Equal(t, "Topic <@200|reader>", page.ThreadName)
 		} else {
 			assert.NotContains(t, string(raw), `"starter"`)
 		}
@@ -444,4 +459,52 @@ func TestToolPermissions(t *testing.T) {
 		"entry_react":         false,
 		"entry_download_file": false,
 	}, got)
+}
+
+func TestSearchVisibility(t *testing.T) {
+	lists := 0
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/guilds/500/messages/search":
+			var ms [][]sdk.Message
+			for _, id := range []snowflake.ID{400, 401, 300, 301, 302, 999} {
+				m := message(600, id)
+				m.Content = "<@200>"
+				ms = append(ms, []sdk.Message{m})
+			}
+			writeJSON(t, w, map[string]any{"messages": ms, "threads": []any{map[string]any{"id": "300", "type": 11, "parent_id": "400", "name": "thread"}, map[string]any{"id": "301", "type": 12, "parent_id": "400"}, map[string]any{"id": "302", "type": 11, "parent_id": "401"}}})
+		case "/guilds/500/channels":
+			lists++
+			if lists == 2 {
+				w.WriteHeader(403)
+				writeJSON(t, w, map[string]int{"code": 50001})
+				return true
+			}
+			_, _ = io.WriteString(w, `[{"id":"400","name":"room","type":0},{"id":"401","type":0,"name":"hidden","permission_overwrites":[{"id":"500","type":0,"deny":"1024","allow":"0"}]}]`)
+		default:
+			return false
+		}
+		return true
+	})
+	for i := range 2 {
+		raw, err := callTool(t, a, "search", map[string]string{"channel": "400", "query": "test"})
+		require.NoError(t, err)
+		var page struct {
+			Messages []struct {
+				Private *bool
+				Text    string
+				Name    string `json:"channel_name"`
+			}
+		}
+		require.NoError(t, json.Unmarshal(raw, &page))
+		require.Len(t, page.Messages, 6)
+		for j, m := range page.Messages {
+			require.NotNil(t, m.Private)
+			assert.Equal(t, i == 1 || j != 0 && j != 2, *m.Private)
+			assert.Equal(t, "<@200|reader>", m.Text)
+		}
+		if i == 0 {
+			assert.Equal(t, "room", page.Messages[0].Name)
+		}
+	}
 }

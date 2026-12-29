@@ -35,7 +35,7 @@ Each input consists of these parts:
 
 | Input | Parts in reading order |
 |---|---|
-| Message | [Chat header](#chat) with the [Slack](#slack-location), [Discord](#discord-location), or [traQ](#traq-location) location, the text, and any [attachments](#attachments). |
+| Message | [Chat header](#chat) with the [Slack](#slack-location), [Discord](#discord-location), or [traQ](#traq-location) location, the [reply excerpt](#discord-reply) if Discord supplied the original message, the text, and any [attachments](#attachments). |
 | Reaction or button click | [Chat header](#chat), then the reaction on [Slack](#slack-reaction), [Discord](#discord-reaction), or [traQ](#traq-reaction), or the [Slack click](#slack-click). |
 | Heartbeat, rest, or alarm | [Schedule header](#schedule), then the [heartbeat](#heartbeat), the [rest](#rest), or the alarm's prompt. |
 | Webhook | [Event header](#event), then the request body. |
@@ -44,7 +44,7 @@ Each input consists of these parts:
 
 If they apply, the [FreeHand mid-turn notice](#freehand-queued), the [context notice](#context), and the [delivery error](#retry) come first.
 
-<!-- prompts: inputs/freehand-queued inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/schedule inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
+<!-- prompts: inputs/freehand-queued inputs/context inputs/retry inputs/chat inputs/slack-location inputs/discord-location inputs/discord-reply inputs/traq-location inputs/slack-reaction inputs/discord-reaction inputs/traq-reaction inputs/slack-click inputs/attachments inputs/schedule inputs/event inputs/watch inputs/watch-cut inputs/interrupted inputs/continuation -->
 
 ## Procedures
 

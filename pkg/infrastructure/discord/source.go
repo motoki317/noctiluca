@@ -26,31 +26,27 @@ func (a *adapter) SourceInfo(ctx context.Context, event domain.InboundEvent, roo
 	}
 	info.Location = prompts.Render("discord-location", prompts.DiscordLocation{Name: a.name, Channel: channel.String(), Thread: threadID, Message: message.String(), MessageChannel: messageChannel.String()})
 	info.Conversation = channel.String()
-	userID, userErr := parseID(senderID)
-	if userErr == nil {
-		if user, err := a.api.GetUser(userID, rest.WithCtx(ctx)); err == nil {
-			info.Sender = user.EffectiveName()
-		}
+	loc, _ := a.location(ctx, channel)
+	if event.Sender.DisplayName != "" {
+		info.Sender = event.Sender.DisplayName
+	} else if id, err := parseID(senderID); err == nil {
+		info.Sender = mention("@", id, a.lookup(ctx, nameKey{loc.guild, id, "@"}))
 	}
-	if c, err := a.api.GetChannel(channel, rest.WithCtx(ctx)); err == nil {
-		if c.Name() != "" {
-			info.Conversation = "#" + c.Name()
-		}
-		if c.Type() == sdk.ChannelTypeDM {
-			info.Conversation = info.Sender
-		}
-		if guild, ok := c.(sdk.GuildChannel); ok && userErr == nil {
-			if member, err := a.api.GetMember(guild.GuildID(), userID, rest.WithCtx(ctx)); err == nil {
-				info.Sender = member.EffectiveName()
-			}
-		}
+	if loc.direct {
+		info.Conversation = info.Sender
+	} else if loc.name != "" {
+		info.Conversation = "#" + loc.name
 	}
 	if thread != 0 {
 		info.ThreadAt = thread.Time()
 		if root {
 			if m, err := a.api.GetMessage(channel, thread, rest.WithCtx(ctx)); err == nil {
-				info.ThreadText = messageText(*m)
+				info.ThreadText = a.render(ctx, loc.guild, messageText(*m))
 				info.ThreadAt = m.CreatedAt
+			}
+			if info.ThreadText == "" {
+				t, _ := a.location(ctx, thread)
+				info.ThreadText = a.render(ctx, loc.guild, t.name)
 			}
 		}
 	}
