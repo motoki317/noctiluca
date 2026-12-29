@@ -89,7 +89,7 @@ func (a *adapter) checkMentions(ctx context.Context, text string) error {
 	return nil
 }
 
-func (a *adapter) postedMentions(ctx context.Context, content string) []string {
+func (a *adapter) reportMentions(ctx context.Context, result map[string]any, content string) {
 	var mentions []string
 	for _, token := range embedPattern.FindAllString(content, -1) {
 		e := parseEmbed(token)
@@ -97,5 +97,7 @@ func (a *adapter) postedMentions(ctx context.Context, content string) []string {
 			mentions = append(mentions, a.renderMention(ctx, e, token))
 		}
 	}
-	return mentions
+	if len(mentions) > 0 {
+		result["mentions"] = mentions
+	}
 }

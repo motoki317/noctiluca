@@ -1,5 +1,5 @@
 {
-  "description": "Add an emoji reaction to a message.",
+  "description": "Add an emoji reaction or remove your own.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
@@ -18,6 +18,10 @@
         "description": "Message ID.",
         "minLength": 1,
         "type": "string"
+      },
+      "remove": {
+        "description": "Remove your own reaction instead of adding it.",
+        "type": "boolean"
       }
     },
     "required": [

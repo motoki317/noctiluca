@@ -29,6 +29,7 @@ type toolInput struct {
 	File    string `json:"file_id"`
 	Path    string `json:"path"`
 	Stamp   string `json:"stamp"`
+	Remove  bool   `json:"remove"`
 }
 
 func (a *adapter) ToolNotes(ownerDM string) string {
@@ -58,7 +59,7 @@ func (a *adapter) Tools() []domain.Tool {
 			if in.Limit < 1 || in.Limit > 100 || in.Offset < 0 || in.Offset > 2147483547 {
 				return nil, errors.New("limit must be 1..100 and offset 0..2147483547")
 			}
-			values := map[string]string{"channel": in.Channel, "message_id": in.Message, "query": in.Query, "file_id": in.File, "path": in.Path, "stamp": in.Stamp}
+			values := map[string]string{"channel": in.Channel, "message_id": in.Message, "query": in.Query, "file_id": in.File, "path": in.Path, "stamp": in.Stamp, "text": in.Text}
 			for _, key := range schema.Required {
 				if strings.TrimSpace(values[key]) == "" {
 					return nil, fmt.Errorf("%s is required", key)
@@ -77,6 +78,7 @@ func (a *adapter) Tools() []domain.Tool {
 	}
 	return []domain.Tool{
 		tool("send", a.sendTool),
+		tool("edit", a.edit),
 		tool("read_history", a.readHistory),
 		tool("read_message", a.readMessage),
 		tool("search", a.search),
@@ -199,6 +201,26 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (*sdk.FileInfo, erro
 	return result, nil
 }
 
+func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
+	if err := validateText(in.Text); err != nil {
+		return nil, err
+	}
+	if err := a.checkMentions(ctx, in.Text); err != nil {
+		return nil, err
+	}
+	response, err := a.api.MessageAPI.EditMessage(ctx, in.Message).PostMessageRequest(embeddedPost(in.Text)).Execute()
+	if err != nil {
+		return nil, apiError("edit traQ message", response, err)
+	}
+	message, response, err := a.api.MessageAPI.GetMessage(ctx, in.Message).Execute()
+	if err != nil {
+		return nil, apiError("edited traQ message but reading mentions", response, err)
+	}
+	result := map[string]any{"ok": true}
+	a.reportMentions(ctx, result, message.Content)
+	return result, nil
+}
+
 func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 	stamps, response, err := a.api.StampAPI.GetStamps(ctx).Execute()
 	if err != nil {
@@ -209,9 +231,15 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 		if stamp.Name != name {
 			continue
 		}
-		response, err := a.api.MessageAPI.AddMessageStamp(ctx, in.Message, stamp.Id).PostMessageStampRequest(*sdk.NewPostMessageStampRequest(1)).Execute()
+		operation := "add traQ stamp"
+		if in.Remove {
+			operation = "remove traQ stamp"
+			response, err = a.api.MessageAPI.RemoveMessageStamp(ctx, in.Message, stamp.Id).Execute()
+		} else {
+			response, err = a.api.MessageAPI.AddMessageStamp(ctx, in.Message, stamp.Id).PostMessageStampRequest(*sdk.NewPostMessageStampRequest(1)).Execute()
+		}
 		if err != nil {
-			return nil, apiError("add traQ stamp", response, err)
+			return nil, apiError(operation, response, err)
 		}
 		return map[string]bool{"ok": true}, nil
 	}
@@ -254,9 +282,7 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 		return nil, errors.New("posted to traQ but history recording failed")
 	}
 	result := map[string]any{"id": posted.Id, "channel_name": a.channelName(ctx, in.Channel)}
-	if mentions := a.postedMentions(ctx, posted.Content); len(mentions) > 0 {
-		result["mentions"] = mentions
-	}
+	a.reportMentions(ctx, result, posted.Content)
 	if in.Path != "" {
 		id := message.Attachments[0].Ref
 		result["id"], result["message_id"], result["url"] = id, posted.Id, a.config.Origin+"/files/"+id

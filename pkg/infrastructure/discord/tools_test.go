@@ -132,7 +132,8 @@ func TestSendCreatesAndReusesThread(t *testing.T) {
 	}
 }
 
-const postOptions = `"flags":4,"allowed_mentions":{"parse":["users"],"roles":null,"users":null,"replied_user":false}`
+const mentionOptions = `"allowed_mentions":{"parse":["users"],"roles":null,"users":null,"replied_user":false}`
+const postOptions = `"flags":4,` + mentionOptions
 
 func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	var paths []string
@@ -143,7 +144,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		}
 		switch {
 		case strings.Contains(r.URL.Path, "/reactions/"):
-			assert.Equal(t, "PUT", r.Method)
+			paths[len(paths)-1] = r.Method + " " + r.URL.EscapedPath()
 			w.WriteHeader(204)
 			return true
 		case r.URL.Path == "/guilds/500/messages/search":
@@ -211,9 +212,11 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(raw), "hello")
 	for _, emoji := range []string{"#️⃣", "custom:700"} {
-		_, err = callTool(t, a, "react", map[string]string{"channel": "400", "message": "600", "emoji": emoji})
-		require.NoError(t, err)
-		assert.Equal(t, "/channels/400/messages/600/reactions/"+url.PathEscape(emoji)+"/@me", paths[len(paths)-1])
+		for remove, method := range map[bool]string{false: "PUT", true: "DELETE"} {
+			_, err = callTool(t, a, "react", map[string]any{"channel": "400", "message": "600", "emoji": emoji, "remove": remove})
+			require.NoError(t, err)
+			assert.Equal(t, method+" /channels/400/messages/600/reactions/"+url.PathEscape(emoji)+"/@me", paths[len(paths)-1])
+		}
 	}
 	raw, err = callTool(t, a, "send", map[string]string{"channel": "400", "text": "hello"})
 	require.NoError(t, err)
@@ -462,13 +465,14 @@ func TestPermissionAndCancellationErrors(t *testing.T) {
 
 func TestToolPermissions(t *testing.T) {
 	tools := (&adapter{name: "entry"}).Tools()
-	require.Len(t, tools, 5)
+	require.Len(t, tools, 6)
 	got := map[string]bool{}
 	for _, tool := range tools {
 		got[tool.Name] = tool.ReadOnly
 	}
 	require.Equal(t, map[string]bool{
 		"entry_send":          false,
+		"entry_edit":          false,
 		"entry_read":          true,
 		"entry_search":        true,
 		"entry_react":         false,
@@ -654,4 +658,30 @@ func TestSendParts(t *testing.T) {
 			require.Len(t, sent, 2)
 		}
 	}
+}
+
+func TestEdit(t *testing.T) {
+	prefix := strings.Repeat("🙂", 997)
+	var edits int
+	a := testAdapter(t, Config{}, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/channels/300/messages/600" {
+			return false
+		}
+		edits++
+		assert.Equal(t, "PATCH", r.Method)
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"content":"`+prefix+`<@200>",`+mentionOptions+`}`, string(body))
+		writeJSON(t, w, message(600, 300))
+		return true
+	})
+	edit := func(text string) (json.RawMessage, error) {
+		return callTool(t, a, "edit", map[string]string{"channel": "300", "message": "600", "text": text})
+	}
+	_, err := edit(prefix + " <@200|reader>")
+	require.ErrorContains(t, err, "2000")
+	raw, err := edit(prefix + "<@200|reader>")
+	require.NoError(t, err)
+	require.JSONEq(t, `{"ok":true,"mentions":["<@200|reader>"]}`, string(raw))
+	require.Equal(t, 1, edits)
 }

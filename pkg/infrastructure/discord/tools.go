@@ -30,6 +30,7 @@ type toolInput struct {
 	FileRef string `json:"file_ref"`
 	Path    string `json:"path"`
 	Emoji   string `json:"emoji"`
+	Remove  bool   `json:"remove"`
 }
 
 func (a *adapter) ToolNotes(ownerDM string) string {
@@ -84,6 +85,7 @@ func (a *adapter) Tools() []domain.Tool {
 	}
 	return []domain.Tool{
 		tool("send", a.sendTool),
+		tool("edit", a.edit),
 		tool("read", a.read),
 		tool("search", a.search),
 		tool("react", a.react),
@@ -255,8 +257,12 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 	}
 	channel, _ := parseID(in.Channel)
 	message, _ := parseID(in.Message)
-	if err := a.api.AddReaction(channel, message, url.PathEscape(in.Emoji), rest.WithCtx(ctx)); err != nil {
-		return nil, discordError("add Discord reaction failed", err)
+	react, operation := a.api.AddReaction, "add Discord reaction failed"
+	if in.Remove {
+		react, operation = a.api.RemoveOwnReaction, "remove Discord reaction failed"
+	}
+	if err := react(channel, message, url.PathEscape(in.Emoji), rest.WithCtx(ctx)); err != nil {
+		return nil, discordError(operation, err)
 	}
 	return map[string]bool{"ok": true}, nil
 }

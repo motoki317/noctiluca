@@ -1,5 +1,5 @@
 {
-  "description": "Add a stamp to a message, by stamp name.",
+  "description": "Add a stamp or remove your own.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
@@ -8,6 +8,10 @@
         "description": "Message UUID.",
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
+      },
+      "remove": {
+        "description": "Remove your stamp instead of adding it.",
+        "type": "boolean"
       },
       "stamp": {
         "description": "Stamp name.",

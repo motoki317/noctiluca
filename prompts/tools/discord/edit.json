@@ -1,0 +1,30 @@
+{
+  "description": "Replace the text of your own post. Attachments stay. Mentions work as in send.",
+  "readOnly": false,
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "channel": {
+        "description": "ID of the channel or thread that holds the message.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "message": {
+        "description": "ID of your post.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "text": {
+        "description": "New Markdown text, up to 2,000 characters after resolving names.",
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "channel",
+      "message",
+      "text"
+    ],
+    "type": "object"
+  }
+}

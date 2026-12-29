@@ -220,6 +220,11 @@ func TestToolsReadSendAndReact(t *testing.T) {
 		case "/api/v3/stamps":
 			respond(t, w, []sdk.StampWithThumbnail{{Id: "stamp", Name: "eyes"}})
 		case "/api/v3/messages/found/stamps/stamp":
+			if r.Method == http.MethodDelete {
+				require.Empty(t, r.URL.RawQuery)
+				w.WriteHeader(204)
+				return
+			}
 			var body sdk.PostMessageStampRequest
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 			require.EqualValues(t, 1, body.Count)
@@ -240,11 +245,13 @@ func TestToolsReadSendAndReact(t *testing.T) {
 		{"read_message", map[string]any{"message_id": "found"}, stamped},
 		{"search", map[string]any{"query": "hello", "channel": "channel"}, `{"messages":[` + stamped + `],"total":1,"next_offset":1}`},
 		{"react", map[string]any{"message_id": "found", "stamp": ":eyes:"}, `{"ok":true}`},
+		{"react", map[string]any{"message_id": "found", "stamp": "eyes", "remove": true}, `{"ok":true}`},
 	} {
 		raw, err := callTool(t, a, tc.name, tc.input)
 		require.NoError(t, err)
 		require.JSONEq(t, tc.want, string(raw))
 	}
+	require.Contains(t, calls, "DELETE /api/v3/messages/found/stamps/stamp")
 	start := len(calls)
 	raw, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "hi", "quote_message_id": "root"})
 	require.NoError(t, err)
@@ -263,6 +270,43 @@ func TestToolsReadSendAndReact(t *testing.T) {
 	_, err = callTool(t, a, "read_history", map[string]any{"channel": "channel", "limit": 101})
 	require.Error(t, err)
 	require.Len(t, calls, before)
+}
+
+func TestEdit(t *testing.T) {
+	var calls []string
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/users", "/api/v3/groups":
+			respond(t, w, []sdk.User{})
+		case "/api/v3/messages/sent":
+			if r.Method == http.MethodGet {
+				calls = append(calls, "GET")
+				respond(t, w, restMessage("sent", "channel", `a!{"type":"user","raw":"@alice","id":"human"}.example`, time.Now()))
+				return
+			}
+			var request sdk.PostMessageRequest
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+			require.True(t, request.GetEmbed())
+			calls = append(calls, r.Method+" "+request.Content)
+			w.WriteHeader(204)
+		case "/api/v3/users/human":
+			respond(t, w, sdk.UserDetail{Id: "human", Name: "alice", DisplayName: "Alice"})
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+			w.WriteHeader(500)
+		}
+	})
+	edit := func(text string) (json.RawMessage, error) {
+		return callTool(t, a, "edit", map[string]string{"message_id": "sent", "text": text})
+	}
+	for _, text := range []string{" ", strings.Repeat("界", 10001), "@missing"} {
+		_, err := edit(text)
+		require.Error(t, err)
+	}
+	raw, err := edit("a@alice.example")
+	require.NoError(t, err)
+	require.Equal(t, []string{"PUT a@alice.example", "GET"}, calls)
+	require.JSONEq(t, `{"ok":true,"mentions":["Alice (@alice)"]}`, string(raw))
 }
 
 func TestSendMentions(t *testing.T) {
@@ -442,7 +486,7 @@ func TestHistoryFailureAfterPost(t *testing.T) {
 
 func TestToolPermissionsAndSendSchema(t *testing.T) {
 	tools := (&adapter{name: "entry"}).Tools()
-	require.Len(t, tools, 6)
+	require.Len(t, tools, 7)
 	got := map[string]bool{}
 	for _, tool := range tools {
 		got[tool.Name] = tool.ReadOnly
@@ -459,6 +503,7 @@ func TestToolPermissionsAndSendSchema(t *testing.T) {
 	}
 	require.Equal(t, map[string]bool{
 		"entry_send":          false,
+		"entry_edit":          false,
 		"entry_read_history":  true,
 		"entry_read_message":  true,
 		"entry_search":        true,
