@@ -13,6 +13,7 @@ import (
 
 	sdk "github.com/slack-go/slack"
 
+	"github.com/motoki317/noctiluca/pkg/util/mention"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -77,27 +78,6 @@ func (a *adapter) resolveID(ctx context.Context, token string) (person, error) {
 	return p, nil
 }
 
-func asciiWord(b byte) bool {
-	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || b == '_' || b == '-'
-}
-func dottedWord(s string) bool { return len(s) > 1 && s[0] == '.' && asciiWord(s[1]) }
-func boundary(s string) bool {
-	return s == "" || !asciiWord(s[0]) && s[0] != '/' && !dottedWord(s)
-}
-
-// Case folding can match runes with different UTF-8 lengths.
-func prefixBytes(s, name string) int {
-	i := 0
-	for _, r := range name {
-		c, n := utf8.DecodeRuneInString(s[i:])
-		if n == 0 || c != r && !strings.EqualFold(string(c), string(r)) {
-			return 0
-		}
-		i += n
-	}
-	return i
-}
-
 func (a *adapter) matchName(s string) (int, []person) {
 	a.usersMu.RLock()
 	defer a.usersMu.RUnlock()
@@ -107,12 +87,7 @@ func (a *adapter) matchName(s string) (int, []person) {
 		if u.deleted {
 			continue
 		}
-		best := 0
-		for _, n := range []string{u.handle, u.display, u.real} {
-			if size := prefixBytes(s, n); size > best && boundary(s[size:]) {
-				best = size
-			}
-		}
+		best := mention.Match(s, u.handle, u.display, u.real)
 		if best > 0 {
 			longest = max(longest, best)
 			matches = append(matches, person{id, u})
@@ -149,7 +124,7 @@ func (a *adapter) resolveName(ctx context.Context, s string) (int, []person, err
 func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || r == '-' }
 func wordBytes(s string) int {
 	for i, r := range s {
-		if !wordRune(r) && !dottedWord(s[i:]) && r != '/' {
+		if !wordRune(r) && !mention.DottedWord(s[i:]) && r != '/' {
 			return i
 		}
 	}
@@ -266,7 +241,7 @@ func urlBytes(s string) int {
 func (a *adapter) resolveAt(ctx context.Context, s string) (int, person, error) {
 	rest := s[1:]
 	for _, b := range []string{"here", "channel", "everyone"} {
-		if strings.HasPrefix(rest, b) && boundary(rest[len(b):]) {
+		if strings.HasPrefix(rest, b) && mention.Boundary(rest[len(b):]) {
 			return 1, person{}, nil
 		}
 	}
@@ -315,7 +290,7 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 		switch s[0] {
 		case 'h':
 			// Slack links a bare URL only after whitespace or ASCII punctuation, so make each one an autolink.
-			if brackets == 0 && (i == 0 || !asciiWord(text[i-1])) {
+			if brackets == 0 && (i == 0 || !mention.ASCIIWord(text[i-1])) {
 				if size := urlBytes(s); size > 0 {
 					n, link = size, true
 				}
@@ -352,7 +327,7 @@ func (a *adapter) resolveText(ctx context.Context, text string) (string, mention
 			}
 			if i > 0 {
 				prev := text[i-1]
-				if asciiWord(prev) || prev == '.' || prev == '/' || prev == ':' {
+				if mention.ASCIIWord(prev) || prev == '.' || prev == '/' || prev == ':' {
 					break
 				}
 			}
