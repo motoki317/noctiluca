@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"slices"
@@ -17,6 +16,7 @@ import (
 	sdk "github.com/slack-go/slack"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/neterr"
 	"github.com/motoki317/noctiluca/pkg/util/newfile"
 	"github.com/motoki317/noctiluca/prompts"
 )
@@ -159,16 +159,8 @@ func slackError(operation string, err error) error {
 	if status, ok := errors.AsType[sdk.StatusCodeError](err); ok {
 		return fmt.Errorf("%s: %w", operation, status)
 	}
-	if connection, ok := errors.AsType[*net.OpError](err); ok {
-		return fmt.Errorf("%s: %w", operation, connection)
-	}
-	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
-		if errors.Is(err, cause) {
-			return fmt.Errorf("%s: %w", operation, cause)
-		}
-	}
-	if network, ok := errors.AsType[net.Error](err); ok && network.Timeout() {
-		return fmt.Errorf("%s: network timeout", operation)
+	if cause := neterr.Cause(err); cause != nil {
+		return fmt.Errorf("%s: %w", operation, cause)
 	}
 	return errors.New(operation)
 }
