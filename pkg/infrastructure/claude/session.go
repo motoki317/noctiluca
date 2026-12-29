@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
@@ -62,29 +63,8 @@ type session struct {
 	initErr *initializationExit
 }
 
-// openPrompt returns a file without a path, so that nothing stays behind when noctiluca is killed.
-func openPrompt(text string) (*os.File, error) {
-	file, err := os.CreateTemp("", "noctiluca-claude-")
-	if err != nil {
-		return nil, err
-	}
-	err = os.Remove(file.Name())
-	if err == nil {
-		_, err = file.WriteString(text)
-	}
-	if err == nil {
-		// On macOS, /dev/fd shares the offset of the inherited descriptor.
-		_, err = file.Seek(0, io.SeekStart)
-	}
-	if err != nil {
-		_ = file.Close()
-		return nil, err
-	}
-	return file, nil
-}
-
 func startSession(ctx context.Context, executable string, args []string, config domain.ModelSessionConfig) (*session, error) {
-	prompt, err := openPrompt(config.SystemPrompt)
+	prompt, err := modelcli.OpenPrompt(config.SystemPrompt)
 	if err != nil {
 		return nil, fmt.Errorf("write claude prompt: %w", err)
 	}
