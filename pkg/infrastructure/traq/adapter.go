@@ -91,13 +91,17 @@ func (a *adapter) messageText(ref domain.ConversationRef, message domain.Outboun
 	if quote != "" {
 		text += "\n" + a.config.Origin + "/messages/" + quote
 	}
+	return channel, text, validateText(text)
+}
+
+func validateText(text string) error {
 	if !utf8.ValidString(text) || utf8.RuneCountInString(text) > 10000 {
-		return "", "", errors.New(prompts.Render("traq-message", nil))
+		return errors.New(prompts.Render("traq-message", nil))
 	}
 	if strings.TrimSpace(text) == "" {
-		return "", "", errors.New("traQ message must not be empty")
+		return errors.New("traQ message must not be empty")
 	}
-	return channel, text, nil
+	return nil
 }
 
 func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (string, error) {
@@ -108,14 +112,16 @@ func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message 
 	return result.Id, nil
 }
 
+func embeddedPost(text string) sdk.PostMessageRequest {
+	return sdk.PostMessageRequest{Content: text, Embed: new(true)}
+}
+
 func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (*sdk.Message, error) {
 	channel, text, err := a.messageText(ref, message)
 	if err != nil {
 		return nil, err
 	}
-	request := sdk.NewPostMessageRequest(text)
-	request.SetEmbed(true)
-	result, response, err := a.api.MessageAPI.PostMessage(ctx, channel).PostMessageRequest(*request).Execute()
+	result, response, err := a.api.MessageAPI.PostMessage(ctx, channel).PostMessageRequest(embeddedPost(text)).Execute()
 	if err != nil {
 		return nil, apiError("post traQ message", response, err)
 	}

@@ -81,6 +81,8 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	return result, nil
 }
 
+var userMentions = &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}
+
 func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text string, files []*sdk.File) ([]domain.SentMessage, string, error) {
 	chunks, err := splitText(text)
 	if err != nil {
@@ -104,7 +106,7 @@ func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, text str
 			api, attachments = a.files, files
 		}
 		created, err := api.CreateMessage(target, sdk.MessageCreate{Content: chunk, Files: attachments, Flags: sdk.MessageFlagSuppressEmbeds,
-			AllowedMentions: &sdk.AllowedMentions{Parse: []sdk.AllowedMentionType{sdk.AllowedMentionTypeUsers}}}, rest.WithCtx(ctx))
+			AllowedMentions: userMentions}, rest.WithCtx(ctx))
 		if err != nil {
 			return sent, thread, discordError("send Discord message failed", err)
 		}
@@ -151,4 +153,25 @@ func threadTarget(channel sdk.Channel, parent snowflake.ID) (snowflake.ID, strin
 		return 0, "", errors.New("thread does not belong to the Discord parent channel")
 	}
 	return thread.ID(), thread.Name(), nil
+}
+
+func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
+	text, mentions, err := a.resolveText(ctx, in.Channel, in.Text)
+	if err != nil {
+		return nil, err
+	}
+	if textUnits(text) > messageLimit {
+		return nil, fmt.Errorf("edited Discord messages cannot exceed %d characters after resolving names", messageLimit)
+	}
+	channel, _ := parseID(in.Channel)
+	message, _ := parseID(in.Message)
+	_, err = a.api.UpdateMessage(channel, message, sdk.MessageUpdate{Content: &text, AllowedMentions: userMentions}, rest.WithCtx(ctx))
+	if err != nil {
+		return nil, discordError("edit Discord message failed", err)
+	}
+	result := map[string]any{"ok": true}
+	if len(mentions) > 0 {
+		result["mentions"] = mentions
+	}
+	return result, nil
 }
