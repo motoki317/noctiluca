@@ -36,16 +36,16 @@ type sendResult struct {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
-	if in.Text == "" && in.Path == "" {
-		return nil, errors.New("send requires text or path")
+	if in.Text == "" && len(in.Paths) == 0 {
+		return nil, errors.New("send requires text or paths")
 	}
 	text, mentions, err := a.resolveText(ctx, in.Channel, in.Text)
 	if err != nil {
 		return nil, err
 	}
 	var files []*sdk.File
-	if in.Path != "" {
-		file, err := os.Open(in.Path)
+	for _, path := range in.Paths {
+		file, err := os.Open(path)
 		if err != nil {
 			return nil, err
 		}
@@ -55,9 +55,9 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 			return nil, err
 		}
 		if !stat.Mode().IsRegular() || stat.Size() == 0 {
-			return nil, errors.New("upload requires a nonempty regular file")
+			return nil, fmt.Errorf("%s: upload requires a nonempty regular file", path)
 		}
-		files = []*sdk.File{{Name: stat.Name(), Reader: file}}
+		files = append(files, &sdk.File{Name: stat.Name(), Reader: file})
 	}
 	ref := domain.NewConversationRef(a.name, in.Channel, in.Thread)
 	sent, thread, err := a.post(ctx, ref, text, files)

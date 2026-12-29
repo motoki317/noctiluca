@@ -9,10 +9,15 @@
         "pattern": "^[a-zA-Z0-9_-]+$",
         "type": "string"
       },
-      "path": {
-        "description": "Absolute path of a local file to upload and link in the post.",
-        "minLength": 1,
-        "type": "string"
+      "paths": {
+        "description": "Absolute paths of local files to upload and link in the post.",
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 10,
+        "minItems": 1,
+        "type": "array"
       },
       "quote_message_id": {
         "description": "UUID of a message to quote in the post.",
@@ -20,7 +25,7 @@
         "type": "string"
       },
       "text": {
-        "description": "Up to 10,000 characters including URLs. Required without path. Mention @username or @group. Link #path/to/channel.",
+        "description": "Up to 10,000 characters including URLs. Required without paths. Mention @username or @group. Link #path/to/channel.",
         "minLength": 1,
         "type": "string"
       }

@@ -19,17 +19,18 @@ import (
 )
 
 type toolInput struct {
-	Channel string `json:"channel"`
-	Message string `json:"message_id"`
-	Quote   string `json:"quote_message_id"`
-	Text    string `json:"text"`
-	Query   string `json:"query"`
-	Limit   int32  `json:"limit"`
-	Offset  int32  `json:"offset"`
-	File    string `json:"file_id"`
-	Path    string `json:"path"`
-	Stamp   string `json:"stamp"`
-	Remove  bool   `json:"remove"`
+	Channel string   `json:"channel"`
+	Message string   `json:"message_id"`
+	Quote   string   `json:"quote_message_id"`
+	Text    string   `json:"text"`
+	Query   string   `json:"query"`
+	Limit   int32    `json:"limit"`
+	Offset  int32    `json:"offset"`
+	File    string   `json:"file_id"`
+	Path    string   `json:"path"`
+	Paths   []string `json:"paths"`
+	Stamp   string   `json:"stamp"`
+	Remove  bool     `json:"remove"`
 }
 
 func (a *adapter) ToolNotes(ownerDM string) string {
@@ -181,26 +182,6 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	return map[string]string{"path": in.Path, "id": in.File}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (*sdk.FileInfo, error) {
-	file, err := os.Open(in.Path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
-	stat, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !stat.Mode().IsRegular() || stat.Size() == 0 {
-		return nil, errors.New("upload requires a nonempty regular file")
-	}
-	result, response, err := a.files.FileAPI.PostFile(ctx).File(file).ChannelId(in.Channel).Execute()
-	if err != nil {
-		return nil, apiError("upload traQ file", response, err)
-	}
-	return result, nil
-}
-
 func (a *adapter) edit(ctx context.Context, in toolInput) (any, error) {
 	if err := validateText(in.Text); err != nil {
 		return nil, err
@@ -247,16 +228,31 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 }
 
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
+	if in.Path != "" || in.Paths != nil && (len(in.Paths) == 0 || len(in.Paths) > 10) {
+		return nil, errors.New("paths must contain 1 to 10 files")
+	}
+	if len(in.Paths) == 0 && strings.TrimSpace(in.Text) == "" {
+		return nil, errors.New("send requires text or paths")
+	}
 	ref := domain.NewConversationRef(a.name, in.Channel, in.Quote)
 	message := domain.OutboundMessage{Text: in.Text}
-	if in.Path != "" {
-		if strings.TrimSpace(in.Path) == "" {
-			return nil, errors.New("path is required")
+	var uploads []*os.File
+	for _, path := range in.Paths {
+		file, err := os.Open(path)
+		if err != nil {
+			return nil, err
 		}
+		defer file.Close()
+		stat, err := file.Stat()
+		if err != nil {
+			return nil, err
+		}
+		if !stat.Mode().IsRegular() || stat.Size() == 0 {
+			return nil, fmt.Errorf("%s: upload requires a nonempty regular file", path)
+		}
+		uploads = append(uploads, file)
 		// File IDs are UUIDs, so the final URL length is known before upload.
-		message.Attachments = []domain.Attachment{{Ref: "00000000-0000-0000-0000-000000000000"}}
-	} else if strings.TrimSpace(in.Text) == "" {
-		return nil, errors.New("send requires text or path")
+		message.Attachments = append(message.Attachments, domain.Attachment{Ref: "00000000-0000-0000-0000-000000000000"})
 	}
 	if _, _, err := a.messageText(ref, message); err != nil {
 		return nil, err
@@ -264,28 +260,36 @@ func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	if err := a.checkMentions(ctx, in.Text); err != nil {
 		return nil, err
 	}
-	if in.Path != "" {
-		file, err := a.upload(ctx, in)
-		if err != nil {
-			return nil, err
+	var files []map[string]string
+	failure := func(err error) error {
+		if len(files) == 0 {
+			return err
 		}
-		message.Attachments[0] = domain.Attachment{Ref: file.Id, Name: file.Name, MIMEType: file.Mime}
+		var uploaded []string
+		for i, file := range files {
+			uploaded = append(uploaded, fmt.Sprintf("%q (%s)", in.Paths[i], file["id"]))
+		}
+		return fmt.Errorf("already uploaded %s: %w", strings.Join(uploaded, ", "), err)
+	}
+	for i, file := range uploads {
+		info, response, err := a.files.FileAPI.PostFile(ctx).File(file).ChannelId(in.Channel).Execute()
+		if err != nil {
+			return nil, failure(apiError("upload traQ file", response, err))
+		}
+		message.Attachments[i] = domain.Attachment{Ref: info.Id, Name: info.Name, MIMEType: info.Mime}
+		files = append(files, map[string]string{"id": info.Id, "url": a.fileURL(info.Id)})
 	}
 	posted, err := a.post(ctx, ref, message)
 	if err != nil {
-		if in.Path != "" {
-			return nil, fmt.Errorf("file %s uploaded but posting its URL failed: %w", message.Attachments[0].Ref, err)
-		}
-		return nil, err
+		return nil, failure(err)
 	}
 	if err := a.history.SaveOutbound(ctx, domain.SentMessage{ID: posted.Id, Conversation: ref, Message: message, SentAt: time.Now()}); err != nil {
 		return nil, errors.New("posted to traQ but history recording failed")
 	}
 	result := map[string]any{"id": posted.Id, "channel_name": a.channelName(ctx, in.Channel)}
 	a.reportMentions(ctx, result, posted.Content)
-	if in.Path != "" {
-		id := message.Attachments[0].Ref
-		result["id"], result["message_id"], result["url"] = id, posted.Id, a.config.Origin+"/files/"+id
+	if len(files) > 0 {
+		result["files"] = files
 	}
 	return result, nil
 }
