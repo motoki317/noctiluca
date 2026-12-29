@@ -65,22 +65,33 @@ type ModelEvent struct {
 	Err      error
 }
 
-func SendModelEvent(ctx context.Context, events chan<- ModelEvent, event ModelEvent) {
+// SendModelEvent supports only one sender per channel.
+func SendModelEvent(ctx context.Context, events chan ModelEvent, event ModelEvent) {
+	if ctx.Err() == nil {
+		select {
+		case events <- event:
+			return
+		case <-ctx.Done():
+		}
+	}
+	if event.Kind != ModelEventInputStarted {
+		return
+	}
 	// The core sends an input again unless it learns that the input started.
-	// So after a close, the buffer takes this event and no others.
-	if event.Kind == ModelEventInputStarted {
+	// After a close, it ignores the other events, so they make room for this one.
+	for range cap(events) + 1 {
 		select {
 		case events <- event:
 			return
 		default:
 		}
-	}
-	if ctx.Err() != nil {
-		return
-	}
-	select {
-	case events <- event:
-	case <-ctx.Done():
+		select {
+		case old := <-events:
+			if old.Kind == ModelEventInputStarted {
+				events <- old
+			}
+		default:
+		}
 	}
 }
 
