@@ -58,9 +58,6 @@ func TestInstanceReferences(t *testing.T) {
 	require.Empty(t, reaction.Parent)
 	require.Equal(t, "U1", reaction.Sender.ID)
 	require.Contains(t, reaction.Text, "eyes")
-	a.owner = "U1"
-	notes := a.ToolNotes(t.Context())
-	require.Contains(t, notes, "channel=D1")
 }
 
 func TestInstanceSocketSourceKeys(t *testing.T) {

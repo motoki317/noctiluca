@@ -172,9 +172,6 @@ func TestProviders(t *testing.T) {
 	require.Equal(t, domain.NewConversationRef("team", "dm", ""), ref)
 	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: domain.NewConversationRef("team", "channel", "root"), MessageRef: domain.NewConversationRef("team", "channel", "message"), Sender: domain.Sender{ID: "owner"}}, true)
 	require.Equal(t, "team: channel=channel message_id=message", info.Location)
-	a.config.Owner = "owner"
-	notes := a.ToolNotes(t.Context())
-	require.Contains(t, notes, "channel=dm")
 	require.Equal(t, "#parent/child", info.Conversation)
 	require.Equal(t, "Owner", info.Sender)
 	require.Equal(t, "request", info.ThreadText)

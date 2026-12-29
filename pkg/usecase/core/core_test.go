@@ -39,8 +39,8 @@ func (f *fakeMessaging) Send(_ context.Context, to domain.ConversationRef, messa
 	f.out <- domain.SentMessage{ID: "sent", Conversation: to, Message: message}
 	return "sent", nil
 }
-func (*fakeMessaging) Tools() []domain.Tool             { return nil }
-func (*fakeMessaging) ToolNotes(context.Context) string { return "" }
+func (*fakeMessaging) Tools() []domain.Tool    { return nil }
+func (*fakeMessaging) ToolNotes(string) string { return "" }
 func (*fakeMessaging) DirectMessage(_ context.Context, user string) (domain.ConversationRef, error) {
 	return domain.ConversationRef("test:dm:" + user), nil
 }

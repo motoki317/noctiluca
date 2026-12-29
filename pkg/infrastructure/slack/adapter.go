@@ -34,8 +34,6 @@ var (
 )
 
 type adapter struct {
-	ownerDMMu          sync.Mutex
-	ownerDM            string
 	name               string
 	owner              string
 	usersMu            sync.RWMutex

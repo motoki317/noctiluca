@@ -23,8 +23,12 @@ type adapterNotesMessaging struct {
 	adapter domain.MessagingAdapter
 }
 
-func (m *adapterNotesMessaging) ToolNotes(ctx context.Context) string {
-	return m.adapter.ToolNotes(ctx)
+func (m *adapterNotesMessaging) DirectMessage(ctx context.Context, user string) (domain.ConversationRef, error) {
+	return m.adapter.(domain.DirectMessageProvider).DirectMessage(ctx, user)
+}
+
+func (m *adapterNotesMessaging) ToolNotes(ownerDM string) string {
+	return m.adapter.ToolNotes(ownerDM)
 }
 
 func TestPromptWithoutCompaction(t *testing.T) {

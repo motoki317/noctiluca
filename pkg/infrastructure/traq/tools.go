@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -32,22 +31,8 @@ type toolInput struct {
 	Stamp   string `json:"stamp"`
 }
 
-func (a *adapter) ToolNotes(ctx context.Context) string {
-	return prompts.Render("traq", prompts.TraQNotes{Name: a.name, OwnerDM: a.ownerChannel(ctx)})
-}
-
-func (a *adapter) ownerChannel(ctx context.Context) string {
-	a.ownerDMMu.Lock()
-	defer a.ownerDMMu.Unlock()
-	if a.ownerDM == "" {
-		ref, err := a.DirectMessage(ctx, a.config.Owner)
-		if err != nil {
-			slog.WarnContext(ctx, "Resolve owner DM for tool notes failed", "messaging", a.name, "error", err)
-			return ""
-		}
-		_, a.ownerDM, _, _ = domain.ParseConversationRef(ref)
-	}
-	return a.ownerDM
+func (a *adapter) ToolNotes(ownerDM string) string {
+	return prompts.Render("traq", prompts.TraQNotes{Name: a.name, OwnerDM: ownerDM})
 }
 
 func (a *adapter) Tools() []domain.Tool {

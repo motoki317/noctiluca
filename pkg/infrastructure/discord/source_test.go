@@ -50,8 +50,6 @@ func TestProviders(t *testing.T) {
 	assert.Equal(t, domain.ConversationRef("chat:900:"), dm)
 	info := a.SourceInfo(t.Context(), domain.InboundEvent{Conversation: "chat:400:300", MessageRef: "chat:300:600", Sender: domain.Sender{ID: "200"}}, true)
 	assert.Equal(t, "chat: channel=400 thread=300 message=600 message_channel=300", info.Location)
-	notes := a.ToolNotes(t.Context())
-	assert.Contains(t, notes, "channel=900")
 	assert.Equal(t, "#room", info.Conversation)
 	assert.Equal(t, "Nickname", info.Sender)
 	assert.Equal(t, "hello", info.ThreadText)
