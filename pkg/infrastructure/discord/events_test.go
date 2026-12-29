@@ -419,11 +419,24 @@ func TestEmbedsAndForwardsAsText(t *testing.T) {
 		name, want string
 		edit       func(*sdk.Message)
 	}{
+		{"components", "Report\nReady", func(m *sdk.Message) {
+			m.Content = ""
+			m.Flags = sdk.MessageFlagIsComponentsV2
+			m.Components = []sdk.LayoutComponent{sdk.NewContainer(sdk.NewTextDisplay("Report"), sdk.NewSection(sdk.NewTextDisplay("Ready")))}
+		}},
+		{"stickers", "[sticker] Wave\n[sticker] Cheer", func(m *sdk.Message) {
+			m.Content = ""
+			m.StickerItems = []sdk.MessageSticker{{Name: "Wave"}, {Name: "Cheer"}}
+		}},
+		{"poll", "[poll] Which day?", func(m *sdk.Message) {
+			m.Content = ""
+			m.Poll = &sdk.Poll{Question: sdk.PollMedia{Text: new("Which day?")}}
+		}},
 		{"alert", alertText, func(m *sdk.Message) { m.Content, m.Embeds = "", []sdk.Embed{alert} }},
 		{"content and alert", "hello\n" + alertText, func(m *sdk.Message) { m.Embeds = []sdk.Embed{alert} }},
-		{"forward", "original\n" + alertText, func(m *sdk.Message) {
+		{"forward", "original\n" + alertText + "\nMore", func(m *sdk.Message) {
 			m.Content = ""
-			m.MessageSnapshots = []sdk.MessageSnapshot{{Message: sdk.PartialMessage{Content: "original", Embeds: []sdk.Embed{alert}}}}
+			m.MessageSnapshots = []sdk.MessageSnapshot{{Message: sdk.PartialMessage{Content: "original", Embeds: []sdk.Embed{alert}, Components: []sdk.LayoutComponent{sdk.NewTextDisplay("More")}}}}
 		}},
 		{"link preview", "hello", func(m *sdk.Message) {
 			m.Embeds = []sdk.Embed{{Type: sdk.EmbedTypeArticle, Title: "Page", Description: "Summary"}}
