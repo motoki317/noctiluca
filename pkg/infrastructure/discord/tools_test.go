@@ -167,7 +167,9 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 			m.Type = sdk.MessageTypeReply
 			m.MessageReference = &sdk.MessageReference{MessageID: new(snowflake.ID(601))}
 			m.Reactions = []sdk.MessageReaction{{Emoji: sdk.Emoji{ID: 700, Name: "wave"}, Count: 2}}
-			writeJSON(t, w, []sdk.Message{m, message(601, 400)})
+			join := message(601, 400)
+			join.Type, join.Content = sdk.MessageTypeUserJoin, ""
+			writeJSON(t, w, []sdk.Message{m, join})
 			return true
 		case r.Method == http.MethodGet && r.URL.Path == "/channels/400/messages/300":
 			writeJSON(t, w, message(300, 400))
@@ -198,6 +200,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		assert.Contains(t, string(raw), `"reply_to":"601"`)
 		assert.Contains(t, string(raw), `"reactions":[{"emoji":"wave:700","count":2}]`)
 		assert.Contains(t, string(raw), `"next_before":"601"`)
+		assert.NotContains(t, string(raw), `"message":"601"`)
 		if tc.thread != "" {
 			assert.Contains(t, string(raw), `"starter":[{"message":"300"`)
 			var page struct {
