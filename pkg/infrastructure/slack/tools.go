@@ -102,6 +102,7 @@ type messageView struct {
 	User        string              `json:"user,omitempty"`
 	Text        string              `json:"text"`
 	Timestamp   string              `json:"ts"`
+	Time        string              `json:"time"`
 	Thread      string              `json:"thread_ts,omitempty"`
 	Files       []domain.Attachment `json:"files,omitempty"`
 	Reactions   []reactionView      `json:"reactions,omitempty"`
@@ -134,7 +135,7 @@ type reactionView struct {
 func (a *adapter) messagesView(ctx context.Context, messages []sdk.Message) []messageView {
 	result := make([]messageView, 0, len(messages))
 	for _, m := range messages {
-		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), Timestamp: m.Timestamp, Thread: m.ThreadTimestamp}
+		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), Timestamp: m.Timestamp, Time: timestamp(m.Timestamp).Format(time.RFC3339), Thread: m.ThreadTimestamp}
 		v.Attachments = a.attachmentsView(ctx, m.Attachments)
 		for _, f := range m.Files {
 			v.Files = append(v.Files, domain.Attachment{Ref: f.ID, Name: f.Name, MIMEType: f.Mimetype})
@@ -186,7 +187,7 @@ func (a *adapter) replies(ctx context.Context, params *sdk.GetConversationReplie
 }
 
 func (a *adapter) resultContext(ctx context.Context, in toolInput, page []sdk.Message) map[string]any {
-	result := map[string]any{"channel": a.channelName(ctx, in.Channel, "")}
+	result := map[string]any{"channel_name": a.channelName(ctx, in.Channel, "")}
 	if in.Thread != "" {
 		root := a.rootText(ctx, in.Channel, in.Thread, page)
 		line, _, _ := strings.Cut(root, "\n")
@@ -259,12 +260,14 @@ func (a *adapter) search(ctx context.Context, in toolInput) (any, error) {
 	matches := make([]map[string]any, 0, len(result.Matches))
 	for _, m := range result.Matches {
 		match := map[string]any{
-			"channel":   m.Channel.ID,
-			"private":   m.Channel.IsPrivate || m.Channel.IsMPIM || strings.HasPrefix(m.Channel.ID, "D"),
-			"user":      a.mention(ctx, m.User),
-			"text":      a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)),
-			"ts":        m.Timestamp,
-			"permalink": m.Permalink,
+			"channel":      m.Channel.ID,
+			"channel_name": a.channelName(ctx, m.Channel.ID, ""),
+			"private":      m.Channel.IsPrivate || m.Channel.IsMPIM || strings.HasPrefix(m.Channel.ID, "D"),
+			"user":         a.mention(ctx, m.User),
+			"text":         a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)),
+			"ts":           m.Timestamp,
+			"time":         timestamp(m.Timestamp).Format(time.RFC3339),
+			"permalink":    m.Permalink,
 		}
 		if attachments := a.attachmentsView(ctx, m.Attachments); len(attachments) > 0 {
 			match["attachments"] = attachments

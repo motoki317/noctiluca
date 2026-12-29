@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/slack-go/slack"
@@ -91,18 +92,24 @@ func TestReadTools(t *testing.T) {
 		}
 	}, true)
 	result := invoke(t, a, "slack_read", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "cursor": "next"})
-	require.Contains(t, string(result), `"channel":"#general"`)
+	require.Contains(t, string(result), `"channel_name":"#general"`)
 	require.Contains(t, string(result), `"thread":"`+strings.Repeat("界", 80)+`…"`)
 	require.Contains(t, string(result), `"next_cursor":"later"`)
 	require.Contains(t, string(result), `"text":"Incident report\nService unavailable\n*Critical*\nStarted at 12:00\nAwaiting response"`)
 	require.Contains(t, string(invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})), `"text":"history"`)
 	result = invoke(t, a, "slack_search", map[string]any{"query": "query", "page": 2})
+	require.Contains(t, string(result), `"channel":"CTEST"`)
+	require.Contains(t, string(result), `"channel_name":"#general"`)
 	require.Contains(t, string(result), `"text":"match"`)
 	require.Contains(t, string(result), `"text":"Block-only match"`)
 }
 
 func TestSearchChannelPrivacy(t *testing.T) {
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/conversations.info" {
+			_, _ = io.WriteString(w, `{"ok":true,"channel":{"name":"general"}}`)
+			return
+		}
 		assert.Equal(t, "/search.messages", r.URL.Path)
 		_, _ = io.WriteString(w, `{"ok":true,"messages":{"total":4,"matches":[
 			{"channel":{"id":"CPUBLIC","is_private":false}},
@@ -250,10 +257,10 @@ func TestReadToolsReactions(t *testing.T) {
 		]}`))
 	}, false)
 	result := invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})
-	require.JSONEq(t, `{"channel":"CTEST","has_more":false,"next_cursor":"","messages":[
-		{"text":"reacted","ts":"123.000001","reactions":[{"name":"white_check_mark","count":3},{"name":"eyes","count":1}]},
-		{"text":"unreacted","ts":"124.000001"},
-		{"text":"empty reactions","ts":"125.000001"}
+	require.JSONEq(t, `{"channel_name":"CTEST","has_more":false,"next_cursor":"","messages":[
+		{"text":"reacted","ts":"123.000001","time":"`+time.Unix(123, 0).Format(time.RFC3339)+`","reactions":[{"name":"white_check_mark","count":3},{"name":"eyes","count":1}]},
+		{"text":"unreacted","ts":"124.000001","time":"`+time.Unix(124, 0).Format(time.RFC3339)+`"},
+		{"text":"empty reactions","ts":"125.000001","time":"`+time.Unix(125, 0).Format(time.RFC3339)+`"}
 	]}`, string(result))
 }
 
@@ -307,10 +314,11 @@ func TestReadToolsAttachments(t *testing.T) {
 					var messages []json.RawMessage
 					require.NoError(t, json.Unmarshal(response[tool.key], &messages))
 					require.Len(t, messages, 1)
-					want := map[string]any{"text": "", "ts": "123.000001"}
+					want := map[string]any{"text": "", "ts": "123.000001", "time": time.Unix(123, 0).Format(time.RFC3339)}
 					if tool.key == "matches" {
 						want["channel"], want["user"], want["permalink"] = "", "", ""
 						want["private"] = false
+						want["channel_name"] = ""
 					}
 					if tc.want != nil {
 						want["attachments"] = tc.want
@@ -453,9 +461,9 @@ func TestSendUploadAndHistory(t *testing.T) {
 	args := map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "paths": []string{path, second}, "text": "**photo**"}
 	result := invoke(t, a, name+"_send", args)
 	require.Equal(t, 1, completed)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
+	require.JSONEq(t, `{"channel_name":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	result = invoke(t, a, name+"_send", map[string]any{"channel": "CTEST", "thread_ts": "123.000001", "text": "[Photo](https://example.test/file)", "broadcast": true})
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
+	require.JSONEq(t, `{"channel_name":"#photos","thread":"Photo thread","id":"124.000001"}`, string(result))
 	sends, err := a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 2)
@@ -465,12 +473,12 @@ func TestSendUploadAndHistory(t *testing.T) {
 	args["choices"] = []string{"Review", "Wait"}
 	wantBlocks = `[{"type":"markdown","text":"**photo**"},` + buttons + `]`
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
+	require.JSONEq(t, `{"channel_name":"#photos","thread":"Photo thread","files":[{"id":"FTEST","permalink":"https://example.test/file"},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	missingInfo = true
 	wantBlocks = `[` + buttons + `]`
 	delete(args, "text")
 	result = invoke(t, a, name+"_send", args)
-	require.JSONEq(t, `{"channel":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
+	require.JSONEq(t, `{"channel_name":"#photos","thread":"Photo thread","files":[{"id":"FTEST","warning":"The file was posted, but the permalink is unavailable. Do not send the file again."},{"id":"F2","permalink":"https://example.test/2"}]}`, string(result))
 	sends, err = a.history.ListOutbound(t.Context(), domain.NewConversationRef(name, "CTEST", "123.000001"), 10)
 	require.NoError(t, err)
 	require.Len(t, sends, 4)
@@ -733,12 +741,13 @@ func TestReadableMentions(t *testing.T) {
 			}
 			result := invoke(t, a, "slack_"+tool, args)
 			var response struct {
-				Channel, Thread   string
+				ChannelName       string `json:"channel_name"`
+				Thread            string
 				Messages, Matches []messageView
 			}
 			require.NoError(t, json.Unmarshal(result, &response))
 			if tool == "read" {
-				assert.Equal(t, "Team member", response.Channel)
+				assert.Equal(t, "Team member", response.ChannelName)
 				assert.Equal(t, string([]rune(want)[:80])+"…", response.Thread)
 			}
 			messages := append(response.Messages, response.Matches...)
