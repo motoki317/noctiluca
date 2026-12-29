@@ -95,6 +95,7 @@ func TestTemplateFields(t *testing.T) {
 		"slack-limit":      {1},
 		"slack-lookup":     {"user"},
 		"slack-mention":    {"problem"},
+		"traq-mention":     {"@unknown"},
 		"chat": {
 			prompts.Chat{},
 			prompts.Chat{Direct: true, Thread: true, ThreadAt: "time", QuotedRoot: "text", Broadcast: true, Owner: true, Mentioned: true, Edited: true, LastReply: "time", Location: "location"},

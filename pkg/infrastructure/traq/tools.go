@@ -73,18 +73,7 @@ func (a *adapter) Tools() []domain.Tool {
 		return t
 	}
 	return []domain.Tool{
-		tool("send", func(ctx context.Context, in toolInput) (any, error) {
-			if in.Path != "" {
-				if strings.TrimSpace(in.Path) == "" {
-					return nil, errors.New("path is required")
-				}
-				return a.upload(ctx, in)
-			}
-			if strings.TrimSpace(in.Text) == "" {
-				return nil, errors.New("send requires text or path")
-			}
-			return a.sendTool(ctx, in)
-		}),
+		tool("send", a.sendTool),
 		tool("read_history", a.readHistory),
 		tool("read_message", a.readMessage),
 		tool("search", a.search),
@@ -187,12 +176,7 @@ func (a *adapter) download(ctx context.Context, in toolInput) (any, error) {
 	return map[string]string{"path": in.Path, "id": in.File}, nil
 }
 
-func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
-	ref := domain.NewConversationRef(a.name, in.Channel, in.Quote)
-	// File IDs are UUIDs, so the final URL length is known before upload.
-	if _, _, err := a.messageText(ref, domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: "00000000-0000-0000-0000-000000000000"}}}); err != nil {
-		return nil, err
-	}
+func (a *adapter) upload(ctx context.Context, in toolInput) (*sdk.FileInfo, error) {
 	file, err := os.Open(in.Path)
 	if err != nil {
 		return nil, err
@@ -209,15 +193,7 @@ func (a *adapter) upload(ctx context.Context, in toolInput) (any, error) {
 	if err != nil {
 		return nil, apiError("upload traQ file", response, err)
 	}
-	message := domain.OutboundMessage{Text: in.Text, Attachments: []domain.Attachment{{Ref: result.Id, Name: result.Name, MIMEType: result.Mime}}}
-	id, err := a.Send(ctx, ref, message)
-	if err != nil {
-		return nil, fmt.Errorf("file %s uploaded but posting its URL failed: %w", result.Id, err)
-	}
-	if err := a.record(ctx, id, ref, message); err != nil {
-		return nil, err
-	}
-	return map[string]string{"id": result.Id, "message_id": id, "url": a.config.Origin + "/files/" + result.Id}, nil
+	return result, nil
 }
 
 func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
@@ -242,19 +218,45 @@ func (a *adapter) react(ctx context.Context, in toolInput) (any, error) {
 func (a *adapter) sendTool(ctx context.Context, in toolInput) (any, error) {
 	ref := domain.NewConversationRef(a.name, in.Channel, in.Quote)
 	message := domain.OutboundMessage{Text: in.Text}
-	id, err := a.Send(ctx, ref, message)
+	if in.Path != "" {
+		if strings.TrimSpace(in.Path) == "" {
+			return nil, errors.New("path is required")
+		}
+		// File IDs are UUIDs, so the final URL length is known before upload.
+		message.Attachments = []domain.Attachment{{Ref: "00000000-0000-0000-0000-000000000000"}}
+	} else if strings.TrimSpace(in.Text) == "" {
+		return nil, errors.New("send requires text or path")
+	}
+	if _, _, err := a.messageText(ref, message); err != nil {
+		return nil, err
+	}
+	if err := a.checkMentions(ctx, in.Text); err != nil {
+		return nil, err
+	}
+	if in.Path != "" {
+		file, err := a.upload(ctx, in)
+		if err != nil {
+			return nil, err
+		}
+		message.Attachments[0] = domain.Attachment{Ref: file.Id, Name: file.Name, MIMEType: file.Mime}
+	}
+	posted, err := a.post(ctx, ref, message)
 	if err != nil {
+		if in.Path != "" {
+			return nil, fmt.Errorf("file %s uploaded but posting its URL failed: %w", message.Attachments[0].Ref, err)
+		}
 		return nil, err
 	}
-	if err := a.record(ctx, id, ref, message); err != nil {
-		return nil, err
+	if err := a.history.SaveOutbound(ctx, domain.SentMessage{ID: posted.Id, Conversation: ref, Message: message, SentAt: time.Now()}); err != nil {
+		return nil, errors.New("posted to traQ but history recording failed")
 	}
-	return map[string]string{"id": id}, nil
-}
-
-func (a *adapter) record(ctx context.Context, id string, ref domain.ConversationRef, message domain.OutboundMessage) error {
-	if err := a.history.SaveOutbound(ctx, domain.SentMessage{ID: id, Conversation: ref, Message: message, SentAt: time.Now()}); err != nil {
-		return errors.New("posted to traQ but history recording failed")
+	result := map[string]any{"id": posted.Id, "channel_name": a.channelName(ctx, in.Channel)}
+	if mentions := a.postedMentions(ctx, posted.Content); len(mentions) > 0 {
+		result["mentions"] = mentions
 	}
-	return nil
+	if in.Path != "" {
+		id := message.Attachments[0].Ref
+		result["id"], result["message_id"], result["url"] = id, posted.Id, a.config.Origin+"/files/"+id
+	}
+	return result, nil
 }

@@ -249,7 +249,7 @@ func TestToolsReadSendAndReact(t *testing.T) {
 	raw, err := callTool(t, a, "send", map[string]any{"channel": "channel", "text": "hi", "quote_message_id": "root"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"POST /api/v3/channels/channel/messages"}, calls[start:])
-	require.JSONEq(t, `{"id":"sent"}`, string(raw))
+	require.JSONEq(t, `{"id":"sent","channel_name":"#team"}`, string(raw))
 	history := a.history.(*historyFake)
 	require.Len(t, history.outbound, 1)
 	require.Equal(t, domain.NewConversationRef("team", "channel", "root"), history.outbound[0].Conversation)
@@ -265,13 +265,60 @@ func TestToolsReadSendAndReact(t *testing.T) {
 	require.Len(t, calls, before)
 }
 
+func TestSendMentions(t *testing.T) {
+	text := "アリス (@Alice) @SysAd x@example.com a@bob.example :@stamp: `@code` $@math$\n````\n```\n@code\n````\n$$\n@math\n$$"
+	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/users":
+			if r.URL.Query().Get("name") == "alice" {
+				respond(t, w, []sdk.User{{Id: "human", Name: "alice"}})
+			} else {
+				respond(t, w, []sdk.User{})
+			}
+		case "/api/v3/users/other":
+			respond(t, w, sdk.UserDetail{Id: "other", Name: "bob", DisplayName: "Bob"})
+		case "/api/v3/users/human":
+			respond(t, w, sdk.UserDetail{Id: "human", Name: "alice", DisplayName: "アリス"})
+		case "/api/v3/channels/channel":
+			respond(t, w, sdk.Channel{Id: "channel", Name: "team"})
+		case "/api/v3/groups":
+			respond(t, w, []sdk.UserGroup{{Name: "SysAd"}})
+		case "/api/v3/channels/channel/messages":
+			var request sdk.PostMessageRequest
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+			require.Equal(t, text, request.Content)
+			require.True(t, request.GetEmbed())
+			respond(t, w, restMessage("sent", "channel", `アリス (!{"type":"user","id":"human","raw":"@Alice"}) !{"type":"group","id":"group","raw":"@SysAd"} x@example.com a!{"type":"user","id":"other","raw":"@bob"}.example`, time.Now()))
+		default:
+			t.Errorf("unexpected %s", r.URL.Path)
+			w.WriteHeader(500)
+		}
+	})
+	t.Run("all unknown names before upload", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "file")
+		require.NoError(t, os.WriteFile(path, []byte("file"), 0600))
+		_, err := callTool(t, a, "send", map[string]string{"channel": "channel", "text": "＠missing @aliceさん @SysAdさん @アリス", "path": path})
+		require.ErrorContains(t, err, "＠missing")
+		require.ErrorContains(t, err, "@SysAdさん")
+		require.ErrorContains(t, err, "@アリス")
+		require.NotContains(t, err.Error(), "@alice")
+	})
+	raw, err := callTool(t, a, "send", map[string]string{"channel": "channel", "text": text})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"id":"sent","channel_name":"#team","mentions":["アリス (@alice)","@SysAd","Bob (@bob)"]}`, string(raw))
+}
+
 func TestFileTransfer(t *testing.T) {
 	content := []byte{0, 255, 128, 10, 13, 1}
 	var posted []byte
 	var calls []string
 	a := apiAdapter(t, func(w http.ResponseWriter, r *http.Request) {
-		calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		if r.Method == http.MethodPost {
+			calls = append(calls, r.Method+" "+r.URL.RequestURI())
+		}
 		switch r.URL.Path {
+		case "/api/v3/channels/channel":
+			respond(t, w, sdk.Channel{Id: "channel", Name: "team"})
 		case "/api/v3/files/file":
 			w.Header().Set("Content-Type", "application/octet-stream")
 			_, _ = w.Write(content)
@@ -320,7 +367,7 @@ func TestFileTransfer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, []string{"POST /api/v3/files", "POST /api/v3/channels/channel/messages"}, calls[start:])
 		require.JSONEq(t, fmt.Sprintf(`{"content":%q,"embed":true}`, tc.content), string(posted))
-		require.JSONEq(t, fmt.Sprintf(`{"id":"file","message_id":"sent","url":%q}`, fileURL), string(raw))
+		require.JSONEq(t, fmt.Sprintf(`{"id":"file","channel_name":"#team","message_id":"sent","url":%q}`, fileURL), string(raw))
 	}
 	require.Len(t, a.history.(*historyFake).outbound, 2)
 }
