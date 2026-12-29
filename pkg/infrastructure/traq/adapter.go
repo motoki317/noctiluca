@@ -101,21 +101,29 @@ func (a *adapter) messageText(ref domain.ConversationRef, message domain.Outboun
 }
 
 func (a *adapter) Send(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (string, error) {
-	channel, text, err := a.messageText(ref, message)
+	result, err := a.post(ctx, ref, message)
 	if err != nil {
 		return "", err
+	}
+	return result.Id, nil
+}
+
+func (a *adapter) post(ctx context.Context, ref domain.ConversationRef, message domain.OutboundMessage) (*sdk.Message, error) {
+	channel, text, err := a.messageText(ref, message)
+	if err != nil {
+		return nil, err
 	}
 	request := sdk.NewPostMessageRequest(text)
 	request.SetEmbed(true)
 	result, response, err := a.api.MessageAPI.PostMessage(ctx, channel).PostMessageRequest(*request).Execute()
 	if err != nil {
-		return "", apiError("post traQ message", response, err)
+		return nil, apiError("post traQ message", response, err)
 	}
 	if !validID(result.Id) {
-		return "", errors.New("traQ returned an invalid message ID")
+		return nil, errors.New("traQ returned an invalid message ID")
 	}
 	a.posted.Store(result.Id, channel)
-	return result.Id, nil
+	return result, nil
 }
 
 func (a *adapter) Shutdown(ctx context.Context) error { return a.life.Shutdown(ctx) }

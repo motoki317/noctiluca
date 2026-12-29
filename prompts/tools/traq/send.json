@@ -1,5 +1,5 @@
 {
-  "description": "Post Markdown in a channel. Uploading a local file adds its URL to the post.",
+  "description": "Post Markdown in a channel. The result lists the mentions traQ embedded.",
   "readOnly": false,
   "inputSchema": {
     "additionalProperties": false,
@@ -10,7 +10,7 @@
         "type": "string"
       },
       "path": {
-        "description": "Absolute path of a local file to upload.",
+        "description": "Absolute path of a local file to upload and link in the post.",
         "minLength": 1,
         "type": "string"
       },
@@ -20,7 +20,7 @@
         "type": "string"
       },
       "text": {
-        "description": "Markdown text, up to 10,000 characters with the added URLs. Required without path.",
+        "description": "Up to 10,000 characters including URLs. Required without path. Mention @username or @group. Link #path/to/channel.",
         "minLength": 1,
         "type": "string"
       }

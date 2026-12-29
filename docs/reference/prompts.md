@@ -56,7 +56,7 @@ The model reads these in the heartbeat and rest inputs.
 
 The model reads these in the results and errors of [tools](tools.md).
 
-<!-- prompts: results/compact-result results/rest-result results/tool-search results/watch-credentials results/slack-lookup results/slack-mention results/slack-confirm results/slack-limit results/slack-upload results/slack-edit results/traq-message -->
+<!-- prompts: results/compact-result results/rest-result results/tool-search results/watch-credentials results/slack-lookup results/slack-mention results/slack-confirm results/slack-limit results/slack-upload results/slack-edit results/traq-message results/traq-mention -->
 
 ### External MCP tools
 

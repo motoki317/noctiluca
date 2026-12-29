@@ -81,25 +81,29 @@ func parseEmbed(token string) embedded {
 	return e
 }
 
+func (a *adapter) renderMention(ctx context.Context, e embedded, token string) string {
+	if e.Type == "user" {
+		if user, err := a.lookupUser(ctx, e.ID); err == nil {
+			return user.DisplayName
+		}
+	}
+	return cmp.Or(e.Raw, token)
+}
+
 func (a *adapter) RenderText(ctx context.Context, text string) string {
 	return embedPattern.ReplaceAllStringFunc(text, func(token string) string {
 		e := parseEmbed(token)
 		switch e.Type {
-		case "user":
-			if user, err := a.lookupUser(ctx, e.ID); err == nil {
-				return user.DisplayName
-			}
+		case "user", "group":
+			return a.renderMention(ctx, e, token)
 		case "channel":
 			name := a.channelName(ctx, e.ID)
 			if name == e.ID {
 				name = e.Raw
 			}
 			return name + " (" + e.ID + ")"
-		case "group":
-		default:
-			return token
 		}
-		return cmp.Or(e.Raw, token)
+		return token
 	})
 }
 
