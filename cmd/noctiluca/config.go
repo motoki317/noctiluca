@@ -199,10 +199,6 @@ func (c Config) mcpServerConfigs() []mcpclient.ServerConfig {
 }
 
 func loadConfig(path string) (Config, error) {
-	return loadConfigFile(path, false)
-}
-
-func loadConfigFile(path string, modelOnly bool) (Config, error) {
 	v := viper.New()
 	v.SetConfigType("yaml")
 	for key, value := range map[string]any{
@@ -223,11 +219,6 @@ func loadConfigFile(path string, modelOnly bool) (Config, error) {
 			return Config{}, errors.New("invalid config: expected a YAML mapping")
 		}
 		return Config{}, fmt.Errorf("read config: %w", err)
-	}
-	if modelOnly {
-		model := v.Get("model")
-		v = viper.New()
-		v.Set("model", model)
 	}
 	modelType := v.GetString("model.type")
 	cli, ok := modelCLIs[modelType]
@@ -253,9 +244,6 @@ func loadConfigFile(path string, modelOnly bool) (Config, error) {
 		}
 	} else if config.Model.Name != "" && config.Model.Type != "agy" {
 		return Config{}, errors.New("model.name requires model.type agy or opencode; for other types, set the model in model.command")
-	}
-	if modelOnly {
-		return config, nil
 	}
 	validateTrust := func(fields map[string]any, location string) error {
 		if trust, present := fields["trust"]; present && trust == nil {

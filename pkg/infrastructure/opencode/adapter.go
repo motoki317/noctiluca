@@ -25,7 +25,7 @@ import (
 var CLI = modelcli.CLI{
 	Command: []string{"opencode", "serve"},
 	BinDir:  ".opencode/bin",
-	Install: "curl -fsSL https://opencode.ai/v2/install | VERSION=2.6.7 bash -s -- --no-modify-path",
+	Install: "curl -fsSL https://opencode.ai/v2/install | bash -s -- --no-modify-path",
 }
 
 type adapter struct {
@@ -95,7 +95,7 @@ func (s *server) start(ctx context.Context, command []string, c domain.ModelSess
 	cmd := exec.CommandContext(ctx, command[0], slices.Concat(command[1:], []string{"--stdio"})...)
 	cmd.Dir = c.Workdir
 	cmd.Env = append(c.ToolHub.AppendEnv(cmd.Environ()),
-		"OPENCODE_CONFIG_CONTENT="+content, "OPENCODE_PASSWORD="+s.password, "OPENCODE_DISABLE_AUTOUPDATE=1")
+		"OPENCODE_CONFIG_CONTENT="+content, "OPENCODE_PASSWORD="+s.password)
 	cmd.ExtraFiles = []*os.File{prompt}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdout, out, err := os.Pipe()

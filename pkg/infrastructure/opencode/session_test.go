@@ -111,7 +111,6 @@ func open(t *testing.T, token string) *fixture {
 set -eu
 [ "$*" = "serve --stdio" ]
 [ "$X" = Y ]
-[ "$OPENCODE_DISABLE_AUTOUPDATE" = 1 ]
 [ "$OPENCODE_CONFIG_CONTENT" = '{"instructions":["existing","/dev/fd/3"],"model":"mine"}' ]
 [ "$NOCTILUCA_HUB_BEARER" = test-bearer ]
 grep -q 'test instructions' /dev/fd/3

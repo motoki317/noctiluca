@@ -7,22 +7,6 @@
     "github>motoki317/manifest//.github/renovate/semantic-commits.json5",
     "github>motoki317/manifest//.github/renovate/commit-message.json5"
   ],
-  "customManagers": [
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["pkg/infrastructure/pi/adapter.go"],
-      "matchStrings": ["(?<depName>earendil-works/pi)/releases/download/(?<currentValue>v[0-9.]+)"],
-      "datasourceTemplate": "github-releases"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["pkg/infrastructure/opencode/adapter.go"],
-      "matchStrings": ["VERSION=(?<currentValue>[0-9.]+)"],
-      "depNameTemplate": "anomalyco/opencode",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v?(?<version>.+)$"
-    }
-  ],
   "packageRules": [
     {
       "matchPackageNames": ["go", "golang"],

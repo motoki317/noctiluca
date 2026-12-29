@@ -21,10 +21,10 @@ model:
 ```
 
 - `name` applies to new and resumed sessions. Omit it to let OpenCode choose.
-- noctiluca appends `--stdio`, disables self-updates, and approves every permission request.
+- noctiluca appends `--stdio` and approves every permission request.
 - A wrapper in `command` must keep the environment and file descriptor 3, which carries the session instructions.
 
 ## Known limits
 
-- The API is experimental. noctiluca installs the tested version, 2.6.7. Other versions on `PATH` may not work.
+- The API is experimental, so an OpenCode update can break noctiluca.
 - After a crash, OpenCode can receive the same input twice. If OpenCode received an input and noctiluca did not record that, noctiluca sends the input again so the agent can answer.

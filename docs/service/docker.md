@@ -4,7 +4,7 @@ The container uses `~/.config/noctiluca` as its home. It runs with your user ID 
 
 ## Run
 
-Prepare `config.yaml` and `environment` as in the [Quickstart](../quickstart.md). If the model CLI needs a login, [sign in](#sign-in) before the first start.
+Prepare `config.yaml` and `environment` as in the [Quickstart](../quickstart.md). If your model CLI needs an interactive login instead of a token, [sign in](#sign-in) after the first start.
 
 ```sh
 docker run -d --name noctiluca --restart unless-stopped \
@@ -24,20 +24,12 @@ In `~/.config/noctiluca/environment` (mode 0600), write one unquoted `NAME=value
 
 For [Claude Code](../models/claude-code.md#sign-in), [OpenCode](../models/opencode.md#sign-in), [Pi](../models/pi.md#sign-in), and [Codex](../models/codex.md#sign-in) on a Business or Enterprise plan, add only a token to the [environment file](#environment).
 
-For any other sign-in, install the CLI that `config.yaml` names, and then log in. Do both once, before the first start:
-
-```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
-  -v ~/.config/noctiluca:/home/noctiluca \
-  ghcr.io/motoki317/noctiluca noctiluca install
-```
+For any other sign-in, [start the container](#run) first, because noctiluca installs the CLI at startup. When the log shows `Starting noctiluca`, run the command for your CLI. Do this once, before you send the bot its first message.
 
 ### Codex
 
 ```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
-  -v ~/.config/noctiluca:/home/noctiluca \
-  ghcr.io/motoki317/noctiluca codex login --device-auth
+docker exec -it noctiluca codex login --device-auth
 ```
 
 ### FreeHand
@@ -48,14 +40,12 @@ docker run --rm -it --network host --user "$(id -u):$(id -g)" -e HOME=/home/noct
   ghcr.io/motoki317/noctiluca freehand login --no-browser
 ```
 
-The login listens on `127.0.0.1:1455` inside the container. Docker Desktop requires [a setting](https://docs.docker.com/engine/network/drivers/host/) for `--network host`.
+This is a second container on the same home, because your browser can reach the login on `127.0.0.1:1455` only with `--network host`. Docker Desktop requires [a setting](https://docs.docker.com/engine/network/drivers/host/) for that.
 
 ### agy
 
 ```sh
-docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
-  -v ~/.config/noctiluca:/home/noctiluca \
-  ghcr.io/motoki317/noctiluca agy acp --login
+docker exec -it noctiluca agy acp --login
 ```
 
 ## Open a container shell {#container-shell}
@@ -136,4 +126,4 @@ docker stop noctiluca && docker rm noctiluca
 
 To roll back, restore your old config and run the image of an older release, such as `ghcr.io/motoki317/noctiluca:v1.2.3`.
 
-To update the model CLI, run `noctiluca install` in a container shell.
+To update the model CLI, run its [update command](../configuration.md#auto-install) in a [container shell](#container-shell), and then run `docker restart noctiluca`.

@@ -31,25 +31,19 @@ var modelCLIs = map[string]modelcli.CLI{
 	"pi":       pi.CLI,
 }
 
-func modelCLIOnPath(modelType string) (modelcli.CLI, error) {
-	cli := modelCLIs[modelType]
+func ensureModelCLI(ctx context.Context, config Config) error {
+	m := config.Model
+	cli := modelCLIs[m.Type]
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return cli, err
+		return err
 	}
 	dir := filepath.Join(home, cli.BinDir)
 	path := filepath.SplitList(os.Getenv("PATH"))
 	if !slices.Contains(path, dir) {
-		err = os.Setenv("PATH", strings.Join(append(path, dir), string(os.PathListSeparator)))
-	}
-	return cli, err
-}
-
-func ensureModelCLI(ctx context.Context, config Config) error {
-	m := config.Model
-	cli, err := modelCLIOnPath(m.Type)
-	if err != nil {
-		return err
+		if err := os.Setenv("PATH", strings.Join(append(path, dir), string(os.PathListSeparator))); err != nil {
+			return err
+		}
 	}
 	name := m.Command[0]
 	install := name == cli.Command[0]
@@ -59,7 +53,7 @@ func ensureModelCLI(ctx context.Context, config Config) error {
 	if install {
 		_, err := exec.LookPath(cli.Command[0])
 		if errors.Is(err, exec.ErrNotFound) {
-			_, err = installModelCLI(ctx, cli)
+			err = installModelCLI(ctx, cli)
 		}
 		if err != nil {
 			return err
@@ -75,7 +69,7 @@ func ensureModelCLI(ctx context.Context, config Config) error {
 	return nil
 }
 
-func installModelCLI(ctx context.Context, cli modelcli.CLI) (string, error) {
+func installModelCLI(ctx context.Context, cli modelcli.CLI) error {
 	slog.InfoContext(ctx, "Installing model CLI", "command", cli.Install)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
@@ -84,12 +78,11 @@ func installModelCLI(ctx context.Context, cli modelcli.CLI) (string, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	err := cmd.Run()
-	var path string
 	if err == nil {
-		path, err = exec.LookPath(cli.Command[0])
+		_, err = exec.LookPath(cli.Command[0])
 	}
 	if err != nil {
-		return "", fmt.Errorf("install %s: %w; run by hand: %s", cli.Command[0], err, cli.Install)
+		return fmt.Errorf("install %s: %w; run by hand: %s", cli.Command[0], err, cli.Install)
 	}
-	return path, nil
+	return nil
 }
