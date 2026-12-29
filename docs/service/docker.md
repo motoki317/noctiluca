@@ -44,6 +44,10 @@ docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
 
 The login from the [Quickstart](../quickstart.md) can expire. For a long-running container, put a [token](../models/claude-code.md#sign-in) in the [environment file](#environment), and recreate the container.
 
+### Codex
+
+Install [Codex](../models/codex.md#sign-in) in a container shell. Put the access token in the [environment file](#environment) or run `codex login --device-auth` in the container shell.
+
 ### FreeHand
 
 Install FreeHand in a container shell. Then log in from the host:
@@ -135,4 +139,4 @@ docker stop noctiluca && docker rm noctiluca
 
 To roll back, restore your old config and run the image of an older release, such as `ghcr.io/motoki317/noctiluca:v1.2.3`.
 
-To upgrade the model CLI, run `claude update`, `freehand update`, or `agy update` in a container shell.
+To upgrade the model CLI, run `claude update`, `codex update`, `freehand update`, or `agy update` in a container shell.
