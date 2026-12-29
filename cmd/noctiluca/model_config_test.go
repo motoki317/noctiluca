@@ -27,7 +27,7 @@ func TestModelConfigSelection(t *testing.T) {
 	}
 	for _, body := range []string{"model: {}", "model: {command: [claude]}", "model: {type: unknown}"} {
 		_, err := loadConfig(writeConfig(t, body))
-		require.EqualError(t, err, "model.type must be claude, codex, freehand, or agy")
+		require.EqualError(t, err, "model.type must be one of agy, claude, codex, freehand")
 	}
 }
 

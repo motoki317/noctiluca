@@ -18,7 +18,7 @@ const slackEntry = "messaging:\n  - name: slack\n    type: slack\n    owner: U_O
 func writeConfig(t *testing.T, contents string) string {
 	t.Helper()
 	if !strings.Contains(contents, "model:") {
-		contents = "model: {type: claude}\n" + contents
+		contents = "model: {type: claude, command: [sh]}\n" + contents
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0600))

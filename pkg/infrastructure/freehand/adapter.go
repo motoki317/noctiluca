@@ -12,9 +12,16 @@ import (
 	"slices"
 
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 	"github.com/motoki317/noctiluca/pkg/util/shellquote"
 	"github.com/motoki317/noctiluca/prompts"
 )
+
+var CLI = modelcli.CLI{
+	Command: []string{"freehand"},
+	BinDir:  ".local/bin",
+	Install: "curl -fsSL https://raw.githubusercontent.com/microsoft/FreeHand/main/install.sh | UV_NO_MODIFY_PATH=1 sh",
+}
 
 type adapter struct {
 	command []string

@@ -39,6 +39,9 @@ func newApplication(ctx context.Context, config Config, logger *slog.Logger, sla
 	if err != nil {
 		return nil, err
 	}
+	if err := ensureModelCLI(ctx, config); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(config.Model.Workdir, 0700); err != nil {
 		return nil, err
 	}

@@ -15,8 +15,16 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 	"github.com/motoki317/noctiluca/prompts"
 )
+
+var CLI = modelcli.CLI{
+	// Codex's sandbox blocks the network, and so the tool hub.
+	Command: []string{"codex", "app-server", "-c", "approval_policy=never", "-c", "sandbox_mode=danger-full-access"},
+	BinDir:  ".local/bin",
+	Install: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+}
 
 type adapter struct {
 	command  []string
