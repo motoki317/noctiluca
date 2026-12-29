@@ -1,73 +1,70 @@
 # Docker
 
-The container keeps everything in `~/.config/noctiluca` on the host, which it mounts as its home directory. You can replace the container at any time and back up that one directory.
+The container uses `~/.config/noctiluca` as its home. It runs with your user ID so that you can edit the files. Replacing the container keeps the model CLI, logins, sessions, and memory.
 
 ## Run
 
+Prepare `config.yaml` and `environment` as in the [Quickstart](../quickstart.md). If the model CLI needs a login, [sign in](#sign-in) before the first start.
+
 ```sh
 docker run -d --name noctiluca --restart unless-stopped \
-  -e TZ=Asia/Tokyo -v ~/.config/noctiluca:/home/noctiluca \
+  --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca --env-file ~/.config/noctiluca/environment \
   ghcr.io/motoki317/noctiluca
 docker logs -f noctiluca
 ```
 
-`TZ` sets the time zone that the agent sees. The default is UTC. After you edit `config.yaml` or the [`owner/` files](../memory.md#tell-the-agent-who-it-is-and-who-you-are), run `docker restart noctiluca`.
-
-The container runs as UID 1000. If your `id -u` is not 1000, run this on the host before the first `docker run`, and again after you write files in the directory:
-
-```sh
-sudo chown -R 1000:1000 ~/.config/noctiluca
-```
+After you edit `config.yaml` or the [`owner/` files](../memory.md#tell-the-agent-who-it-is-and-who-you-are), run `docker restart noctiluca`.
 
 ### Environment variables {#environment}
 
-Put variables (such as tokens that the config reads with `env`) in `~/.config/noctiluca/environment`, one unquoted `NAME=value` per line, with mode 0600. Then add this option to `docker run`:
+In `~/.config/noctiluca/environment` (mode 0600), write one unquoted `NAME=value` per line. For example, set the [Claude Code token](../models/claude-code.md#sign-in) or `TZ=Asia/Tokyo` (default UTC). Docker reads the file only when it creates a container, so [recreate the container](#upgrade) after you edit it.
+
+## Sign in
+
+[Claude Code](../models/claude-code.md#sign-in) and, on a Business or Enterprise plan, [Codex](../models/codex.md#sign-in) need only a token in the [environment file](#environment).
+
+For any other sign-in, install the CLI that `config.yaml` names, and then log in. Do both once, before the first start:
 
 ```sh
---env-file ~/.config/noctiluca/environment
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca noctiluca install
 ```
-
-Docker reads the file only when it creates a container, so [recreate the container](#upgrade) after you edit it.
-
-## Open a container shell {#container-shell}
-
-This command opens a temporary container on the same home directory for the setup commands below:
-
-```sh
-docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
-  ghcr.io/motoki317/noctiluca bash
-```
-
-## Log in to the model CLI
-
-### Claude Code
-
-The login from the [Quickstart](../quickstart.md) can expire. For a long-running container, put a [token](../models/claude-code.md#sign-in) in the [environment file](#environment), and recreate the container.
 
 ### Codex
 
-Install [Codex](../models/codex.md#sign-in) in a container shell. Put the access token in the [environment file](#environment) or run `codex login --device-auth` in the container shell.
+```sh
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca codex login --device-auth
+```
 
 ### FreeHand
 
-Install FreeHand in a container shell. Then log in from the host:
-
 ```sh
-docker run --rm -it --network host \
+docker run --rm -it --network host --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
   -v ~/.config/noctiluca:/home/noctiluca \
   ghcr.io/motoki317/noctiluca freehand login --no-browser
 ```
 
-The login needs `--network host` because it listens on `127.0.0.1:1455` inside the container. Docker Desktop requires [a setting](https://docs.docker.com/engine/network/drivers/host/) for `--network host`. If you cannot use `--network host`, copy the login from a machine where FreeHand is logged in:
-
-```sh
-mkdir -p ~/.config/noctiluca/.freehand
-cp ~/.freehand/auth.json ~/.config/noctiluca/.freehand/
-```
+The login listens on `127.0.0.1:1455` inside the container. Docker Desktop requires [a setting](https://docs.docker.com/engine/network/drivers/host/) for `--network host`.
 
 ### agy
 
-Install agy in a container shell, then run `agy acp --login` there.
+```sh
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca agy acp --login
+```
+
+## Open a container shell {#container-shell}
+
+```sh
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca bash
+```
 
 ## Push memory over HTTPS
 
@@ -139,4 +136,4 @@ docker stop noctiluca && docker rm noctiluca
 
 To roll back, restore your old config and run the image of an older release, such as `ghcr.io/motoki317/noctiluca:v1.2.3`.
 
-To upgrade the model CLI, run `claude update`, `codex update`, `freehand update`, or `agy update` in a container shell.
+To update the model CLI, run `noctiluca install` in a container shell.

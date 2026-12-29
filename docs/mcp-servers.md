@@ -22,7 +22,8 @@ The agent can use tools from remote MCP servers listed in `mcp_servers`. These s
    ```
 
    ```sh [Docker]
-   docker run --rm -it -v ~/.config/noctiluca:/home/noctiluca \
+   docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+     -v ~/.config/noctiluca:/home/noctiluca \
      ghcr.io/motoki317/noctiluca noctiluca mcp-login tracker
    ```
 

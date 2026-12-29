@@ -15,7 +15,7 @@ agy acp --gemini-dir $HOME/.config/noctiluca/agy --login
 
 agy still loads the MCP servers in `.agents/` of `workdir` and its parent directories, up to the root of the Git repository.
 
-In Docker, the container already has its own directory, so skip these commands and only [log in](../service/docker.md#agy).
+In Docker, the container already has its own directory, so skip these commands and only [log in](../service/docker.md#sign-in).
 
 ## Config
 
