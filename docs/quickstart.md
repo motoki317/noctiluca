@@ -31,7 +31,27 @@ SLACK_APP_TOKEN=xapp-…
 SLACK_BOT_TOKEN=xoxb-…
 ```
 
-[Sign in to Claude Code](models/claude-code.md#sign-in). For Docker, add the token from that page to `environment`.
+Install Claude Code and sign in with the URL that it prints:
+
+::: code-group
+
+```sh [Docker]
+docker run --rm -it --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
+  -v ~/.config/noctiluca:/home/noctiluca \
+  ghcr.io/motoki317/noctiluca bash -c 'noctiluca install && claude setup-token'
+# Add the token to environment as CLAUDE_CODE_OAUTH_TOKEN=<token>
+```
+
+```sh [Binary]
+# Requires Git, Bash, curl and ~/.local/bin on PATH
+mkdir -p ~/.local/bin
+# Or linux_arm64, darwin_arm64
+curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
+  | tar -xz -C ~/.local/bin noctiluca
+noctiluca install && claude auth login
+```
+
+:::
 
 ## 4. Run
 
@@ -44,17 +64,12 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/home/noctiluca \
 ```
 
 ```sh [Binary]
-# Requires Git, Bash, curl and ~/.local/bin on PATH
-mkdir -p ~/.local/bin
-# Or linux_arm64, darwin_arm64
-curl -fsSL https://github.com/motoki317/noctiluca/releases/latest/download/noctiluca_linux_amd64.tar.gz \
-  | tar -xz -C ~/.local/bin noctiluca
 (set -ae; . ./environment; exec noctiluca run)
 ```
 
 :::
 
-noctiluca [installs the CLI](configuration.md#auto-install) if it is missing. Send the bot a DM in Slack. If it does not reply, read the log in the terminal. Ctrl-C stops noctiluca and everything that the agent started.
+Send the bot a DM in Slack. If it does not reply, read the log in the terminal. Ctrl-C stops noctiluca and everything that the agent started.
 
 ::: details Build from a source checkout instead
 ```sh

@@ -6,7 +6,7 @@ noctiluca runs `claude --print` on your Claude subscription. You need [Claude Co
 
 On your own machine, `claude auth login` is enough. For a server or a container, use a token, which is valid for one year:
 
-1. Run `claude setup-token` on a machine with a browser.
+1. Run `claude setup-token` on any machine, and open the URL that it prints.
 2. Set `CLAUDE_CODE_OAUTH_TOKEN=<token>` in noctiluca's environment, for example in the [environment file](../service/docker.md#environment).
 
 ::: warning
