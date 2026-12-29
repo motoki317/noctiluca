@@ -21,6 +21,10 @@ run = "go test -race -shuffle=on ./..."
 description = "Run the live Claude Code test. Spends subscription requests."
 run = "go test -count=1 -timeout 15m -tags live -run '^TestLiveRun$' -v ./cmd/noctiluca"
 
+[tasks.test-live-codex]
+description = "Run the live Codex test. Spends subscription requests."
+run = "go test -count=1 -timeout 8m -tags live -run '^TestLiveCodex$' -v ./cmd/noctiluca"
+
 [tasks.test-live-agy]
 description = "Run the live agy test. Spends Gemini quota and needs NOCTILUCA_LIVE_AGY_GEMINI_DIR."
 run = ': "${NOCTILUCA_LIVE_AGY_GEMINI_DIR:?set it to a logged-in agy --gemini-dir}" && go test -tags live -run LiveAgy -v ./cmd/noctiluca'

@@ -19,7 +19,7 @@ func TestRunConfig(t *testing.T) {
 		wantLog  string
 		wantErr  string
 	}{
-		{name: "missing default file", wantErr: "model.type must be claude, freehand, or agy"},
+		{name: "missing default file", wantErr: "model.type must be claude, codex, freehand, or agy"},
 		{name: "defaults", file: "config.yaml", contents: "model: {type: claude}\n", wantLog: "INFO"},
 		{name: "default file", file: "config.yaml", contents: "model: {type: claude}\nlog:\n  level: WARN\n", wantLog: "WARN"},
 		{name: "explicit file", file: "custom.yaml", contents: "model: {type: claude}\nlog:\n  level: ERROR\n", path: "custom.yaml", wantLog: "ERROR"},
@@ -68,7 +68,7 @@ func TestCheckConfig(t *testing.T) {
 		{"valid", eventsMessaging, ""},
 		{"login secret not required", eventsMessaging + mcpEntry + preregisteredClient + "    client_secret: {file: missing}", ""},
 		{"invalid YAML", "log: [", "invalid config: expected a YAML mapping"},
-		{"missing model type", "model: {}", "model.type must be claude, freehand, or agy"},
+		{"missing model type", "model: {}", "model.type must be claude, codex, freehand, or agy"},
 		{"missing messaging", "", "messaging requires at least one entry"},
 		{"empty memory path", eventsMessaging + "memory: {dir: ''}", "memory.dir and database.path are required"},
 		{"missing events token", eventsMessaging + "events: {listen: '127.0.0.1:1234', token: {file: missing}}", "events.token: cannot read token file"},

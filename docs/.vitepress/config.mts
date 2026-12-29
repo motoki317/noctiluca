@@ -47,6 +47,7 @@ export default defineConfig({
             link: '/models/',
             items: [
               { text: 'Claude Code', link: '/models/claude-code' },
+              { text: 'Codex', link: '/models/codex' },
               { text: 'FreeHand', link: '/models/freehand' },
               { text: 'agy', link: '/models/agy' },
             ],

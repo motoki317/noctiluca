@@ -79,7 +79,7 @@ A shutdown stops the model CLI and every command that the agent started. After t
 | Session | It resumes with its history. |
 | Message that the model had not read | It runs as usual. |
 | Interrupted turn | noctiluca asks the agent once to [finish the work](reference/prompts.md#continuation). |
-| Subagent or background command | It does not run again. Claude Code reports such work to noctiluca, so noctiluca asks the agent to continue it. With FreeHand and agy, noctiluca asks the agent only if a turn was also interrupted. |
+| Subagent or background command | It does not run again. Claude Code and Codex report such work to noctiluca, so noctiluca asks the agent to continue it. With FreeHand and agy, noctiluca asks the agent only if a turn was also interrupted. |
 | Watch | It does not run again. The agent receives a result that says so. |
 | Alarm | It stays. An alarm that came due during downtime arrives at once. |
 
