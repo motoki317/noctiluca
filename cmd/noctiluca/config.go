@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -138,11 +139,12 @@ type Config struct {
 	} `mapstructure:"rest"`
 	Messaging []messagingConfig `mapstructure:"messaging"`
 	Model     struct {
-		Type     string   `mapstructure:"type"`
-		Workdir  string   `mapstructure:"workdir"`
-		Command  []string `mapstructure:"command"`
-		Daybreak bool     `mapstructure:"daybreak"`
-		Name     string   `mapstructure:"name"`
+		Type        string   `mapstructure:"type"`
+		AutoInstall *bool    `mapstructure:"auto_install"`
+		Workdir     string   `mapstructure:"workdir"`
+		Command     []string `mapstructure:"command"`
+		Daybreak    bool     `mapstructure:"daybreak"`
+		Name        string   `mapstructure:"name"`
 	} `mapstructure:"model"`
 	Memory struct {
 		Dir string `mapstructure:"dir"`
@@ -197,6 +199,10 @@ func (c Config) mcpServerConfigs() []mcpclient.ServerConfig {
 }
 
 func loadConfig(path string) (Config, error) {
+	return loadConfigFile(path, false)
+}
+
+func loadConfigFile(path string, modelOnly bool) (Config, error) {
 	v := viper.New()
 	v.SetConfigType("yaml")
 	for key, value := range map[string]any{
@@ -218,22 +224,21 @@ func loadConfig(path string) (Config, error) {
 		}
 		return Config{}, fmt.Errorf("read config: %w", err)
 	}
-	modelType := v.GetString("model.type")
-	defaultCommand := []string{modelType}
-	switch modelType {
-	case "claude", "freehand":
-	case "codex":
-		defaultCommand = append(defaultCommand, "app-server", "-c", "approval_policy=never", "-c", "sandbox_mode=danger-full-access")
-	case "agy":
-		defaultCommand = append(defaultCommand, "acp")
-	default:
-		return Config{}, errors.New("model.type must be claude, codex, freehand, or agy")
+	if modelOnly {
+		model := v.Get("model")
+		v = viper.New()
+		v.Set("model", model)
 	}
-	entries, err := validateConfigShape(v, defaultCommand)
+	modelType := v.GetString("model.type")
+	cli, ok := modelCLIs[modelType]
+	if !ok {
+		return Config{}, errors.New("model.type must be one of " + strings.Join(slices.Sorted(maps.Keys(modelCLIs)), ", "))
+	}
+	entries, err := validateConfigShape(v, cli.Command)
 	if err != nil {
 		return Config{}, err
 	}
-	v.SetDefault("model.command", defaultCommand)
+	v.SetDefault("model.command", cli.Command)
 	var config Config
 	if err := v.UnmarshalExact(&config); err != nil {
 		return Config{}, fmt.Errorf("invalid config: %w", err)
@@ -243,6 +248,9 @@ func loadConfig(path string) (Config, error) {
 	}
 	if config.Model.Name != "" && config.Model.Type != "agy" {
 		return Config{}, errors.New("model.name requires model.type agy; for other types, set the model in model.command")
+	}
+	if modelOnly {
+		return config, nil
 	}
 	validateTrust := func(fields map[string]any, location string) error {
 		if trust, present := fields["trust"]; present && trust == nil {
@@ -304,6 +312,11 @@ func loadConfig(path string) (Config, error) {
 }
 
 func validateConfigShape(v *viper.Viper, defaultCommand []string) ([]any, error) {
+	if raw := v.Get("model.auto_install"); raw != nil || slices.Contains(v.AllKeys(), "model.auto_install") {
+		if _, ok := raw.(bool); !ok {
+			return nil, errors.New("model.auto_install must be a boolean")
+		}
+	}
 	if raw := v.Get("model.command"); raw != nil || slices.Contains(v.AllKeys(), "model.command") {
 		invalid := errors.New("model.command must be a non-empty list of strings starting with an executable, such as:\n" +
 			// Block style, like the docs, so users can paste it into the config.

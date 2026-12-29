@@ -18,7 +18,7 @@ const slackEntry = "messaging:\n  - name: slack\n    type: slack\n    owner: U_O
 func writeConfig(t *testing.T, contents string) string {
 	t.Helper()
 	if !strings.Contains(contents, "model:") {
-		contents = "model: {type: claude}\n" + contents
+		contents = "model: {type: claude, command: [sh]}\n" + contents
 	}
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(contents), 0600))
@@ -116,9 +116,8 @@ func TestExampleConfig(t *testing.T) {
 	example, err := os.ReadFile("../../config.example.yaml")
 	require.NoError(t, err)
 	path := writeConfig(t, string(example))
-	for _, name := range []string{"slack-app-token", "slack-bot-token"} {
-		require.NoError(t, os.WriteFile(filepath.Join(filepath.Dir(path), name), []byte("example\n"), 0600))
-	}
+	t.Setenv("SLACK_APP_TOKEN", "example")
+	t.Setenv("SLACK_BOT_TOKEN", "example")
 	c, err := loadConfig(path)
 	require.NoError(t, err)
 	_, err = c.validateRun()

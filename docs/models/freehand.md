@@ -13,7 +13,7 @@ ln -s ~/.freehand/AGENTS.md ~/.freehand/skills .
 FREEHAND_HOME=$HOME/.config/noctiluca/freehand freehand login
 ```
 
-In Docker, the container already has its own home, so skip these commands and only [log in](../service/docker.md#freehand).
+In Docker, the container already has its own home, so skip these commands and only [log in](../service/docker.md#sign-in).
 
 ## Config
 

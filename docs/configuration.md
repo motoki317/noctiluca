@@ -21,10 +21,31 @@ Relative paths resolve against the directory of the config file. Restart noctilu
 `check-config` validates the config file and reads its tokens without starting noctiluca or making connections:
 
 ```sh
-noctiluca --config ~/.config/noctiluca/config.yaml check-config
+cd ~/.config/noctiluca
+(set -ae; if [ -f environment ]; then . ./environment; fi; exec noctiluca check-config)
 ```
 
 Without `--config`, every command reads `config.yaml` in the current directory. In Docker, `config.yaml` is in the current directory, so run `docker exec noctiluca noctiluca check-config`.
+
+## Install the model CLI {#auto-install}
+
+`noctiluca run` appends the CLI's install directory to `PATH`, even for a wrapper. A CLI already on `PATH` takes precedence.
+
+If the CLI is missing, the boolean `model.auto_install` controls whether `run` downloads and runs the vendor's installer:
+
+| `auto_install` | When to install |
+|---|---|
+| Omitted | Only if `model.command` starts with the bare CLI name, such as `claude`, not `./claude` |
+| `true` | Even if `model.command` starts with a wrapper |
+| `false` | Never |
+
+To install before signing in or to update, run:
+
+```sh
+noctiluca --config ~/.config/noctiluca/config.yaml install
+```
+
+`install` needs only the `model` block. It always runs the installer, regardless of `auto_install`, and prints the first matching CLI on `PATH`. It never installs a wrapper.
 
 ## Tokens
 

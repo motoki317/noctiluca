@@ -15,12 +15,19 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
 const minimumVersion = "2.1.316"
 
 var subagentNotes = prompts.Render("claude", nil)
+
+var CLI = modelcli.CLI{
+	Command: []string{"claude"},
+	BinDir:  ".local/bin",
+	Install: "curl -fsSL https://claude.ai/install.sh | bash",
+}
 
 type adapter struct {
 	command []string

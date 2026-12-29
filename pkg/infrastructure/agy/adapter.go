@@ -14,11 +14,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/motoki317/noctiluca/pkg/domain"
+	"github.com/motoki317/noctiluca/pkg/util/modelcli"
 	"github.com/motoki317/noctiluca/prompts"
 )
 
 var workerFile = []byte(prompts.Render("worker", nil) + "\n")
 var harnessNotes = prompts.Render("agy", nil)
+
+var CLI = modelcli.CLI{
+	Command: []string{"agy", "acp"},
+	BinDir:  ".local/bin",
+	Install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+}
 
 type adapter struct {
 	command []string

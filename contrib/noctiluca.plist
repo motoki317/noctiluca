@@ -7,10 +7,12 @@
 	<string>noctiluca</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/you/.local/bin/noctiluca</string>
-		<string>run</string>
-		<string>--config</string>
-		<string>/Users/you/.config/noctiluca/config.yaml</string>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>set -ae
+cd "$HOME/.config/noctiluca"
+if [ -f environment ]; then . ./environment; fi
+exec "$HOME/.local/bin/noctiluca" run</string>
 	</array>
 	<!-- git and the model CLI must be on this PATH. launchd does not read the login shell's PATH. -->
 	<key>EnvironmentVariables</key>

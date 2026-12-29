@@ -14,11 +14,26 @@ launchctl bootstrap gui/$(id -u) noctiluca.plist
 tail -f ~/Library/Logs/noctiluca.log
 ```
 
-## PATH and tokens {#path}
+## PATH and environment {#path}
 
-launchd does not read your login shell's `PATH`. If Git or the model CLI is not in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, or `/bin`, add its directory to the `PATH` line in `~/Library/LaunchAgents/noctiluca.plist`. Then run `launchctl bootout gui/$(id -u)/noctiluca` and run the `bootstrap` command again.
+The plist runs `sh -c` to load `~/.config/noctiluca/environment` if it exists. Keep tokens in this file (mode 0600), not in the plist. The shell executes the file, so use shell syntax and only include lines you trust.
 
-launchd has no environment file. Give tokens in the config with [`file`](../configuration.md#tokens), not `env`.
+launchd does not read your login shell's `PATH`. If the plist's `PATH` does not include Git or the model CLI, add its directory to `PATH` in the plist. To reload the plist, run `launchctl bootout gui/$(id -u)/noctiluca`, then repeat the `bootstrap` command.
+
+## Start at boot without a login session
+
+Use a LaunchDaemon instead of a LaunchAgent. If the agent is already loaded, run `launchctl bootout gui/$(id -u)/noctiluca` and remove its plist from `~/Library/LaunchAgents`.
+
+1. Prepare the same plist outside `LaunchAgents`. Add `UserName` (your account's short name) to the outer `dict` and `HOME` (your absolute home directory) to `EnvironmentVariables`.
+2. Use a credential that works with a locked login keychain, such as a [Claude Code token](../models/claude-code.md#sign-in).
+3. Install the plist as root:
+
+   ```sh
+   sudo install -o root -g wheel -m 644 noctiluca.plist /Library/LaunchDaemons/
+   sudo launchctl bootstrap system /Library/LaunchDaemons/noctiluca.plist
+   ```
+
+For restarts, use `sudo launchctl kickstart -k system/noctiluca`.
 
 ## Upgrade
 

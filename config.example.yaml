@@ -6,9 +6,9 @@ messaging:
     owner: U_OWNER_ID  # your Slack member ID
     slack:
       app_token:
-        file: slack-app-token
+        env: SLACK_APP_TOKEN
       bot_token:
-        file: slack-bot-token
+        env: SLACK_BOT_TOKEN
     trust: {}  # only you start turns. Without trust, anyone can
 model:
   type: claude  # or codex, freehand, agy
