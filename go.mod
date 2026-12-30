@@ -18,7 +18,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
-	github.com/traPtitech/go-traq v0.0.0-20261226123603-298c190f9710
+	github.com/traPtitech/go-traq v0.0.0-20261229172724-cc1aa23a678b
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/sync v0.25.0
 )
