@@ -98,14 +98,15 @@ func (a *adapter) Tools() []domain.Tool {
 }
 
 type messageView struct {
-	Message        string              `json:"message"`
-	MessageChannel string              `json:"message_channel"`
-	User           string              `json:"user"`
-	Text           string              `json:"text"`
-	Time           string              `json:"time"`
-	ReplyTo        string              `json:"reply_to,omitempty"`
-	Reactions      []reactionView      `json:"reactions,omitempty"`
-	Attachments    []domain.Attachment `json:"attachments,omitempty"`
+	Message            string              `json:"message"`
+	MessageChannel     string              `json:"message_channel"`
+	User               string              `json:"user"`
+	Text               string              `json:"text"`
+	Time               string              `json:"time"`
+	ReplyTo            string              `json:"reply_to,omitempty"`
+	ThreadMessageCount int                 `json:"thread_message_count,omitempty"`
+	Reactions          []reactionView      `json:"reactions,omitempty"`
+	Attachments        []domain.Attachment `json:"attachments,omitempty"`
 }
 
 type reactionView struct {
@@ -119,6 +120,9 @@ func (a *adapter) view(ctx context.Context, guild snowflake.ID, m sdk.Message) m
 		Time: m.CreatedAt.Local().Format(time.RFC3339), Attachments: a.attachments(m)}
 	if ref := m.MessageReference; m.Type == sdk.MessageTypeReply && ref != nil && ref.MessageID != nil {
 		v.ReplyTo = ref.MessageID.String()
+	}
+	if m.Thread != nil {
+		v.ThreadMessageCount = m.Thread.MessageCount
 	}
 	for _, r := range m.Reactions {
 		emoji := r.Emoji.Name
