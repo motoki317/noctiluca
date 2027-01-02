@@ -240,9 +240,9 @@ func TestBackfillCursorAndCap(t *testing.T) {
 			channel := "channel"
 			if r.URL.Path == "/api/v3/channels/dm/messages" {
 				channel = "dm"
-				require.WithinDuration(t, now.Add(-24*time.Hour), since, time.Second)
+				require.WithinRange(t, since, now.Add(-24*time.Hour), time.Now().Add(-24*time.Hour))
 			} else {
-				require.WithinDuration(t, now.Add(-time.Hour), since, time.Second)
+				require.WithinDuration(t, now.Add(-time.Hour), since, 0)
 			}
 			respond(t, w, []sdk.Message{restMessage("new", channel, `!{"type":"user","id":"bot"}`, now.Add(-time.Minute)), restMessage("old", channel, "old", since)})
 		case "/api/v3/users/human":

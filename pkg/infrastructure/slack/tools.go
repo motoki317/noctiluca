@@ -104,6 +104,7 @@ type messageView struct {
 	Timestamp   string              `json:"ts"`
 	Time        string              `json:"time"`
 	Thread      string              `json:"thread_ts,omitempty"`
+	ReplyCount  int                 `json:"reply_count,omitempty"`
 	Files       []domain.Attachment `json:"files,omitempty"`
 	Reactions   []reactionView      `json:"reactions,omitempty"`
 	Attachments []attachmentView    `json:"attachments,omitempty"`
@@ -135,7 +136,9 @@ type reactionView struct {
 func (a *adapter) messagesView(ctx context.Context, messages []sdk.Message) []messageView {
 	result := make([]messageView, 0, len(messages))
 	for _, m := range messages {
-		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)), Timestamp: m.Timestamp, Time: timestamp(m.Timestamp).Format(time.RFC3339), Thread: m.ThreadTimestamp}
+		v := messageView{User: a.mention(ctx, m.User), Text: a.RenderText(ctx, messageBodyText(m.Text, m.Blocks)),
+			Timestamp: m.Timestamp, Time: timestamp(m.Timestamp).Format(time.RFC3339),
+			Thread: m.ThreadTimestamp, ReplyCount: m.ReplyCount}
 		v.Attachments = a.attachmentsView(ctx, m.Attachments)
 		for _, f := range m.Files {
 			v.Files = append(v.Files, domain.Attachment{Ref: f.ID, Name: f.Name, MIMEType: f.Mimetype})

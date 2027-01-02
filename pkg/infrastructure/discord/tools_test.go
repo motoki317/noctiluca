@@ -164,6 +164,9 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		case r.Method == http.MethodGet && (r.URL.Path == "/channels/400/messages" || r.URL.Path == "/channels/300/messages"):
 			assert.Equal(t, url.Values{"limit": {"2"}, "before": {"700"}}, r.URL.Query())
 			m := message(602, 400)
+			if r.URL.Path == "/channels/400/messages" {
+				m.Thread = &sdk.MessageThread{GuildThread: sdk.GuildThread{MessageCount: 3}}
+			}
 			m.CreatedAt = time.Unix(1000, 0)
 			m.Type = sdk.MessageTypeReply
 			m.MessageReference = &sdk.MessageReference{MessageID: new(snowflake.ID(601))}
@@ -204,6 +207,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 		assert.NotContains(t, string(raw), `"message":"601"`)
 		if tc.thread != "" {
 			assert.Contains(t, string(raw), `"starter":[{"message":"300"`)
+			assert.NotContains(t, string(raw), `"thread_message_count"`)
 			var page struct {
 				ThreadName string `json:"thread_name"`
 			}
@@ -211,6 +215,7 @@ func TestToolsHistorySearchReactionsAndRecording(t *testing.T) {
 			assert.Equal(t, "Topic <@200|reader>", page.ThreadName)
 		} else {
 			assert.NotContains(t, string(raw), `"starter"`)
+			assert.Contains(t, string(raw), `"thread_message_count":3`)
 		}
 	}
 	raw, err := callTool(t, a, "search", map[string]any{"channel": "400", "query": "needle", "limit": 25, "offset": 25})

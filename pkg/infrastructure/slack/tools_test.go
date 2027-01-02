@@ -79,7 +79,7 @@ func TestReadTools(t *testing.T) {
 				{"type":"context","elements":[{"type":"mrkdwn","text":"Started at 12:00"},{"type":"image","image_url":"https://example.test/icon.png","alt_text":"Icon"},{"type":"plain_text","text":"Awaiting response"}]}
 			]}],"has_more":true,"response_metadata":{"next_cursor":"later"}}`))
 		case "/conversations.history":
-			_, _ = w.Write([]byte(`{"ok":true,"messages":[{"text":"history","ts":"123.000001"}],"response_metadata":{"next_cursor":"next"}}`))
+			_, _ = w.Write([]byte(`{"ok":true,"messages":[{"text":"history","ts":"123.000001","thread_ts":"123.000001","reply_count":3},{"text":"older","ts":"122.000001"}],"response_metadata":{"next_cursor":"next"}}`))
 		case "/search.messages":
 			require.Equal(t, "query", r.Form.Get("query"))
 			require.Equal(t, "2", r.Form.Get("page"))
@@ -96,7 +96,13 @@ func TestReadTools(t *testing.T) {
 	require.Contains(t, string(result), `"thread":"`+strings.Repeat("界", 80)+`…"`)
 	require.Contains(t, string(result), `"next_cursor":"later"`)
 	require.Contains(t, string(result), `"text":"Incident report\nService unavailable\n*Critical*\nStarted at 12:00\nAwaiting response"`)
-	require.Contains(t, string(invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})), `"text":"history"`)
+	result = invoke(t, a, "slack_read", map[string]string{"channel": "CTEST"})
+	var history struct{ Messages []map[string]any }
+	require.NoError(t, json.Unmarshal(result, &history))
+	require.Len(t, history.Messages, 2)
+	assert.Equal(t, "history", history.Messages[0]["text"])
+	assert.Equal(t, float64(3), history.Messages[0]["reply_count"])
+	assert.NotContains(t, history.Messages[1], "reply_count")
 	result = invoke(t, a, "slack_search", map[string]any{"query": "query", "page": 2})
 	require.Contains(t, string(result), `"channel":"CTEST"`)
 	require.Contains(t, string(result), `"channel_name":"#general"`)
